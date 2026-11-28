@@ -36,11 +36,11 @@ plt.rcParams.update(
         "font.sans-serif": ["DejaVu Sans", "Arial"],
         "axes.edgecolor": "#CBD5E1",
         "axes.linewidth": 0.9,
-        "axes.titlesize": 12,
+        "axes.titlesize": 12.5,
         "axes.titleweight": "bold",
-        "axes.labelsize": 11,
-        "xtick.labelsize": 10,
-        "ytick.labelsize": 10,
+        "axes.labelsize": 11.5,
+        "xtick.labelsize": 10.5,
+        "ytick.labelsize": 10.5,
         "legend.fontsize": 9.5,
     }
 )
@@ -65,16 +65,16 @@ def make_stage2_energy_impact(promo: dict) -> Path:
     x = np.arange(len(archs))
     w = 0.36
 
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11.5, 4.1), constrained_layout=True)
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(14.0, 3.8), constrained_layout=True)
 
     b1 = ax1.bar(x - w / 2, with_score, width=w, color=TEAL, label="CON energy (100.0)")
     b2 = ax1.bar(x + w / 2, no_score, width=w, color=AMBER, label="SIN energy (0.0)")
     ax1.set_title("Puntaje log1p compuesto (menor es mejor)")
     ax1.set_xticks(x, archs, fontweight="bold")
     ax1.set_ylabel("mean_log_score")
-    ax1.set_ylim(0, max(no_score) * 1.18)
+    ax1.set_ylim(0, max(no_score) * 1.32)
     ax1.grid(axis="y", linestyle="--", alpha=0.4)
-    ax1.legend(frameon=True, facecolor="white")
+    ax1.legend(frameon=True, facecolor="white", loc="upper left", ncol=2, fontsize=8.5)
     for bars in (b1, b2):
         for bar in bars:
             val = bar.get_height()
@@ -116,7 +116,7 @@ def make_stage2_promoted_cases(promo: dict, s2: dict) -> Path:
         "DCSNN": SLATE,
     }
 
-    fig, axes = plt.subplots(1, 3, figsize=(12.2, 4.1), constrained_layout=True)
+    fig, axes = plt.subplots(1, 3, figsize=(14.5, 3.9), constrained_layout=True)
     specs = [
         ("nrmse_pct", "NRMSE (%)", "NRMSE por caso (%)", 0.25),
         ("error_Tmax_abs_K", "Error |dTmax| (K)", "Error en Tmax por caso (K)", 0.05),
@@ -171,7 +171,7 @@ def make_stage3_preliminar(promo: dict, s3: dict) -> Path:
     med_bal = [statistics.median(r["balance_pct"] for r in by_arch[a] if r.get("balance_pct") is not None) for a in archs]
 
     bar_colors = [TEAL if a == "M0R" else BLUE if a == "M1" else PURPLE if a == "FBPINN" else SLATE if a == "DCSNN" else AMBER for a in archs]
-    fig, axes = plt.subplots(1, 3, figsize=(11.8, 3.8), constrained_layout=True)
+    fig, axes = plt.subplots(1, 3, figsize=(14.5, 3.55), constrained_layout=True)
 
     panels = [
         (med_nrmse, "Mediana NRMSE (%)", "Mediana NRMSE (%)", 0.25),
