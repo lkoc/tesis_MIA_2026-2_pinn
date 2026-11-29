@@ -88,7 +88,7 @@ La síntesis usará VD1, la especificación trazable; VD2, el artefacto verifica
 
 \subsection{ARTEFACTO PROPUESTO}
 
-El artefacto será un modelo y prototipo computacional, por lo que no se reducirá a una red entrenada. A nivel lógico tendrá seis componentes, mostrados en la Figura~\ref{fig:arquitectura}. Las herramientas concretas se registran en el repositorio del proyecto. La red se implementa en PyTorch y las referencias de elementos finitos se generan con FEniCSx y Gmsh, en un entorno Linux bajo WSL, sobre el equipo descrito en el presupuesto.
+El artefacto será un modelo y prototipo computacional, por lo que no se reducirá a una red entrenada. A nivel lógico tendrá seis componentes, mostrados en la Figura~\ref{fig:arquitectura}. La biblioteca \texttt{pinn\_thermal} implementa las redes en PyTorch y recibe casos parametrizados en JSON. Las referencias de elementos finitos se generan con FEniCSx y Gmsh en Linux bajo WSL. Seis cuadernos organizan la auditoría, el cribado, las campañas y la clasificación de resultados; el repositorio conserva sus configuraciones y evidencia.
 
 \begin{figure}[htbp]
 \centering
@@ -158,13 +158,14 @@ La PINN aproximará el campo $T(x,y)$ y minimizará una pérdida compuesta de ec
 w_f\mathcal{L}_{\mathrm{PDE}}+
 w_b\mathcal{L}_{\mathrm{cont}}+
 w_i\mathcal{L}_{\mathrm{int}}+
+w_c\mathcal{L}_{\mathrm{const}}+
 w_d\mathcal{L}_{\mathrm{datos}}+
 w_e\mathcal{L}_{\mathrm{energía}}.
 \end{equation}
 \caption{Función de pérdida lógica del artefacto PINN. Fuente: Elaboración propia.}
 \end{formula}
 
-La Fórmula~\ref{for:loss} organiza el entrenamiento como una suma ponderada de restricciones. Es una formulación operacional del estudio basada en la pérdida PINN de \textcite[686--690]{raissi2019} y en los problemas de ponderación reportados por \textcite[1--2,17]{lawal2022} y \textcite[16]{pan2025}. El término $\mathcal{L}_{\mathrm{PDE}}$ penaliza el incumplimiento de la ecuación de calor; contornos e interfaces controlan restricciones auxiliares; energía penaliza el defecto global de conservación. Se mantendrá $w_d=0$ en F2--F4: las referencias se reservarán para evaluar después del entrenamiento. Un ensayo supervisado de desarrollo, si se realiza, se identificará por separado y no acreditará esas puertas.
+La Fórmula~\ref{for:loss} organiza el entrenamiento como una suma ponderada de restricciones. Es una formulación operacional del estudio basada en la pérdida PINN de \textcite[686--690]{raissi2019} y en los problemas de ponderación reportados por \textcite[1--2,17]{lawal2022} y \textcite[16]{pan2025}. El término $\mathcal{L}_{\mathrm{PDE}}$ penaliza el incumplimiento de la ecuación de calor; contornos e interfaces controlan restricciones auxiliares; energía penaliza el defecto global de conservación. En M2, $\mathcal{L}_{\mathrm{const}}$ controla la relación entre flujo y gradiente de temperatura; en las demás variantes no se aplica. Se mantendrá $w_d=0$ en F2--F4: las referencias se reservarán para evaluar después del entrenamiento. Un ensayo supervisado de desarrollo, si se realiza, se identificará por separado y no acreditará esas puertas.
 
 La ampacidad se obtendrá buscando la corriente que hace coincidir $\Tmax$ con el límite térmico adoptado. Este criterio se basa en la definición clásica de corriente admisible y en el tratamiento normativo de régimen permanente para cables \parencites[752--760]{neher1957}[cláusulas 4--5]{iec60287}[3--6]{enescu2021}. En cada iteración se actualizarán las pérdidas dependientes de corriente y luego se resolverá el campo térmico hasta cumplir tolerancias de temperatura y energía.
 
@@ -214,7 +215,7 @@ La tolerancia de la bisección no se confundirá con la exactitud de la PINN. FE
 \subsection{PROTOCOLO REPRODUCIBLE DE LA PINN}
 \label{subsec:protocolo-pinn}
 
-La configuración siguiente es el protocolo propuesto de confirmación, no una declaración de resultados ya alcanzados. Se empleará una red densa independiente por subdominio material conectado, con dos coordenadas de entrada y una temperatura de salida. La ecuación se evaluará en el interior de cada subdominio; no se diferenciará una función indicadora discontinua de $k$. En cada interfaz se penalizarán por separado el salto de temperatura y el de flujo con una normal común. La descomposición permite gradientes térmicos diferentes sin exigir que una única red suave reproduzca el salto de conductividad.
+La configuración siguiente es el protocolo propuesto de confirmación, no una declaración de resultados ya alcanzados. La arquitectura se elegirá durante el piloto entre las variantes descritas en la Sección~\ref{subsec:pinn}; la red por subdominio es una candidata, no una ganadora predeterminada. La ecuación se evaluará en el interior de cada material, sin diferenciar una función indicadora discontinua de $k$. Las condiciones de temperatura y flujo se controlarán por separado con una normal común; las condiciones impuestas analíticamente se verificarán sin duplicar su penalización.
 
 \begin{table}[htbp]
 \centering
@@ -224,10 +225,10 @@ La configuración siguiente es el protocolo propuesto de confirmación, no una d
 \toprule
 \textbf{Elemento} & \textbf{Regla reproducible} \\
 \midrule
-Red e inicialización & Tres capas ocultas de 32 neuronas por subdominio, activación $\tanh$, salida lineal, inicialización Xavier uniforme y sesgos nulos; precisión de 64 bits. \\
+Red e inicialización & Tres capas ocultas de 32 neuronas por subred, activación $\tanh$, salidas según la formulación, inicialización Xavier uniforme y sesgos nulos; precisión de 64 bits. \\
 Escalamiento & Coordenadas centradas y divididas por $L_0$, la mayor dimensión del dominio; temperatura $u=(T-T_{\mathrm{amb}})/T_0$, con $T_0=T_{\mathrm{lim}}-T_{\mathrm{amb}}>0$. En verificaciones sin límite térmico se fija $T_0$ en la ficha. \\
 Colocación & 512 puntos interiores por subdominio, 256 por interfaz y 128 por tramo de contorno externo. Muestreo uniforme seudoaleatorio estratificado por entidad; mismos puntos durante cada entrenamiento, sin puntos exactamente sobre esquinas. \\
-Pérdidas & Promedio cuadrático por entidad y luego promedio entre entidades del mismo término, para no ponderar un material por su número de puntos. Se fija $w_f=w_b=w_e=1$, $w_d=0$; el peso de interfaz se selecciona entre $w_i\in\{1,10,100\}$ en el piloto. \\
+Pérdidas & Promedio cuadrático por entidad y luego promedio entre entidades del mismo término, para no ponderar un material por su número de puntos. Se fija $w_f=w_b=w_e=w_c=1$, $w_d=0$; $w_c$ solo aplica a M2 y el peso de interfaz se selecciona entre $w_i\in\{1,10,100\}$ en el piloto. \\
 Optimizadores & Adam: 20\,000 actualizaciones, tasa $0{,}003$, $\beta_1=0{,}9$, $\beta_2=0{,}999$, $\epsilon=10^{-8}$; después L-BFGS: máximo 200 iteraciones, historial 50 y búsqueda de línea Wolfe fuerte, con tolerancias de gradiente $10^{-9}$ y de cambio $10^{-12}$. \\
 Semillas & Desarrollo: 7, 11 y 23. Confirmación: 101, 211, 307, 401 y 503, sin selección posterior; semilla de colocación igual a la semilla de red más 10\,000. Pares heterogéneo--homogéneo con las mismas semillas. \\
 Selección y parada & Mejor estado según pérdida física total sobre puntos de control distintos de la colocación; nunca según error FEM. Se detiene por presupuesto o tolerancias L-BFGS y se conserva la causa. No se eliminan ejecuciones fallidas. \\
@@ -237,15 +238,15 @@ Selección y parada & Mejor estado según pérdida física total sobre puntos de
 
 Las escalas de flujo y fuente serán $q_0=k_0T_0/L_0$ y $Q_0=k_0T_0/L_0^2$, donde $k_0$ es la conductividad del suelo nativo declarada en la ficha. Los residuos de PDE, flujo y temperatura se dividirán por $Q_0$, $q_0$ y $T_0$, respectivamente; los saltos de temperatura y flujo se promediarán como dos componentes de interfaz. El balance se normalizará por la potencia generada positiva, o por una potencia característica declarada cuando la generación neta sea nula. Las integrales de fuente y flujo usarán cuadratura por material y por cara, con resolución y tolerancia registradas.
 
-El piloto cubrirá M1 y M2 de la Tabla~\ref{tab:catalogo-minimo}, con las tres semillas de desarrollo y el mismo presupuesto por candidato. Se elegirá $w_i$ por el menor máximo de los residuos normalizados de PDE, contorno, interfaz y energía, tomando el máximo sobre ambos casos y todas las semillas de desarrollo. Los empates se resolverán por el menor peso. Se congelarán arquitectura, pesos, escalas, muestreo y presupuestos en un manifiesto antes de F2--F4. Si ningún candidato cumple los controles físicos, se revisará el diseño y se repetirá el piloto con una nueva versión antes de confirmar; no se ajustará la configuración a los escenarios finales.
+El piloto comparará las arquitecturas compatibles con los casos manufacturados M1 y M2 y el cable C0 de alto contraste de la Tabla~\ref{tab:catalogo-minimo}. Se usarán las tres semillas de desarrollo y el mismo presupuesto por candidato; se registrarán incompatibilidades y fallos. Entre las configuraciones que cumplan los controles físicos se elegirá la de menor máximo de residuos normalizados de PDE, relación constitutiva cuando corresponda, contorno, interfaz y energía sobre los tres casos y semillas. Los empates se resolverán por el menor $w_i$ y luego por orden alfabético de arquitectura. La selección no usará campos de referencia. Se congelarán arquitectura, pesos, escalas, muestreo y presupuestos antes de F2--F4. Si ningún candidato cumple, se revisará el diseño y se repetirá el piloto con una nueva versión; no se ajustará la configuración a los escenarios finales.
 
-Los puntos de control físicos serán independientes de la colocación y tendrán el doble de puntos por entidad, con semilla de red más 20\,000. La aceptación exigirá residuo RMS normalizado de PDE no mayor a $10^{-2}$, defecto máximo de temperatura en contornos e interfaces no mayor a \SI{0.05}{\kelvin}, defecto máximo de flujo prescrito o salto de flujo no mayor a $0{,}02q_0$, y desequilibrio global no mayor a 2\,\pct{}. En contornos convectivos se evaluará el residuo de Robin como flujo. Estos controles se comprobarán también con puntos nuevos, con semilla de red más 30\,000, distintos de los usados para seleccionar el estado. No sustituyen los errores de F2/F3 frente a referencias independientes.
+Los puntos de control físicos serán independientes de la colocación y tendrán el doble de puntos por entidad, con semilla de red más 20\,000. La aceptación exigirá residuo RMS normalizado de PDE no mayor a $10^{-2}$, defecto máximo de temperatura en contornos e interfaces no mayor a \SI{0.05}{\kelvin}, defecto máximo de flujo prescrito o salto de flujo no mayor a $0{,}02q_0$, y desequilibrio global no mayor a 2\,\pct{}. En M2 se exigirá además un residuo constitutivo RMS, normalizado por $q_0$, no mayor a $10^{-2}$. En contornos convectivos se evaluará el residuo de Robin como flujo. Estos controles se comprobarán también con puntos nuevos, con semilla de red más 30\,000, distintos de los usados para seleccionar el estado. No sustituyen los errores de F2/F3 frente a referencias independientes.
 
 Para un nuevo caso se iniciarán las redes desde la semilla prescrita. Dentro del acoplamiento electrotermal y de la bisección podrá reutilizarse el estado de la corriente previamente convergida de la misma semilla; el orden de corrientes y los estados iniciales quedarán registrados. Ninguna información del campo FEM se transferirá a la red. Cada ejecución conservará identificador, configuración, semillas, versión de código y bibliotecas, dispositivo, precisión, puntos, historial de pérdidas, estado elegido, tiempo y motivo de parada. Se solicitarán algoritmos deterministas cuando el dispositivo los permita y se declararán las excepciones.
 
 \section{POBLACIÓN Y MUESTRA}
 
-La población de referencia es el conjunto de configuraciones de cables enterrados en entornos térmicamente heterogéneos dentro del dominio 2D estacionario delimitado. Por tratarse de una maestría de especialización, no se extraerá una muestra probabilística: se seleccionará de forma intencional un conjunto de casos, realizaciones de $R_2$, $E_3$ y $C_4$.
+La población de referencia es el conjunto de configuraciones de cables enterrados en entornos térmicamente heterogéneos dentro del dominio 2D estacionario delimitado. Por la naturaleza determinista y acotada de la experimentación, se seleccionará intencionalmente un conjunto de casos, realizaciones de $R_2$, $E_3$ y $C_4$, sin inferencia probabilística sobre las instalaciones.
 
 \subsection{CONTEXTO DE APLICACIÓN Y UNIDAD DE ANÁLISIS}
 \label{subsec:unidad-analisis}
@@ -381,13 +382,15 @@ La malla de evaluación, común a ambos solucionadores, será independiente de l
 
 Antes de la confirmación se adoptan como efectos mínimos de interés $\delta_T=\SI{1}{\kelvin}$ para $\Delta T_{\max}$ y $\delta_I=2\,\pct$ para $\Delta I$. Son decisiones de diseño orientadas a distinguir cambios de ingeniería de discrepancias numéricas, no límites IEC ni evidencia de seguridad operacional. Se publicarán también los valores continuos, aunque no superen esos umbrales.
 
-Cada caso y cada par se ejecutarán con cinco semillas de confirmación, sin descartar ejecuciones desfavorables. Se usarán las mismas semillas en los dos miembros del par y se reportarán mediana, mínimo, máximo y número de ejecuciones aceptadas. Para un indicador pareado $z_s$ se construirá la envolvente conservadora $J_z=[\min_s z_s-b_z,\max_s z_s+b_z]$. Aquí $b_z$ estima el error numérico de la diferencia: para temperatura suma los errores máximos frente a FEM de ambos miembros y sus estimaciones de error de referencia; para ampacidad se obtiene propagando los intervalos de corriente de ambos miembros en la fórmula de $\Delta I$. No es un intervalo de confianza estadística ni una cota rigurosa del error. Si no se puede estimar ese margen numérico, el resultado será inconcluso.
+Cada caso y cada par se ejecutarán con cinco semillas de confirmación, sin descartar ejecuciones desfavorables. Este número permite explorar la dispersión con costo acotado, sin inferir una distribución poblacional. Se usarán las mismas semillas en los dos miembros del par y se reportarán mediana, mínimo, máximo y número de ejecuciones aceptadas. Para un indicador pareado $z_s$ se construirá la envolvente conservadora $J_z=[\min_s z_s-b_z,\max_s z_s+b_z]$. Aquí $b_z$ estima el error numérico de la diferencia: para temperatura suma los errores máximos frente a FEM de ambos miembros y sus estimaciones de error de referencia; para ampacidad se obtiene propagando los intervalos de corriente de ambos miembros en la fórmula de $\Delta I$. No es un intervalo de confianza estadística ni una cota rigurosa del error. Si no se puede estimar ese margen numérico, el resultado será inconcluso.
 
 Se exigirá que $(\max_s z_s-\min_s z_s)/2+b_z<\delta_z$. Si no se cumple esta condición, falla alguna semilla o la envolvente cruza un límite de clasificación, el expediente se declarará inconcluso, sin sustituir ejecuciones ni ampliar tolerancias. Con esa condición satisfecha se aplicarán las siguientes reglas:
 \begin{itemize}
   \item \textbf{VD3:} sin efecto relevante si $J_T\subseteq[-\delta_T,\delta_T]$; efecto relevante si toda la envolvente supera $\delta_T$ o queda por debajo de $-\delta_T$. Será condición crítica numérica cuando, a una corriente de comparación fija y común, la cota inferior de la temperatura máxima heterogénea supere $T_{\mathrm{lim}}$. Si la envolvente térmica cruza el límite admisible, la condición será inconclusa.
   \item \textbf{VD4:} sin discrepancia relevante si $J_I\subseteq[-\delta_I,\delta_I]$; reducción si su extremo superior es menor que $-\delta_I$; aumento si su extremo inferior es mayor que $\delta_I$. Un par fuera del dominio verificado será inconcluso/fuera del dominio.
 \end{itemize}
+
+Se intentará evaluar en F4 cada par previsto que supere los controles físicos y numéricos de F2 y F3, sin excluirlo por ausencia de efecto térmico relevante. Los pares que no superen esas puertas se registrarán como inconclusos o fuera del dominio, con su causa.
 
 Por ejemplo, una envolvente térmica de $[1{,}2;1{,}6]\,\mathrm{K}$ indica efecto relevante; $[0{,}2;0{,}7]\,\mathrm{K}$, ausencia de efecto relevante; y $[0{,}8;1{,}3]\,\mathrm{K}$, resultado inconcluso. Una envolvente de ampacidad de $[-4;-3]\,\pct$ indica reducción. La ausencia de efecto relevante en un caso es un resultado admisible, no un fallo del artefacto. HE3 y HE4 se contrastarán con esas reglas y podrán no sostenerse; no se presupone que todo entorno heterogéneo reduzca la ampacidad.
 
@@ -426,16 +429,13 @@ Relevancia y robustez & Envolventes de cinco semillas y estimaciones de error nu
 Utilidad & Representa la conductividad térmica espacialmente variable $\kx$, estima $\Tmax$ e $\Imax$ y compara escenarios homogéneos/heterogéneos. & Más del 90\,\pct{} de los requisitos críticos cubiertos (F1). \\
 Reproducibilidad & Resultado reconstruible desde datos, versión, configuración y semilla. & Repositorio público con código, datos, fuentes y semilla que permite reconstruir cada resultado. \\
 Contribución DSR & Requisitos, arquitectura, límites y principios de diseño explicitados. & Síntesis transferible a problemas 2D multimateriales. \\
-Juicio de expertos (F4) & Calidad de la optimización en una escala de 1 a 10, con anclajes definidos antes de su aplicación. & Protocolo preliminar del Anexo~\ref{anx:protocolo-expertos}; sin umbral definitivo. \\
 \bottomrule
 \end{tabularx}
 \end{table}
 
 F2 y F3 son puertas distintas y acumulativas: superar F3 no dispensa de F2. El error relativo $e_{T_{\max}}$ se reportará, pero no habrá una aceptación alternativa del 5\,\pct{}. Un caso se aceptará solo si las cinco semillas satisfacen su puerta y los controles físicos. Si un incremento falla, se volverá al diseño, como permite la secuencia DSRM de \textcite[56]{peffers2007}. Cualquier cambio de regla se justificará y versionará antes de nuevas ejecuciones de confirmación, conservando el resultado previo; no se reclasificarán retrospectivamente resultados \parencite[350--351]{gregor2013}.
 
-Las campañas anteriores que usaron otras pérdidas, referencias, semillas o reglas de parada se conservarán como evidencia exploratoria de desarrollo, no como aceptación automática del protocolo presente. La confirmación usará configuraciones congeladas y referencias que no intervengan en el entrenamiento, la selección de pesos ni la parada.
-
-La calidad de la optimización del artefacto se evaluará también mediante un juicio de expertos en una escala de 1 a 10. El protocolo preliminar, con criterios, anclajes y regla de agregación, se incluye en el Anexo~\ref{anx:protocolo-expertos}. Mientras no se aplique, ese juicio no se usa para aceptar ni rechazar el artefacto; complementa las métricas numéricas y no las reemplaza.
+Las campañas anteriores que usaron otras pérdidas, referencias, semillas o reglas de parada se conservarán como evidencia exploratoria de desarrollo, no como aceptación automática del protocolo presente. La confirmación usará configuraciones congeladas y referencias que no intervengan en el entrenamiento, la selección de pesos ni la parada. El repositorio público incluirá datos propios o autorizados y sus fuentes, sin redistribuir material protegido sin permiso.
 
 \section{ETAPAS DE INTERVENCIÓN DEL ESTUDIO}
 

@@ -1,0 +1,221 @@
+\chapter{METODOLOGÍA DE LA INVESTIGACIÓN}
+\thispagestyle{empty}
+
+\section{TIPO, NIVEL Y ENFOQUE}
+
+La investigación será aplicada, cuantitativa y explicativa. Explicará cómo el contraste, la ubicación y la extensión de la heterogeneidad modifican $T(x,y)$, $T_{\max}$ e $I_{\max}$. El desarrollo tecnológico y la verificación numérica se organizarán mediante ciencia del diseño (DSR), adaptada de \textcite[55--56]{peffers2007}. La evaluación sigue los criterios de utilidad, calidad y eficacia descritos por \textcite[342--351]{gregor2013} y la evaluación formativa de \textcite[198--203]{delport2024}.
+
+\section{MÉTODOS DE TRABAJO}
+
+\subsection{ADAPTACIÓN DE LA CIENCIA DEL DISEÑO}
+\label{subsec:sintesis-dsr}
+
+\begin{procedure}[htbp]
+\centering
+\textbf{Procedimiento DSR adaptado}
+\begin{enumerate}[label=A\arabic*.]
+\item Identificar el problema térmico y su brecha de conocimiento.
+\item Definir requisitos y criterios de solución.
+\item Diseñar e implementar el prototipo PINN.
+\item Demostrar su funcionamiento en casos trazables.
+\item Evaluar exactitud, consistencia física, robustez y ampacidad.
+\item Comunicar resultados, límites y principios de diseño.
+\end{enumerate}
+\caption{Secuencia DSR utilizada en el estudio. Fuente: Elaboración propia a partir de \textcite{peffers2007,gregor2013,delport2024}.}
+\label{proc:dsr-corto}
+\end{procedure}
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[nodo/.style={draw,rounded corners=3pt,align=center,text width=2.55cm,minimum height=0.95cm,font=\scriptsize},flecha/.style={-{Stealth[length=3mm]},thick}]
+\node[nodo,fill=lightgray](a1){VD1\\Especificación};
+\node[nodo,fill=lightblue,right=0.45cm of a1](a2){VD2\\Artefacto verificable};
+\node[nodo,fill=green!10,right=0.45cm of a2](a3){VD3\\Evidencia térmica};
+\node[nodo,fill=yellow!15,right=0.45cm of a3](a4){VD4\\Ampacidad};
+\node[nodo,fill=orange!12,below=0.75cm of a2](cierre){Síntesis DSR\\Principios y procedimiento};
+\draw[flecha](a1)--(a2);\draw[flecha](a2)--(a3);\draw[flecha](a3)--(a4);\draw[flecha](a4)--(cierre);\draw[flecha](cierre)--(a1);
+\end{tikzpicture}
+\caption{Síntesis metodológica DSR. Fuente: Elaboración propia.}
+\label{fig:sintesis-dsr-corta}
+\label{fig:sintesis-metodologica-dsr}
+\end{figure}
+
+\subsection{ARTEFACTO PROPUESTO}
+\label{subsec:artefacto-corto}
+
+El artefacto será una biblioteca Python orientada a objetos basada en PyTorch. Recibirá geometrías y propiedades de archivos JSON, construirá modelos PINN, generará referencias FEniCSx/Gmsh bajo WSL y conservará configuraciones y resultados en artefactos reproducibles. Su arquitectura lógica separa especificación, representación física, solucionador, verificación, experimentación y trazabilidad.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[nodo/.style={draw,rounded corners=3pt,align=center,text width=3.25cm,minimum height=1.05cm,font=\small},flecha/.style={-{Stealth[length=3mm]},thick}]
+\node[nodo,fill=lightgray](s){1. Especificación\\Caso y requisitos};
+\node[nodo,fill=lightblue,right=0.65cm of s](p){2. Representación\\PDE e interfaces};
+\node[nodo,fill=green!10,right=0.65cm of p](sol){3. Solucionador\\PINN y entrenamiento};
+\node[nodo,fill=orange!12,below=0.75cm of sol](ver){4. Verificación\\FEM y métricas};
+\node[nodo,fill=yellow!15,left=0.65cm of ver](exp){5. Experimentación\\Escenarios y ampacidad};
+\node[nodo,fill=lightgray,left=0.65cm of exp](tra){6. Trazabilidad\\Datos y versiones};
+\draw[flecha](s)--(p);\draw[flecha](p)--(sol);\draw[flecha](sol)--(ver);\draw[flecha](ver)--(exp);\draw[flecha](exp)--(tra);
+\end{tikzpicture}
+\caption{Arquitectura lógica del artefacto DSR. Fuente: Elaboración propia.}
+\label{fig:arquitectura-corta}
+\label{fig:arquitectura}
+\end{figure}
+
+\subsection{MODELO FÍSICO}
+
+En régimen estacionario:
+
+\begin{formula}[htbp]
+\centering
+\begin{equation}
+\label{for:calor-corta}
+\nabla\cdot(k(x,y)\nabla T)+Q=0.
+\end{equation}
+\caption{Ecuación de conducción estacionaria. Fuente: Elaboración propia a partir de \textcite{carslaw1959conduction,kakac2018heatConduction,hahn2012heatConduction}.}
+\end{formula}
+
+En las interfaces se conserva temperatura y flujo normal:
+
+\[
+T_1=T_2,
+\qquad \mathbf n\cdot k_1\nabla T_1=\mathbf n\cdot k_2\nabla T_2.
+\]
+
+Estas restricciones se aplican en cable, suelo de relleno y suelo nativo \parencites{carslaw1959conduction,kakac2018heatConduction}{patankar1980numerical}[3]{xing2023}.
+
+\subsection{FUNCIÓN DE PÉRDIDA Y AMPACIDAD}
+
+La PINN minimiza
+
+\[
+\mathcal L=w_f\mathcal L_{PDE}+w_b\mathcal L_{cont}+w_i\mathcal L_{int}+w_c\mathcal L_{const}+w_e\mathcal L_{energia},
+\]
+
+donde $w_d=0$ para evitar entrenamiento con temperaturas de referencia. M2 añade $w_c$ por ser una formulación mixta que predice temperatura y flujo \parencites{raissi2019}{lawal2022}{pan2025}.
+
+La búsqueda de ampacidad sigue el procedimiento definido en la Sección~\ref{subsec:busqueda-ampacidad}:
+\label{subsec:busqueda-ampacidad}
+
+\[
+I_{\max}=\max\left\{I:\max_{(x,y)\in\Omega_c}T(x,y;I)\leq T_{\lim}\right\}
+\]
+
+Las pérdidas Joule se acoplan por punto fijo y la corriente se busca por bisección, con tolerancias independientes para FEM y PINN \parencites{iec60287}{neher1957}{enescu2021}.
+
+\subsection{PROTOCOLO REPRODUCIBLE DE SELECCIÓN}
+\label{subsec:protocolo-pinn}
+
+El piloto comparará arquitecturas compatibles con casos manufacturados y cables de alto contraste. Se conservarán las tres semillas de desarrollo y el mismo presupuesto por candidato. Cada estado será seleccionado por controles físicos, no por el error frente a FEM.
+
+\begingroup\footnotesize
+\begin{table}[htbp]
+\centering
+\caption{Configuración propuesta de entrenamiento y confirmación. Fuente: Elaboración propia.}
+\label{tab:protocolo-corto}
+\begin{tabularx}{\textwidth}{L{3.2cm}Y}
+\toprule
+\textbf{Elemento} & \textbf{Regla reproducible} \\
+\midrule
+Arquitectura & Comparar M0, M0R, M1, M2, CUSP, CUSPR, DCSNN, FBPINN, M1\_EXACT y CUSP\_EXACT. \\
+Red & Tres capas de 32 neuronas por subred, $\tanh$, precisión de 64 bits. \\
+Escalamiento & Coordenadas normalizadas y temperatura adimensionalizada. \\
+Colocación & Puntos interiores por subdominio, interfaces y contorno externo. \\
+Pérdidas & Ponderaciones físicas normalizadas; $w_d=0$ en F2--F4. \\
+Optimización & Adam y L-BFGS con presupuestos y tolerancias registrados. \\
+Semillas & Desarrollo: 7, 11 y 23. Confirmación: 101, 211, 307, 401 y 503. \\
+Selección & Menor máximo de residuos físicos normalizados sobre casos y semillas; nunca por error FEM. \\
+Congelamiento & Arquitectura, pesos, escalas, muestreo y presupuestos antes de F2--F4. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+\endgroup
+
+Las arquitecturas se seleccionan con controles físicos independientes de referencias. Si ninguna cumple, se rediseña y repite el piloto antes de confirmar \parencites{jagtap2020cpinn}{gladstone2022fopinn}{tseng2023cusp}{hu2022dcsnn}{moseley2023fbpinn}{sukumar2022exact}.
+
+\subsection{POBLACIÓN, MUESTRA Y CASOS}
+
+La población es el conjunto de configuraciones 2D de cables y entornos heterogéneos dentro del dominio definido. La muestra será intencional, pues la investigación es determinista y no pretende inferencia probabilística sobre todas las instalaciones.
+
+\begingroup\footnotesize
+\begin{table}[htbp]
+\centering
+\caption{Catálogo mínimo de casos. Fuente: Elaboración propia.}
+\label{tab:catalogo-corto}
+\begin{tabularx}{\textwidth}{L{2.1cm}Y L{5.7cm}}
+\toprule
+\textbf{Caso} & \textbf{Finalidad física} & \textbf{Referencia} \\
+\midrule
+A1 & Conducción radial en un anillo. & Solución analítica. \\
+M1 & Campo suave en cuadrado unitario. & Solución manufacturada. \\
+M2 & Conducción con interfaz vertical. & Solución manufacturada. \\
+C0 & Tres cables planos con heterogeneidad. & FEM convergente propio. \\
+C1 & Tres cables en trébol. & FEM convergente propio. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+\endgroup
+
+El catálogo mínimo se complementará con inclusiones localizadas, rellenos mejorados y estratos; cada escenario tendrá su comparador homogéneo por área y cinco semillas de confirmación.
+
+\subsection{DISEÑO DE COMPARACIONES}
+\label{subsec:homogenizacion}
+
+El experimento será numérico y pareado. Cuando se evalúe heterogeneidad, solo cambiará la representación térmica del entorno. En VD3 se usarán pérdidas iguales en ambos miembros. En VD4 se mantendrá la ley de resistencias y se buscará independientemente la ampacidad.
+
+La conductividad homogénea principal será
+
+\[
+ k_{eq}=\frac{\sum_m A_m k_m}{\sum_m A_m}.
+\]
+
+Este promedio es reproducible, pero no garantiza una resistencia térmica equivalente ni una cota conservadora. Las conclusiones dependerán del dominio y de la región elegida \parencites{farouki1981thermal,devries1966thermal}{enescu2021}{ieee442}.
+
+\section{TÉCNICAS E INSTRUMENTOS DE DATOS}
+
+La evidencia provendrá de revisión documental, soluciones analíticas o manufacturadas, referencias FEM, casos publicados y ejecuciones computacionales. Cada caso conservará identificación, geometría, materiales, pérdidas, contornos, semilla, versión de código, configuración, métricas y huellas de salida.
+
+\section{TÉCNICAS DE ANÁLISIS Y MÉTRICAS}
+\label{subsec:relevancia-decision}
+
+\begin{equation}
+\label{for:metricas-corta}
+\begin{aligned}
+E_T&=|T_{\max}^{PINN}-T_{\max}^{ref}|,&\qquad
+\mathrm{NRMSE}&=100\frac{\sqrt{\sum_i a_i(T_i^{PINN}-T_i^{ref})^2}}{T_{\max}^{ref}-T_{amb}},\\
+\Delta I&=100\frac{I_{het}-I_{hom}}{I_{hom}},&\qquad
+\varepsilon_E&=100\frac{|P_{gen}-P_{sal}|}{P_{gen}}.
+\end{aligned}
+\end{equation}
+
+Los pesos $a_i$ representan área de cuadratura. También se reportarán MAE, error máximo, residuos, balance y margen térmico.
+
+\section{VERIFICACIÓN Y CRITERIOS DSR}
+
+Las referencias FEM se calcularán con elementos P2, mallas conformes e independencia de malla. Se exige convergencia de $T_{\max}$, campo, energía y ampacidad. Las referencias analíticas y manufacturadas comprobarán el procedimiento antes de confirmar casos multicapa \parencite[93--99]{cigre2025}.
+
+\begingroup\footnotesize
+\begin{table}[htbp]
+\centering
+\caption{Criterios DSR de aceptación. Fuente: Elaboración propia.}
+\label{tab:criterios-corto}
+\begin{tabularx}{\textwidth}{L{3.1cm}Y L{3.0cm}}
+\toprule
+\textbf{Criterio} & \textbf{Evidencia} & \textbf{Regla} \\
+\midrule
+Verificación F2 & $T_{\max}$ y campo frente a referencia convergente. & $E_T<0.1$ K y NRMSE menor que 1\,\pct{}. \\
+Consistencia física & Residuos, contornos, interfaces y balance. & Desequilibrio menor o igual a 2\,\pct{}. \\
+Escenarios F3 & $T_{\max}$ y campo por escenario y semilla. & $E_T<0.5$ K y NRMSE menor que 2.5\,\pct{}. \\
+Ampacidad F4 & Búsqueda independiente y comprobación térmica. & Error relativo de $I_{\max}$ menor que 1\,\pct{}. \\
+Robustez & Cinco semillas y envolvente con error numérico. & $\delta_T=1$ K y $\delta_I=2\,\pct$. \\
+Reproducibilidad & Datos, versión, código y semilla. & Resultado reconstruible. \\
+Contribución DSR & Requisitos, límites y principios de diseño. & Síntesis transferible. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+\endgroup
+
+F2 y F3 son puertas acumulativas. Un caso se acepta solo si las cinco semillas cumplen su puerta y sus controles físicos. Las campañas exploratorias no acreditarán automáticamente el protocolo de confirmación. Cualquier cambio de regla se justificará y versionará.
+
+\section{ETAPAS DE INTERVENCIÓN}
+
+El procedimiento se organizará en seis etapas: especificación, diseño y prototipo, verificación piloto, evaluación térmica, comparación de ampacidad y comunicación. Cada fase tendrá un producto y una puerta de decisión.

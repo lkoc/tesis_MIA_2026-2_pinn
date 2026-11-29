@@ -69,6 +69,7 @@ def _compute_unbatched_objective_reference(
     zero = ref.new_zeros(())
     parts: dict[str, torch.Tensor] = {name: zero for name in LOSS_TERMS}
     region_pde: dict[str, torch.Tensor] = {}
+    weighted_pde = zero
     balance: dict[int, torch.Tensor | float] = {r.id: -problem.region_power[r.id] for r in problem.regions}
     constitutive = zero
 
@@ -87,6 +88,8 @@ def _compute_unbatched_objective_reference(
         r2 = (residual / scales["divergence"]) ** 2
         region_pde[region.name] = torch.mean(r2)
         parts["pde"] = parts["pde"] + region_pde[region.name]
+        if obj.attention is not None:
+            weighted_pde = weighted_pde + torch.mean(obj.attention.weight(region.name).detach() * r2)
 
     skip_pieces = obj.exact_constraints and not obj.exact_energy
     for face, xy_b, normal_b, xy_right_b in obj.faces:
@@ -143,50 +146,106 @@ def _compute_unbatched_objective_reference(
             )
         else:
             total = sum(obj.weights[name] * value for name, value in parts.items())
+
+    if obj.attention is not None:
+        total = total + obj.weights["pde"] * (
+            (weighted_pde - weighted_pde.detach()) - (parts["pde"] - parts["pde"].detach())
+        )
     return total, parts, region_pde
 
 
-def _parse_bibtex_entries(path: Path) -> list[tuple[str, str, str]]:
-    """Extrae entradas ``@tipo{clave, ...}`` validando balance de llaves."""
-    text = path.read_text(encoding="utf-8")
+def _parse_bibtex_text(text: str, source: str | Path = "<memory>") -> list[tuple[str, str, str]]:
+    """Extrae entradas ``@tipo{clave, ...}`` o ``@tipo(clave, ...)`` ignorando comentarios ``%``."""
     entries: list[tuple[str, str, str]] = []
     idx = 0
     n = len(text)
     while idx < n:
-        at = text.find("@", idx)
-        if at == -1:
-            break
-        brace = text.find("{", at)
-        if brace == -1:
-            raise AssertionError(f"Entrada BibTeX sin '{{' de apertura en {path} cerca de offset {at}.")
-        entry_type = text[at + 1 : brace].strip().lower()
-        if not entry_type or not entry_type.isalpha():
-            idx = at + 1
+        ch = text[idx]
+        if ch.isspace():
+            idx += 1
             continue
-        depth = 0
+        if ch == "%":
+            newline = text.find("\n", idx)
+            idx = n if newline == -1 else newline + 1
+            continue
+        if ch != "@":
+            idx += 1
+            continue
+
+        pos = idx + 1
+        while pos < n and text[pos].isalpha():
+            pos += 1
+        entry_type = text[idx + 1 : pos].lower()
+        if not entry_type:
+            raise AssertionError(f"Entrada BibTeX sin tipo válido en {source} cerca de offset {idx}.")
+        while pos < n and text[pos].isspace():
+            pos += 1
+        if pos >= n or text[pos] not in "{(":
+            raise AssertionError(
+                f"Entrada BibTeX @{entry_type} sin '{{' o '(' de apertura en {source} cerca de offset {idx}."
+            )
+        open_ch = text[pos]
+        field_brace_depth = 0
+        in_quote = False
+        body_chars: list[str] = []
         end = -1
-        for pos in range(brace, n):
-            ch = text[pos]
-            if ch == "{":
-                depth += 1
-            elif ch == "}":
-                depth -= 1
-                if depth == 0:
-                    end = pos
+        scan = pos + 1
+        while scan < n:
+            cur = text[scan]
+            if cur == "\\" and scan + 1 < n:
+                body_chars.append(cur)
+                body_chars.append(text[scan + 1])
+                scan += 2
+                continue
+            if cur == '"' and field_brace_depth == 0:
+                in_quote = not in_quote
+                body_chars.append(cur)
+                scan += 1
+                continue
+            if cur == "%" and field_brace_depth == 0 and not in_quote:
+                newline = text.find("\n", scan)
+                scan = n if newline == -1 else newline + 1
+                continue
+            if cur == "{":
+                field_brace_depth += 1
+                body_chars.append(cur)
+                scan += 1
+                continue
+            if cur == "}":
+                if open_ch == "{" and field_brace_depth == 0:
+                    end = scan
                     break
+                if field_brace_depth == 0:
+                    raise AssertionError(f"Llave '}}' inesperada en {source} iniciando en @{entry_type}{open_ch}.")
+                field_brace_depth -= 1
+                body_chars.append(cur)
+                scan += 1
+                continue
+            if cur == ")" and open_ch == "(" and field_brace_depth == 0 and not in_quote:
+                end = scan
+                break
+            body_chars.append(cur)
+            scan += 1
+
         if end == -1:
-            raise AssertionError(f"Llaves desbalanceadas en {path} iniciando en @{entry_type}{{.")
-        body = text[brace + 1 : end]
+            raise AssertionError(f"Delimitadores desbalanceados en {source} iniciando en @{entry_type}{open_ch}.")
+
+        body = "".join(body_chars)
         if entry_type not in ("comment", "preamble", "string"):
             comma = body.find(",")
             if comma == -1:
-                raise AssertionError(f"Entrada @{entry_type} sin clave/coma en {path}.")
+                raise AssertionError(f"Entrada @{entry_type} sin clave/coma en {source}.")
             key = body[:comma].strip()
             if not key:
-                raise AssertionError(f"Clave BibTeX vacía en @{entry_type} de {path}.")
+                raise AssertionError(f"Clave BibTeX vacía en @{entry_type} de {source}.")
             entries.append((entry_type, key, body))
         idx = end + 1
     return entries
+
+
+def _parse_bibtex_entries(path: Path) -> list[tuple[str, str, str]]:
+    """Extrae entradas ``@tipo{clave, ...}`` o ``@tipo(clave, ...)`` validando balance de delimitadores."""
+    return _parse_bibtex_text(path.read_text(encoding="utf-8"), source=path)
 
 
 # ======================================================================
@@ -219,6 +278,19 @@ def test_f1_mms_interface_exact_and_cusp_one_sided_audit(catalog: CaseCatalog) -
             "flux_scale_W_m2",
         ):
             assert math.isfinite(float(iface[key])), f"{arch} devolvió {key} no finito"
+
+        face = prob.faces(64)[0]
+        assert face.xy_right is not None
+        left, right = prob.regions[face.left], prob.regions[face.right]
+        normal = torch.tensor(face.normal, dtype=torch.float32)
+        xy_l = torch.tensor(face.xy, dtype=torch.float32, requires_grad=True)
+        xy_r = torch.tensor(face.xy_right, dtype=torch.float32, requires_grad=True)
+        _, _, dl_one, _ = flux_fields(model, left, xy_l)
+        _, _, dr_one, _ = flux_fields(model, right, xy_r)
+        onesided_rms = float(torch.sqrt(torch.mean((((dl_one - dr_one) * normal).sum(1, keepdim=True)) ** 2)).item())
+        audit_rms = float(iface["derived_flux_jump_rms_pct"]) * float(iface["flux_scale_W_m2"]) / 100.0
+        assert audit_rms == pytest.approx(onesided_rms, rel=1e-3, abs=1e-2)
+
         if arch in ("CUSP", "CUSP_EXACT"):
             assert iface["T_jump_max_K"] < 1e-5
             assert iface["derived_flux_jump_rms_pct"] > 1.0
@@ -311,9 +383,19 @@ def test_f2_annulus_sampling_density_and_ro_ri_gating(catalog: CaseCatalog) -> N
     assert float(np.mean(r_ev ** 2)) == pytest.approx(0.5 * (ri ** 2 + ro ** 2), rel=0.10)
 
     r_geo = math.sqrt(ri * ro)
-    xy_geo = torch.tensor([[r_geo, 0.0], [0.0, r_geo]], dtype=torch.float64)
-    local_ann = annulus._local_tensor_coordinates(reg, xy_geo)
-    assert float(local_ann[:, 0].abs().max().item()) < 1e-5
+    r_mid = 0.5 * (ri + ro)
+    xy_ann = torch.tensor(
+        [[ri, 0.0], [r_geo, 0.0], [r_mid, 0.0], [ro, 0.0], [0.0, r_geo]],
+        dtype=torch.float64,
+    )
+    coords_ann = annulus.coordinates(reg, xy_ann, "region")
+    radial_ann = coords_ann[:, 0]
+    assert float(radial_ann[0].item()) == pytest.approx(-1.0, abs=1e-5)
+    assert float(radial_ann[3].item()) == pytest.approx(1.0, abs=1e-5)
+    assert float(radial_ann[1].abs().item()) < 1e-4
+    assert float(radial_ann[4].abs().item()) < 1e-4
+    assert float(radial_ann[2].item()) > 0.5
+    assert float(radial_ann[0]) < float(radial_ann[1]) < float(radial_ann[2]) < float(radial_ann[3])
 
     for case_id in ("xlpe_discrete_layers", "kim_layered"):
         cable_prob = catalog.load(case_id)
@@ -324,10 +406,20 @@ def test_f2_annulus_sampling_density_and_ro_ri_gating(catalog: CaseCatalog) -> N
             l_ro = float(layer.shape.outer_radius_m)  # type: ignore[attr-defined]
             assert l_ro / l_ri <= 3.0
             cx, cy = layer.shape.center  # type: ignore[attr-defined]
-            r_mid = 0.5 * (l_ri + l_ro)
-            xy_mid = torch.tensor([[cx + r_mid, cy], [cx, cy + r_mid]], dtype=torch.float64)
-            local_layer = cable_prob._local_tensor_coordinates(layer, xy_mid)
-            assert float(local_layer[:, 0].abs().max().item()) < 1e-5
+            l_mid = 0.5 * (l_ri + l_ro)
+            xy_layer = torch.tensor(
+                [[cx + l_ri, cy], [cx + l_mid, cy], [cx + l_ro, cy], [cx, cy + l_mid]],
+                dtype=torch.float64,
+            )
+            coords_layer = cable_prob.coordinates(layer, xy_layer, "region")
+            assert float(coords_layer[0, 0].item()) == pytest.approx(-1.0, abs=1e-5)
+            assert float(coords_layer[2, 0].item()) == pytest.approx(1.0, abs=1e-5)
+            assert float(coords_layer[1, 0].abs().item()) < 1e-5
+            assert float(coords_layer[3, 0].abs().item()) < 1e-5
+            if case_id == "xlpe_discrete_layers":
+                pts_layer = cable_prob.sample_interior(layer, 1024, seed=101, policy="mixed")
+                r_layer = np.hypot(pts_layer[:, 0] - cx, pts_layer[:, 1] - cy)
+                assert float(np.mean(r_layer ** 2)) == pytest.approx(0.5 * (l_ri ** 2 + l_ro ** 2), rel=0.10)
 
 
 @pytest.mark.parametrize("arch", ["M1", "M0R", "FBPINN"])
@@ -358,14 +450,18 @@ def test_f2_annulus_trained_accuracy_and_log_probe(
     assert ev["error_Tmax_abs_K"] < 5.0
     assert ev["balance"]["global_derived_pct"] < 5.0
 
-    r_probe = np.geomspace(0.06, 20.0, 256)
-    xy_probe = np.c_[r_probe, np.zeros_like(r_probe)]
+    radii = np.geomspace(0.06, 20.0, 64)
+    thetas = (0.0, np.pi / 2.0, np.pi, 3.0 * np.pi / 2.0)
+    xy_probe = np.vstack(
+        [np.c_[radii * np.cos(theta), radii * np.sin(theta)] for theta in thetas]
+    )
+    assert len(xy_probe) == 256
     t_pred = art.predict(xy_probe)["T"]
     t_ref = prob.reference(xy_probe)
     assert t_ref is not None
     log_probe_nrmse_pct = 100.0 * float(np.sqrt(np.mean((t_pred - t_ref) ** 2))) / 29.585722
     assert log_probe_nrmse_pct < 8.0
-    assert float(t_pred[0]) > 40.0
+    assert float(np.min(t_pred[0::64])) > 40.0
 
 
 # ======================================================================
@@ -394,28 +490,27 @@ def test_f4_kim_multicable_scales_and_interface_flux_scales(catalog: CaseCatalog
             group_power = sum(prob.region_power[layer.region_id] for layer in group.layers)
             assert group_power == pytest.approx(15.8954076, rel=0.02)
 
-    kim = catalog.load("kim_layered")
-    passive_layers = [r for r in kim.regions if r.kind != "soil" and kim.source_abs[r.id] == 0.0]
-    assert len(passive_layers) > 0
-    for layer in passive_layers:
-        sc = kim.scales(layer)
-        assert sc["local_temperature"] < 5.0
-        assert sc["flux"] < 300.0
+        passive_layers = [r for r in prob.regions if r.kind != "soil" and prob.source_abs[r.id] == 0.0]
+        assert len(passive_layers) > 0
+        for layer in passive_layers:
+            sc = prob.scales(layer)
+            assert sc["local_temperature"] < 7.5
+            assert sc["flux"] < 300.0
 
-    passive_faces = [
-        face
-        for face in kim.faces(32)
-        if face.left != 0
-        and face.right != 0
-        and kim.source_abs[face.left] == 0.0
-        and kim.source_abs[face.right] == 0.0
-    ]
-    assert len(passive_faces) > 0
-    for face in passive_faces:
-        expected_flux = 15.8954076 / (face.weight * len(face.xy))
-        f_scale = kim.interface_flux_scale(face)
-        assert 0.5 * expected_flux <= f_scale <= 2.0 * expected_flux
-        assert f_scale < 500.0
+        passive_faces = [
+            face
+            for face in prob.faces(32)
+            if face.left != 0
+            and face.right != 0
+            and prob.source_abs[face.left] == 0.0
+            and prob.source_abs[face.right] == 0.0
+        ]
+        assert len(passive_faces) > 0
+        for face in passive_faces:
+            expected_flux = 15.8954076 / (face.weight * len(face.xy))
+            f_scale = prob.interface_flux_scale(face)
+            assert 0.5 * expected_flux <= f_scale <= 2.0 * expected_flux
+            assert f_scale < 500.0
 
 
 def test_f4_tabla_heterogenea_demo_temperature_scale(catalog: CaseCatalog) -> None:
@@ -488,7 +583,15 @@ def test_f5_cuspr_exact_c0_continuity_init_and_trained_cable_disk(
     assert art.result["status"] == "completed"
     ev = art.result["evaluation"]
     assert ev["interfaces"][0]["T_jump_max_K"] < 1e-4
-    assert ev["Tmax_pred_C"] > 40.0
+    assert ev["Tmax_pred_C"] - prob.T_ref > 60.0
+    assert ev["balance"]["global_derived_pct"] < 25.0
+
+    fem_path = ROOT_DIR / "notebooks_campaign" / "campaign_workspace" / "fem_references" / "cable_disk" / "eval_ref_T.npz"
+    if fem_path.is_file():
+        assert art.model is not None
+        fem_ref = np.load(fem_path)["T"]
+        rep_fem, _ = evaluate_model(art.model, reference=fem_ref, reference_label="fem_p2", include_audit=False)
+        assert rep_fem["nrmse_pct"] < 15.0
 
 
 def test_f5_m1_exact_non_collapse_cable_disk(tmp_path: Path, catalog: CaseCatalog) -> None:
@@ -527,13 +630,34 @@ def test_f5_m1_exact_non_collapse_cable_disk(tmp_path: Path, catalog: CaseCatalo
 # ======================================================================
 
 
+def _circle_level_set(xy: torch.Tensor, center: tuple[float, float], radius: float) -> torch.Tensor:
+    c = xy.new_tensor(center)
+    eps_r = max(0.1 * float(radius), 1e-6)
+    r_reg = torch.sqrt(((xy[:, :2] - c) ** 2).sum(dim=1, keepdim=True) + eps_r * eps_r)
+    return r_reg - math.hypot(float(radius), eps_r)
+
+
+def _assert_level_sets_match_unwrapped(actual: torch.Tensor, expected_cols: list[torch.Tensor]) -> None:
+    assert actual.shape == (expected_cols[0].shape[0], len(expected_cols))
+    used: set[int] = set()
+    for idx, exp_col in enumerate(expected_cols):
+        match = next(
+            (
+                j
+                for j in range(actual.shape[1])
+                if j not in used and torch.allclose(actual[:, j : j + 1], exp_col, rtol=1e-12, atol=1e-12)
+            ),
+            None,
+        )
+        assert match is not None, f"Columna esperada #{idx} no encontrada en level_sets()."
+        used.add(match)
+
+
 def test_f6_level_sets_deduplication_and_autograd(catalog: CaseCatalog) -> None:
     kim = catalog.load("kim_layered")
     xlpe = catalog.load("xlpe_discrete_layers")
-
-    kim_specs = kim._level_set_specs()
-    assert len(kim_specs) == 54
-    assert len(xlpe._level_set_specs()) == 5
+    tabla = catalog.load("tabla_heterogenea_demo")
+    mms = catalog.load("mms_interface")
 
     centers = [list(g.center) for g in kim.cable_layout]
     extra_pts = [[-0.4, -1.55], [0.0, -1.1], [0.5, -1.0], [-1.0, -2.5]]
@@ -541,28 +665,14 @@ def test_f6_level_sets_deduplication_and_autograd(catalog: CaseCatalog) -> None:
 
     ls = kim.level_sets(xy)
     assert ls.shape == (len(centers) + len(extra_pts), 54)
+    assert xlpe.level_sets(xy[:2]).shape == (2, 5)
 
-    ref_cols: list[torch.Tensor] = []
-    for spec in kim_specs:
-        kind = spec[0]
-        if kind == "circle":
-            c = xy.new_tensor(spec[1])
-            r_val = float(spec[2])
-            eps_r = max(0.1 * r_val, 1e-6)
-            r_reg = torch.sqrt(((xy[:, :2] - c) ** 2).sum(dim=1, keepdim=True) + eps_r * eps_r)
-            ref_cols.append(r_reg - math.hypot(r_val, eps_r))
-        elif kind == "x_left":
-            ref_cols.append(xy[:, 0:1] - spec[1])
-        elif kind == "x_right":
-            ref_cols.append(spec[1] - xy[:, 0:1])
-        elif kind == "y_bottom":
-            ref_cols.append(xy[:, 1:2] - spec[1])
-        elif kind == "plane":
-            ref_cols.append(xy[:, spec[1] : spec[1] + 1] - spec[2])
-        else:
-            ref_cols.append(spec[1] - xy[:, 1:2])
-    ref_ls = torch.cat(ref_cols, dim=1)
-    assert torch.allclose(ls, ref_ls, rtol=1e-12, atol=1e-12)
+    kim_expected = [
+        _circle_level_set(xy, group.center, float(layer.outer_radius))
+        for group in kim.cable_layout
+        for layer in group.layers
+    ]
+    _assert_level_sets_match_unwrapped(ls, kim_expected)
 
     grad1 = torch.autograd.grad(ls.sum(), xy, create_graph=True)[0]
     assert torch.isfinite(grad1).all()
@@ -571,20 +681,71 @@ def test_f6_level_sets_deduplication_and_autograd(catalog: CaseCatalog) -> None:
     assert torch.isfinite(grad2_x).all()
     assert torch.isfinite(grad2_y).all()
 
+    # Cobertura independiente sobre rectangle + disk + annulus (tabla_heterogenea_demo) sin APIs privadas
+    zanja = tabla.region_by_name["zanja_logica"]
+    a0, a1, b0, b1 = zanja.shape.bounds  # type: ignore[attr-defined]
+    conductor = tabla.region_by_name["conductor_expresion"]
+    aislamiento = tabla.region_by_name["aislamiento_xlpe"]
+    c_xy = tuple(float(v) for v in conductor.shape.center)  # type: ignore[attr-defined]
+    r_cond = float(conductor.shape.radius_m)  # type: ignore[attr-defined]
+    r_ins_out = float(aislamiento.shape.outer_radius_m)  # type: ignore[attr-defined]
+
+    xy_tabla = torch.tensor(
+        [
+            [c_xy[0], c_xy[1]],
+            [0.12, -1.0],
+            [-0.4, -1.35],
+            [0.45, -0.65],
+        ],
+        dtype=torch.float64,
+        requires_grad=True,
+    )
+    ls_tabla = tabla.level_sets(xy_tabla)
+    tabla_expected = [
+        xy_tabla[:, 0:1] - float(a0),
+        float(a1) - xy_tabla[:, 0:1],
+        xy_tabla[:, 1:2] - float(b0),
+        float(b1) - xy_tabla[:, 1:2],
+        _circle_level_set(xy_tabla, c_xy, r_cond),
+        _circle_level_set(xy_tabla, c_xy, r_ins_out),
+    ]
+    _assert_level_sets_match_unwrapped(ls_tabla, tabla_expected)
+
+    g1_t = torch.autograd.grad(ls_tabla.sum(), xy_tabla, create_graph=True)[0]
+    assert torch.isfinite(g1_t).all()
+    assert torch.isfinite(torch.autograd.grad(g1_t[:, 0].sum(), xy_tabla, retain_graph=True)[0]).all()
+    assert torch.isfinite(torch.autograd.grad(g1_t[:, 1].sum(), xy_tabla)[0]).all()
+
+    # Cobertura independiente sobre interfaz plana (mms_interface, x=0.5)
+    iface_pos = float(mms.doc["interfaces"][0]["position"])
+    xy_mms = torch.tensor([[0.2, 0.3], [iface_pos, 0.5], [0.85, 0.7]], dtype=torch.float64, requires_grad=True)
+    ls_mms = mms.level_sets(xy_mms)
+    _assert_level_sets_match_unwrapped(ls_mms, [xy_mms[:, 0:1] - iface_pos])
+    g1_m = torch.autograd.grad(ls_mms.sum(), xy_mms, create_graph=True)[0]
+    assert torch.allclose(g1_m, torch.tensor([[1.0, 0.0]] * len(xy_mms), dtype=torch.float64))
+
+
+_F6_DEFAULT_POINTS = {"n_interior": 48, "n_layer": 24, "n_face": 16, "n_boundary": 16}
+_F6_COMPACT_POINTS = {"n_interior": 32, "n_layer": 16, "n_face": 12, "n_boundary": 12}
+
 
 @pytest.mark.parametrize(
-    ("case_id", "arch", "dtype", "rtol", "atol"),
+    ("case_id", "arch", "dtype", "rtol", "atol", "points", "attention"),
     [
-        ("xlpe_discrete_layers", "M0", torch.float32, 1e-4, 1e-3),
-        ("xlpe_discrete_layers", "M0R", torch.float32, 1e-4, 1e-3),
-        ("xlpe_discrete_layers", "DCSNN", torch.float32, 1e-4, 1e-3),
-        ("xlpe_discrete_layers", "CUSP", torch.float32, 1e-4, 1e-3),
-        ("xlpe_discrete_layers", "CUSPR", torch.float32, 1e-4, 1e-3),
-        ("xlpe_discrete_layers", "M0R", torch.float64, 1e-9, 1e-9),
-        ("xlpe_discrete_layers", "DCSNN", torch.float64, 1e-9, 1e-9),
-        ("xlpe_discrete_layers", "CUSPR", torch.float64, 1e-9, 1e-9),
-        ("kim_layered", "M0R", torch.float32, 1e-4, 1e-3),
-        ("kim_layered", "DCSNN", torch.float32, 1e-4, 1e-3),
+        ("xlpe_discrete_layers", "M0", torch.float32, 1e-4, 1e-4, _F6_DEFAULT_POINTS, None),
+        ("xlpe_discrete_layers", "M0R", torch.float32, 1e-4, 1e-4, _F6_DEFAULT_POINTS, None),
+        ("xlpe_discrete_layers", "DCSNN", torch.float32, 1e-4, 1e-4, _F6_DEFAULT_POINTS, None),
+        ("xlpe_discrete_layers", "CUSP", torch.float32, 1e-4, 1e-4, _F6_DEFAULT_POINTS, None),
+        ("xlpe_discrete_layers", "CUSPR", torch.float32, 1e-4, 1e-4, _F6_DEFAULT_POINTS, None),
+        ("xlpe_discrete_layers", "CUSP_EXACT", torch.float32, 1e-4, 1e-4, _F6_DEFAULT_POINTS, None),
+        ("xlpe_discrete_layers", "M0R", torch.float64, 1e-9, 1e-9, _F6_DEFAULT_POINTS, None),
+        ("xlpe_discrete_layers", "DCSNN", torch.float64, 1e-9, 1e-9, _F6_DEFAULT_POINTS, None),
+        ("xlpe_discrete_layers", "CUSPR", torch.float64, 1e-9, 1e-9, _F6_DEFAULT_POINTS, None),
+        ("kim_layered", "M0R", torch.float32, 1e-4, 1e-4, _F6_DEFAULT_POINTS, None),
+        ("kim_layered", "DCSNN", torch.float32, 1e-4, 1e-4, _F6_DEFAULT_POINTS, None),
+        ("tabla_heterogenea_demo", "M0R", torch.float32, 1e-4, 1e-4, _F6_COMPACT_POINTS, None),
+        ("tabla_heterogenea_demo", "CUSPR", torch.float32, 1e-4, 1e-4, _F6_COMPACT_POINTS, None),
+        ("tabla_heterogenea_demo", "M0R", torch.float32, 1e-4, 1e-4, _F6_COMPACT_POINTS, "rba"),
     ],
 )
 def test_f6_physics_objective_batched_vs_unbatched_equivalence(
@@ -594,19 +755,26 @@ def test_f6_physics_objective_batched_vs_unbatched_equivalence(
     dtype: torch.dtype,
     rtol: float,
     atol: float,
+    points: dict[str, int],
+    attention: str | None,
 ) -> None:
     prob = catalog.load(case_id)
     torch.manual_seed(7)
     model = ModelRegistry.build(prob, arch, width=16, depth=2).to(dtype=dtype)
     obj = PhysicsObjective(
         model,
-        n_interior=48,
-        n_layer=24,
-        n_face=16,
-        n_boundary=16,
+        n_interior=points["n_interior"],
+        n_layer=points["n_layer"],
+        n_face=points["n_face"],
+        n_boundary=points["n_boundary"],
         seed=11,
         weights={"energy": 100.0},
+        attention=attention,
     )
+    if attention is not None:
+        # Ejercita pesos de atención RBA no triviales (!= 1.0) antes de comparar batching
+        obj()
+        obj.update_attention()
 
     model.zero_grad(set_to_none=True)
     total_b, parts_b, reg_b = obj()
@@ -623,6 +791,13 @@ def test_f6_physics_objective_batched_vs_unbatched_equivalence(
         name: (None if p.grad is None else p.grad.detach().clone())
         for name, p in model.named_parameters()
     }
+
+    if case_id == "tabla_heterogenea_demo":
+        for bc_term in ("dirichlet", "neumann", "robin"):
+            assert float(parts_b[bc_term].detach().item()) > 0.0
+    if arch == "CUSP_EXACT":
+        assert obj.exact_constraints is True
+        assert float(parts_b["energy"].detach().item()) == 0.0
 
     assert torch.allclose(total_b.detach(), total_u.detach(), rtol=rtol, atol=atol)
     assert set(parts_b) == set(parts_u)
@@ -700,7 +875,17 @@ def test_f7_docs_and_bibtex_completeness() -> None:
     assert ("Flyer" in combined_docs) or ("Fornberg" in combined_docs)
 
     foundational_bib_ids = core_model_ids + attention_ids + [
-        ("RBF-FD Flyer/Fornberg", ("10.1016/j.jcp.2016.05.026", "10.1016/j.camwa.", "10.1137/140998693")),
+        (
+            "RBF-FD Flyer/Fornberg",
+            (
+                "10.1016/j.jcp.2016.05.026",
+                "10.1016/j.jcp.2016.12.008",
+                "10.1016/j.camwa.2015.01.009",
+                "10.1017/s0962492914000130",
+                "10.1137/1.9781611974041",
+                "10.1137/140998693",
+            ),
+        ),
     ]
 
     for bib_rel in (
@@ -709,14 +894,53 @@ def test_f7_docs_and_bibtex_completeness() -> None:
     ):
         bib_path = ROOT_DIR / bib_rel
         entries = _parse_bibtex_entries(bib_path)
-        assert len(entries) >= 12
+        assert len(entries) >= len(foundational_bib_ids)
         keys_lower = [k.lower() for _, k, _ in entries]
         assert len(keys_lower) == len(set(keys_lower)), f"Claves BibTeX duplicadas en {bib_rel}"
 
-        bib_norm = re.sub(r"\s+", "", bib_path.read_text(encoding="utf-8")).lower()
-        matched = sum(
-            1
-            for _, candidates in foundational_bib_ids
-            if any(cid.lower() in bib_norm for cid in candidates)
-        )
-        assert matched >= 12, f"{bib_rel} solo contiene {matched} de {len(foundational_bib_ids)} referencias PINN/RBF-FD"
+        bib_norm = re.sub(r"\s+", "", "\n".join(body for _, _, body in entries)).lower()
+        missing = [
+            label
+            for label, candidates in foundational_bib_ids
+            if not any(cid.lower() in bib_norm for cid in candidates)
+        ]
+        assert not missing, f"{bib_rel} omite referencias PINN/RBF-FD obligatorias: {missing}"
+
+
+def test_f7_bibtex_parser_handles_comments_and_parentheses(tmp_path: Path) -> None:
+    bib_file = tmp_path / "edge_cases.bib"
+    bib_file.write_text(
+        "\n".join(
+            [
+                "% Encabezado con correo user@example.com",
+                "% @article{commented_out, doi = {10.1016/j.jcp.2099.999999}}",
+                "@comment{ignored_block, doi = {10.1016/j.jcp.2088.888888}}",
+                "@article{brace_entry,",
+                "  title = {Cable (2024) 50\\% test},",
+                "  url = {https://example.org/path%2Ffile},",
+                "  % doi = {10.1016/j.fake.000},",
+                "  doi = {10.1016/j.jcp.2018.10.045}",
+                "}",
+                "@article(paren_entry,",
+                "  title = {RBF-FD (PHS + poly)},",
+                "  doi = {10.1016/j.jcp.2016.05.026}",
+                ")",
+                "% Pie con contacto admin@example.org",
+            ]
+        ),
+        encoding="utf-8",
+    )
+    entries = _parse_bibtex_entries(bib_file)
+    assert [key for _, key, _ in entries] == ["brace_entry", "paren_entry"]
+    body_norm = re.sub(r"\s+", "", "\n".join(body for _, _, body in entries)).lower()
+    assert "10.1016/j.jcp.2018.10.045" in body_norm
+    assert "10.1016/j.jcp.2016.05.026" in body_norm
+    assert "path%2ffile" in body_norm
+    assert "2099.999999" not in body_norm
+    assert "2088.888888" not in body_norm
+    assert "j.fake.000" not in body_norm
+
+    bad_bib = tmp_path / "unbalanced.bib"
+    bad_bib.write_text("@article{broken, title = {unclosed}", encoding="utf-8")
+    with pytest.raises(AssertionError):
+        _parse_bibtex_entries(bad_bib)

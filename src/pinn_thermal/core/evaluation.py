@@ -5,6 +5,17 @@ Contiene tres componentes desacoplados:
 - ``PhysicsAuditor``: verificación independiente de residuos PDE, ley constitutiva,
   saltos de temperatura y flujo en interfaces, condiciones de frontera y balance energético.
 - ``AcceptanceGate``: puertas de aceptación parametrizables (estándar y tesis estricta).
+
+Referencias académicas (trazabilidad R4 para auditoría de interfaces):
+- Tseng, Y.-H., Lin, T.-S., Hu, W.-F., & Lai, M.-C. (2023). A cusp-capturing PINN for
+  elliptic interface problems. *J. Comput. Phys.*, 488, 112359.
+  DOI: 10.1016/j.jcp.2023.112359 (evita el subgradiente ``abs'(0)=0`` en ``phi=0``).
+- Jagtap, A. D., Kharazmi, E., & Karniadakis, G. E. (2020). Conservative physics-informed
+  neural networks on discrete domains for conservation laws. *CMAME*, 365, 113028.
+  DOI: 10.1016/j.cma.2020.113028 (auditoría conservativa de flujos y balance en interfaces).
+- Hu, W.-F., Lin, T.-S., & Lai, M.-C. (2022). A discontinuity capturing shallow neural
+  network for elliptic interface problems. *J. Comput. Phys.*, 469, 111576.
+  DOI: 10.1016/j.jcp.2022.111576 (evaluación unilateral ante conductividad discontinua).
 """
 
 from __future__ import annotations
@@ -17,7 +28,7 @@ import torch
 from pinn_thermal.core.base_model import BasePINNModel
 from pinn_thermal.core.objective import flux_fields
 from pinn_thermal.core.physics import heat_residual, mixed_residual
-from pinn_thermal.core.problem import ThermalProblem2D
+from pinn_thermal.core.problem import MEMBERSHIP_TOLERANCE, ThermalProblem2D
 
 AUDIT_SEED: int = 909091
 PERCENTILES: tuple[int, ...] = (50, 90, 95, 99)
@@ -181,13 +192,35 @@ class PhysicsAuditor:
         law_balance = dict(derived_balance)
         interfaces: list[dict[str, Any]] = []
 
+        eps32 = float(np.finfo(np.float32).eps)
+        span = max(problem.bounds[1] - problem.bounds[0], problem.bounds[3] - problem.bounds[2], 1.0)
         for face in problem.faces(n_face):
-            curve = face.xy if face.xy_right is None else 0.5 * (face.xy + face.xy_right)
-            xy = cls._tensor(model, curve)
-            normal = cls._tensor(model, face.normal)
             left, right = problem.regions[face.left], problem.regions[face.right]
-            tl, ql, dl, _ = flux_fields(model, left, xy)
-            tr, qr, dr, _ = flux_fields(model, right, xy)
+            has_split = face.xy_right is not None and not np.allclose(face.xy, face.xy_right, atol=1e-12, rtol=0.0)
+            if has_split and face.xy_right is not None:
+                curve = 0.5 * (face.xy + face.xy_right)
+                left_pts, right_pts = face.xy, face.xy_right
+            else:
+                # La normal apunta de left -> right; desplaza sondas unilaterales fuera de phi = 0.
+                curve = face.xy
+                min_cs = min(left.shape.characteristic_size(), right.shape.characteristic_size())
+                coord_mag = max(float(np.abs(curve).max()), 1.0) if len(curve) else 1.0
+                raw_eps = min(1e-3 * min_cs, 5e-5 * span)
+                f32_floor = max(64.0 * eps32 * coord_mag, 20.0 * MEMBERSHIP_TOLERANCE * span)
+                eps_n = min(0.05 * min_cs, max(raw_eps, f32_floor))
+                left_pts = curve - eps_n * face.normal
+                right_pts = curve + eps_n * face.normal
+
+            xy_curve = cls._tensor(model, curve)
+            xy_left = cls._tensor(model, left_pts)
+            xy_right = cls._tensor(model, right_pts)
+            normal = cls._tensor(model, face.normal)
+            # Temperatura [T] sobre la curva phi = 0; flujos en anillos izquierdo/derecho fuera de phi = 0
+            # (Tseng et al., 2023; Jagtap et al., 2020; Hu et al., 2022).
+            tl, _ = model.field(left, xy_curve)
+            tr, _ = model.field(right, xy_curve)
+            _, ql, dl, _ = flux_fields(model, left, xy_left)
+            _, qr, dr, _ = flux_fields(model, right, xy_right)
             qln, qrn = (ql * normal).sum(1, keepdim=True), (qr * normal).sum(1, keepdim=True)
             dln, drn = (dl * normal).sum(1, keepdim=True), (dr * normal).sum(1, keepdim=True)
             scale = max(problem.scales(left)["flux"], problem.scales(right)["flux"], 1e-12)

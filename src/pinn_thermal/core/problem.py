@@ -9,6 +9,28 @@ Consolida en una sola clase orientada a objetos:
 
 Importación **100 % libre de PyTorch**; las conversiones a tensor importan ``torch``
 únicamente dentro de los métodos tensores correspondientes.
+
+Referencias académicas (trazabilidad R4):
+- Davis, P. J., & Rabinowitz, P. (1984). *Methods of Numerical Integration* (2nd ed.).
+  Academic Press / Dover (2007), ISBN 978-0486453392 (cuadratura por punto medio).
+- Carslaw, H. S., & Jaeger, J. C. (1959). *Conduction of Heat in Solids* (2nd ed.).
+  Oxford University Press, ISBN 978-0198533689 (perfil logarítmico cilíndrico).
+- Boyd, J. P. (2001). *Chebyshev and Fourier Spectral Methods* (2nd ed., Ch. 18).
+  Dover Publications, ISBN 978-0486411835 (mapeo log-polar en coronas).
+- Wang, S., Wang, H., & Perdikaris, P. (2021). On the eigenvector bias of Fourier
+  feature networks. *CMAME*, 384, 113938. DOI: 10.1016/j.cma.2021.113938.
+- Bergman, T. L., Lavine, A. S., Incropera, F. P., & DeWitt, D. P. (2018).
+  *Fundamentals of Heat and Mass Transfer* (8th ed.). Wiley, ISBN 978-1119353881.
+- Neher, J. H., & McGrath, M. H. (1957). The calculation of the temperature rise and
+  load capability of cable systems. *Trans. AIEE Part III*, 76(3), 752-764.
+- CIGRÉ Working Group B1.87 (2025). *Finite element analysis for cable rating
+  calculations*, Technical Brochure 963, ISBN 978-2-85873-668-3.
+- Jagtap, A. D., Kharazmi, E., & Karniadakis, G. E. (2020). Conservative PINNs on
+  discrete domains. *CMAME*, 365, 113028. DOI: 10.1016/j.cma.2020.113028.
+- Tseng, Y.-H., Lin, T.-S., Hu, W.-F., & Lai, M.-C. (2023). A cusp-capturing PINN for
+  elliptic interface problems. *J. Comput. Phys.*, 488, 112359.
+- Goldberg, D. (1991). What every computer scientist should know about floating-point
+  arithmetic. *ACM Comput. Surv.*, 23(1), 5-48. DOI: 10.1145/103162.103163.
 """
 
 from __future__ import annotations
@@ -24,7 +46,7 @@ import numpy as np
 
 from pinn_thermal.core.fields import FieldSpec, evaluate_field_numpy, evaluate_field_torch
 from pinn_thermal.core.schema import SCHEMA_V4, validate_problem
-from pinn_thermal.core.shapes import Shape2D
+from pinn_thermal.core.shapes import ANNULUS_LOG_RATIO_THRESHOLD, Shape2D
 
 NORMAL_OFFSET: float = 1e-7
 MEMBERSHIP_TOLERANCE: float = 1e-8
@@ -175,7 +197,6 @@ class ThermalProblem2D:
         )
 
         self.T_ref: float = self._reference_temperature()
-        self.T_scale: float = self._temperature_scale()
         self.T_level: float = self.T_ref
 
         # Pre-cálculo de escalas térmicas adimensionales por región
@@ -215,10 +236,20 @@ class ThermalProblem2D:
             self.source_abs[region.id] = float(np.mean(np.abs(q_values)))
             absolute += self.source_abs[region.id] * self.areas[region.id]
 
-        characteristic = max(self.k_ref.values()) * self.T_scale
+        self._region_to_cable: dict[int, int] = {}
+        self._cable_power_abs: dict[int, float] = {}
+        for cable in self.cable_layout:
+            c_power = sum(abs(self.region_power[layer.region_id]) for layer in cable.layers)
+            self._cable_power_abs[cable.index] = c_power
+            for layer in cable.layers:
+                self._region_to_cable[layer.region_id] = cable.index
+
         self._source_power_abs: float = absolute
         self.power_total: float = sum(self.region_power.values())
-        self.power_scale: float = absolute if absolute > 0.0 else characteristic
+        self.T_scale: float = self._temperature_scale()
+        characteristic = max(self.k_ref.values()) * self.T_scale
+        boundary_power = self._boundary_heat_power() if absolute <= 0.0 else 0.0
+        self.power_scale: float = absolute if absolute > 0.0 else (boundary_power if boundary_power > 0.0 else characteristic)
 
     @classmethod
     def from_json(cls, source: str | Path | dict[str, Any]) -> ThermalProblem2D:
@@ -403,10 +434,29 @@ class ThermalProblem2D:
     # ------------------------------------------------------------------
 
     def _scale_grid(self) -> tuple[np.ndarray, float]:
+        """Grilla de cuadratura por punto medio centrado en celda (orden 2, Davis & Rabinowitz, 1984)."""
         x0, x1, y0, y1 = self.bounds
-        gx, gy = np.meshgrid(np.linspace(x0, x1, SCALE_GRID[0]), np.linspace(y0, y1, SCALE_GRID[1]))
-        area = (x1 - x0) * (y1 - y0) / (SCALE_GRID[0] * SCALE_GRID[1])
-        return np.c_[gx.ravel(), gy.ravel()], float(area)
+        nx, ny = SCALE_GRID
+        dx = (x1 - x0) / nx
+        dy = (y1 - y0) / ny
+        xs = x0 + (np.arange(nx, dtype=float) + 0.5) * dx
+        ys = y0 + (np.arange(ny, dtype=float) + 0.5) * dy
+        gx, gy = np.meshgrid(xs, ys)
+        return np.c_[gx.ravel(), gy.ravel()], float(dx * dy)
+
+    def _boundary_heat_power(self) -> float:
+        """Potencia térmica absoluta prescrita en bordes Neumann (o respaldo Robin) sin fuentes."""
+        neumann_total = 0.0
+        robin_total = 0.0
+        for seg in self.sample_boundary_regions(64, rows=1):
+            cond = seg["condition"]
+            if cond["type"] == "neumann":
+                xy = seg["xy"]
+                qn = evaluate_field_numpy(cond["q_n_W_m2"], xy[:, 0], xy[:, 1])
+                neumann_total += float(np.mean(np.abs(qn)) * seg["length"])
+            elif cond["type"] == "robin":
+                robin_total += float(cond["h_W_m2K"]) * self.T_scale * float(seg["length"])
+        return neumann_total if neumann_total > 0.0 else robin_total
 
     def _domain_sides(self, n: int) -> dict[str, dict[str, Any]]:
         if self.domain_shape == "annulus":
@@ -444,12 +494,38 @@ class ThermalProblem2D:
         return float(min(np.min(v) for v in levels))
 
     def _temperature_scale(self) -> float:
+        """Escala térmica de referencia con respaldo conductivo Neher-McGrath / Carslaw-Jaeger."""
         if "temperature_scale_K" in self.doc:
             return float(self.doc["temperature_scale_K"])
         levels = [v for v in (self._reference_on_side(s) for s in self.doc["boundaries"]) if v is not None]
-        if not levels:
+        boundary_span = max(np.max(v) - self.T_ref for v in levels) if levels else 0.0
+        source_rise = 0.0
+        if getattr(self, "_source_power_abs", 0.0) > 0.0:
+            soil_k = [self.k_ref[r.id] for r in self.regions if r.kind == "soil"]
+            k_soil = min(soil_k) if soil_k else min(self.k_ref.values())
+            x0, x1, y0, y1 = self.bounds
+            dom_len = max(min(x1 - x0, y1 - y0), 1e-12)
+            cable_drop = 0.0
+            if self.cable_layout:
+                drops = []
+                for cable in self.cable_layout:
+                    cp = self._cable_power_abs.get(cable.index, 0.0)
+                    drop = 0.0
+                    for layer in cable.layers:
+                        if self.source_abs[layer.region_id] == 0.0 and layer.inner_radius > 0.0:
+                            drop += cp * math.log(layer.outer_radius / layer.inner_radius) / (
+                                2.0 * math.pi * max(self.k_ref[layer.region_id], 1e-12)
+                            )
+                    drops.append(drop)
+                cable_drop = max(drops)
+            r_cab = max((c.radius for c in self.cable_layout), default=0.1 * dom_len)
+            soil_drop = self._source_power_abs * math.log(max(dom_len / max(r_cab, 1e-12), math.e)) / (
+                2.0 * math.pi * max(k_soil, 1e-12)
+            )
+            source_rise = cable_drop + soil_drop
+        if not levels and source_rise <= 0.0:
             return 50.0
-        return float(max(1.0, max(np.max(v) - self.T_ref for v in levels)))
+        return float(max(1.0, boundary_span, source_rise))
 
     # ------------------------------------------------------------------
     # Superficie geométrica y evaluación NumPy (torch-free)
@@ -532,16 +608,35 @@ class ThermalProblem2D:
         region: RegionSpec | int,
         count: int,
         rng: np.random.Generator | int = 0,
+        policy: str = "uniform",
     ) -> np.ndarray:
-        """Muestrea puntos interiores uniformes en área pertenecientes exclusivamente a ``region``."""
+        """Muestrea puntos interiores pertenecientes exclusivamente a ``region``."""
         reg = region if isinstance(region, RegionSpec) else self.regions[int(region)]
         gen = rng if isinstance(rng, np.random.Generator) else np.random.default_rng(int(rng))
+        count_int = int(count)
+        if count_int == 0:
+            return np.empty((0, 2), dtype=float)
+        if (
+            policy == "mixed"
+            and reg.shape.shape_type == "annulus"
+            and (float(reg.shape.outer_radius_m) / float(reg.shape.inner_radius_m)) > ANNULUS_LOG_RATIO_THRESHOLD  # type: ignore[attr-defined]
+        ):
+            n_uni = count_int // 2
+            n_log = count_int - n_uni
+            pts_uni = self.sample_region_interior(reg, n_uni, gen, policy="uniform")
+            pts_log = self.sample_region_interior(reg, n_log, gen, policy="log_radial")
+            return np.vstack([pts_uni, pts_log])
+
         span = max(self.bounds[1] - self.bounds[0], self.bounds[3] - self.bounds[2], 1.0)
         margin = reg.shape.interior_margin(span, INTERFACE_MARGIN_FACTOR)
         accepted: list[np.ndarray] = []
-        remaining = int(count)
+        remaining = count_int
         for _ in range(MAX_SAMPLE_ATTEMPTS):
-            cand = reg.shape.sample_local(max(64, 2 * remaining), gen, margin)
+            batch = max(64, 2 * remaining)
+            if reg.shape.shape_type == "annulus":
+                cand = reg.shape.sample_local(batch, gen, margin, policy=policy)  # type: ignore[call-arg]
+            else:
+                cand = reg.shape.sample_local(batch, gen, margin)
             owned = cand[self.owner(cand[:, 0], cand[:, 1]) == reg.id]
             if len(owned):
                 take = owned[:remaining]
@@ -556,10 +651,15 @@ class ThermalProblem2D:
     def sample_interior(self, region: RegionSpec | int, n: int, seed: int = 0, policy: str = "uniform") -> np.ndarray:
         if policy == "paired":
             raise NotImplementedError("La política 'paired' heredada no aplica a documentos de regiones.")
-        return self.sample_region_interior(region, n, seed)
+        return self.sample_region_interior(region, n, seed, policy=policy)
 
     def focused_interior_pool(self, region: RegionSpec, n: int, seed: int, policy: str = "mixed") -> np.ndarray:
-        """Combina mitad uniforme y mitad concentrada log-radialmente cerca de fuentes circulares."""
+        """Combina mitad uniforme y mitad concentrada log-radialmente cerca de fuentes circulares o corona."""
+        if (
+            region.shape.shape_type == "annulus"
+            and (float(region.shape.outer_radius_m) / float(region.shape.inner_radius_m)) > ANNULUS_LOG_RATIO_THRESHOLD  # type: ignore[attr-defined]
+        ):
+            return self.sample_interior(region, n, seed, policy="mixed")
         uniform_count = n // 2
         uniform = self.sample_interior(region, uniform_count, seed, policy)
         if not self.source_disks or region.shape.shape_type != "rectangle":
@@ -587,7 +687,7 @@ class ThermalProblem2D:
                     return np.vstack([uniform, np.vstack(focused)[:target]])
         return np.vstack([uniform, self.sample_interior(region, target, seed + 3, policy)])
 
-    def _boundary_rows(self, region_id: int, xy: np.ndarray, normal: np.ndarray, rows: int = 2) -> tuple[np.ndarray, np.ndarray]:
+    def _boundary_rows(self, region_id: int, xy: np.ndarray, normal: np.ndarray, rows: int = 1) -> tuple[np.ndarray, np.ndarray]:
         if rows == 1:
             return xy, normal
         offset = self.regions[region_id].shape.boundary_offset()
@@ -595,7 +695,7 @@ class ThermalProblem2D:
         keep = self.owner(inner[:, 0], inner[:, 1]) == region_id
         return np.vstack([xy, inner[keep]]), np.vstack([normal, normal[keep]])
 
-    def sample_boundary_regions(self, n_per_piece: int, rows: int = 2) -> list[dict[str, Any]]:
+    def sample_boundary_regions(self, n_per_piece: int, rows: int = 1) -> list[dict[str, Any]]:
         """Muestrea cada segmento de frontera externa perteneciente a una sola región."""
         if rows not in (1, 2):
             raise ValueError("rows debe ser 1 o 2.")
@@ -683,6 +783,25 @@ class ThermalProblem2D:
                 )
         return [piece for pieces in grouped.values() for piece in pieces]
 
+    @staticmethod
+    def _clamped_ring_offset(
+        xy: np.ndarray,
+        base_delta: float,
+        min_char_size: float,
+        span: float,
+    ) -> float:
+        """Acota el desplazamiento normal de anillos de interfaz evitando salto térmico y subgradiente phi=0 en float32.
+
+        Referencias: Jagtap et al. (2020, cPINN); Tseng et al. (2023, CUSP-PINN);
+        Goldberg (1991, ACM Comput. Surv. 23(1)) para cota inferior segura respecto al ULP float32.
+        """
+        tol = MEMBERSHIP_TOLERANCE * span
+        eps32 = float(np.finfo(np.float32).eps)
+        coord_mag = max(float(np.abs(xy).max()), 1.0) if len(xy) else 1.0
+        raw_delta = min(float(base_delta), 5e-5 * span)
+        f32_floor = max(64.0 * eps32 * coord_mag, 20.0 * tol)
+        return float(min(0.05 * min_char_size, max(raw_delta, f32_floor)))
+
     def sample_interfaces(self, n_per_curve: int) -> list[dict[str, Any]]:
         """Genera pares de anillos simétricos a ambos lados de cada interfaz material."""
         span = max(self.bounds[1] - self.bounds[0], self.bounds[3] - self.bounds[2], 1.0)
@@ -696,7 +815,9 @@ class ThermalProblem2D:
                     neighbor_id = int(neighbor)
                     on_neighbor = self.regions[neighbor_id].shape.boundary_distance(xy[:, 0], xy[:, 1]) <= tol
                     selected = (outside == neighbor_id) & (~on_neighbor | (region.id < neighbor_id))
-                    delta = min(region.shape.ring_offset(), self.regions[neighbor_id].shape.ring_offset())
+                    min_cs = min(region.shape.characteristic_size(), self.regions[neighbor_id].shape.characteristic_size())
+                    base_delta = min(region.shape.ring_offset(), self.regions[neighbor_id].shape.ring_offset())
+                    delta = self._clamped_ring_offset(xy, base_delta, min_cs, span)
                     left_ring = xy - delta * normal
                     right_ring = xy + delta * normal
                     keep = (
@@ -728,11 +849,14 @@ class ThermalProblem2D:
             x0, x1, y0, y1 = reg.shape.bounds  # type: ignore[attr-defined]
             axis = 0 if declared["axis"] == "x" else 1
             lo, hi = (y0, y1) if axis == 0 else (x0, x1)
+            lo_ax, hi_ax = (x0, x1) if axis == 0 else (y0, y1)
             tangent = lo + (hi - lo) * (np.arange(n_per_curve) + 0.5) / n_per_curve
             pos = np.full(n_per_curve, float(declared["position"]))
             xy = np.c_[pos, tangent] if axis == 0 else np.c_[tangent, pos]
             normal = np.tile([1.0, 0.0] if axis == 0 else [0.0, 1.0], (n_per_curve, 1))
-            delta = reg.shape.ring_offset()
+            min_edge_dist = min(abs(float(declared["position"]) - lo_ax), abs(hi_ax - float(declared["position"])))
+            min_cs = min(reg.shape.characteristic_size(), min_edge_dist)
+            delta = self._clamped_ring_offset(xy, reg.shape.ring_offset(), min_cs, span)
             l_ring, r_ring = xy - delta * normal, xy + delta * normal
             keep = (
                 (self.owner(l_ring[:, 0], l_ring[:, 1]) == reg.id)
@@ -771,7 +895,7 @@ class ThermalProblem2D:
     def pieces(self, n: int) -> list[BoundaryPiece]:
         """Segmentos de frontera externa adaptados con sus condiciones límite."""
         out: list[BoundaryPiece] = []
-        for item in self.sample_boundary_regions(n):
+        for item in self.sample_boundary_regions(n, rows=1):
             count = len(item["xy"])
             if count:
                 out.append(
@@ -825,12 +949,28 @@ class ThermalProblem2D:
         return evaluate_field_torch(region.heat_capacity_spec, xy[:, 0:1], xy[:, 1:2])
 
     def scales(self, region: RegionSpec) -> dict[str, float]:
-        """Escalas físicas adimensionales propias de cada región."""
+        """Escalas físicas adimensionales propias de cada región (Bergman et al., 2018; CIGRÉ TB 963, 2025)."""
         k = self.k_ref[region.id]
-        length = max(min(math.sqrt(self.areas[region.id]), region.shape.characteristic_size()), 1e-12)
+        s = region.shape
+        is_high_ratio_annulus = (
+            s.shape_type == "annulus"
+            and (float(s.outer_radius_m) / float(s.inner_radius_m)) > ANNULUS_LOG_RATIO_THRESHOLD  # type: ignore[attr-defined]
+        )
+        if is_high_ratio_annulus and self.source_abs[region.id] == 0.0 and region.id not in self._region_to_cable:
+            length = max(math.sqrt(float(s.inner_radius_m) * float(s.outer_radius_m)), 1e-12)  # type: ignore[attr-defined]
+        else:
+            length = max(min(math.sqrt(self.areas[region.id]), s.characteristic_size()), 1e-12)
+
         src = self.source_abs[region.id]
         if src > 0.0:
             local = src * (length ** 2) / k
+        elif region.id in self._region_to_cable:
+            cable_power = self._cable_power_abs[self._region_to_cable[region.id]]
+            if cable_power > 0.0:
+                fourier_local = cable_power * (length ** 2) / max(k * self.areas[region.id], 1e-12)
+                local = min(self.T_scale, max(fourier_local, 1e-6 * self.T_scale))
+            else:
+                local = self.T_scale
         elif self._source_power_abs > 0.0:
             fourier_local = 2.0 * math.pi * self._source_power_abs * (length ** 2) / max(k * self.areas[region.id], 1e-12)
             local = min(self.T_scale, max(fourier_local, 1e-6 * self.T_scale))
@@ -849,10 +989,33 @@ class ThermalProblem2D:
         return self.T_scale
 
     def interface_flux_scale(self, face: InterfaceCloud) -> float:
+        """Escala de flujo normal en interfaces usando potencia por CableGroup en capas pasivas.
+
+        Para interfaces pasivas con contraste extremo de conductividad entre pantalla
+        metálica y polímero (``k_max / k_min > 100``), modera la rigidez del salto inicial
+        mediante ``(k_max / k_min)**0.25`` (Wang, Teng & Perdikaris, 2021, SISC 43(5),
+        DOI: 10.1137/20M1318043; Jagtap et al., 2020), preservando sin cambios las
+        interfaces dieléctricas/suelo (``ratio <= 100``, p. ej. ``kim_*``).
+        """
         length = max(face.weight * len(face.xy), 1e-12)
         power = max(abs(self.region_power[face.left]), abs(self.region_power[face.right]))
+        passive_face = power == 0.0
+        if passive_face:
+            c_left = self._region_to_cable.get(face.left)
+            c_right = self._region_to_cable.get(face.right)
+            if c_left is not None and (c_right is None or c_left == c_right):
+                power = self._cable_power_abs[c_left]
+            elif c_right is not None and c_left is None:
+                power = self._cable_power_abs[c_right]
         if power > 0.0:
-            return max(power / length, 1e-12)
+            base = max(power / length, 1e-12)
+            if passive_face:
+                kl = max(self.k_ref[face.left], 1e-12)
+                kr = max(self.k_ref[face.right], 1e-12)
+                ratio = max(kl, kr) / min(kl, kr)
+                if ratio > 100.0:
+                    return base * (ratio ** 0.25)
+            return base
         return max(self.scales(self.regions[face.left])["flux"], self.scales(self.regions[face.right])["flux"], 1e-12)
 
     def input_size(self, region: RegionSpec, partition: str) -> int:
@@ -896,7 +1059,10 @@ class ThermalProblem2D:
             return delta / float(s.radius_m)  # type: ignore[attr-defined]
         radius = torch.linalg.vector_norm(delta, dim=1, keepdim=True).clamp_min(torch.finfo(xy.dtype).tiny)
         ri, ro = float(s.inner_radius_m), float(s.outer_radius_m)  # type: ignore[attr-defined]
-        radial = 2.0 * (radius - ri) / (ro - ri) - 1.0
+        if (ro / ri) > ANNULUS_LOG_RATIO_THRESHOLD:
+            radial = 2.0 * torch.log(radius / ri) / math.log(ro / ri) - 1.0
+        else:
+            radial = 2.0 * (radius - ri) / (ro - ri) - 1.0
         return torch.cat([radial, delta / radius], dim=1)
 
     def _source_distance_features(self, xy: Any, bounds: tuple[float, float, float, float]) -> list[Any]:

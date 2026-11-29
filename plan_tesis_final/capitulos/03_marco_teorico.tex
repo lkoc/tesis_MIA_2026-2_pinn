@@ -300,7 +300,11 @@ En términos de arquitectura, una PINN puede usar una red neuronal directa con e
 
 Para el problema térmico, la red no aprende solo una relación empírica entre entradas y salidas. Aprende una aproximación del campo $T(x,y)$ que debe reducir el incumplimiento local de la ecuación de conducción, de modo que el residuo físico se convierte en evidencia de consistencia del modelo \parencites[686--690]{raissi2019}[1--2,14--17]{lawal2022}. La Fórmula~\ref{for:residuo-pinn-calor} se obtiene al evaluar la ecuación de calor estacionaria con $T(x,y)$ y reordenar sus términos como residuo.
 
-En la implementación propuesta se usará una red por subdominio material conectado, con coordenadas como entradas y temperatura como salida; las propiedades y las fuentes serán parámetros fijados de cada caso, no entradas de un sustituto paramétrico ya entrenado. La descomposición permitirá derivadas distintas a ambos lados de una interfaz conservando temperatura y flujo. La Sección~\ref{subsec:protocolo-pinn} fija arquitectura, escalamiento, colocación, pesos, optimizadores y semillas. En F2--F4 no se usarán etiquetas de temperatura de referencia, aunque la formulación PINN general admita ese término.
+La campaña compara diez variantes. M0 emplea una red global para la temperatura y M0R añade escalamiento por región sobre esa base \parencite{raissi2019}. M1 usa una subred por material, en línea con la descomposición de dominio \parencite{jagtap2020cpinn}; M2 predice temperatura y componentes de flujo con una formulación de primer orden \parencite{gladstone2022fopinn}.
+
+CUSP enriquece las entradas con funciones de cúspide para representar cambios de pendiente en las interfaces; CUSPR añade escalamiento regional \parencite{tseng2023cusp}. DCSNN incorpora indicadores de región a una red compartida \parencite{hu2022dcsnn}, mientras que FBPINN combina subredes de dominios solapados mediante ventanas suaves \parencite{moseley2023fbpinn}. M1\_EXACT y CUSP\_EXACT adaptan sus respectivas bases para imponer analíticamente ciertas condiciones de contorno o interfaz cuando la geometría lo permite \parencite{sukumar2022exact}; el flujo de interfaz se controla por separado. M0R y CUSPR son adaptaciones del proyecto, no arquitecturas propuestas en los artículos originales.
+
+En cada caso, las propiedades y las fuentes se fijan como parámetros; no se presupone un sustituto paramétrico ya entrenado. La Sección~\ref{subsec:protocolo-pinn} establece la selección y la confirmación de la variante. En F2--F4 no se usarán etiquetas de temperatura de referencia, aunque la formulación PINN general admita ese término.
 
 \begin{formula}[htbp]
 \centering
@@ -362,7 +366,7 @@ $r_b,r_i,r_d$};
 
 Su utilidad para el estudio tiene tres razones: primero, ofrece una representación continua del campo; segundo, integra $\kx$; tercero, puede extenderse a identificación inversa. Sin embargo, sus riesgos también son claros, entre ellos el mal balance de pérdidas, las discontinuidades, los mínimos de optimización, la sensibilidad y la demanda computacional del entrenamiento \parencites[2--6]{ren2025}[16]{pan2025}.
 
-Las técnicas de descomposición de dominio de \textcite[1--2]{shukla2021} aportan un antecedente para tratar discontinuidades. En el diseño propuesto se adopta una red por subdominio material; su verificación deberá comprobar la continuidad de temperatura y la conservación del flujo en las interfaces.
+Las técnicas de descomposición de dominio de \textcite[1--2]{shukla2021} aportan un antecedente para tratar discontinuidades. Una red por subdominio material es una de las candidatas; la variante elegida deberá comprobar la continuidad de temperatura y la conservación del flujo en las interfaces.
 
 \subsubsection{CIENCIA DEL DISEÑO Y NATURALEZA DE LA CONTRIBUCIÓN}
 \label{subsec:dsr-contribucion}

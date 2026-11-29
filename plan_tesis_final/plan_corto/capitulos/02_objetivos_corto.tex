@@ -1,0 +1,116 @@
+\chapter{OBJETIVOS DE LA INVESTIGACIÓN}
+\thispagestyle{empty}
+
+Este capítulo convierte el problema formulado en objetivos, hipótesis y dimensiones operativas. Mantiene la correspondencia entre problema, objetivos, productos verificables, parámetros físicos y criterios de aceptación.
+
+\section{OBJETIVO GENERAL}
+
+Diseñar y evaluar un artefacto computacional basado en una red neuronal informada por física (PINN) que represente el arreglo cables--entorno térmico, estime $T(x,y)$, $T_{\max}$ e $I_{\max}$ y cuantifique el efecto de la heterogeneidad térmica espacial. El artefacto deberá documentar exactitud, consistencia física, robustez y reproducibilidad mediante casos analíticos, manufacturados, FEM convergentes y casos publicados.
+
+\section{OBJETIVOS ESPECÍFICOS}
+
+Los objetivos se encadenan: la especificación permite construir y verificar el artefacto; este permite evaluar escenarios térmicos; y el expediente térmico permite comparar la ampacidad.
+
+\begin{enumerate}[label=OE\arabic*.]
+\item Elaborar una especificación trazable de entradas físicas, requisitos funcionales y criterios de calidad para representar dominios multicapa, fuentes, contornos, interfaces y conductividad térmica $k(x,y)$. \textit{Indicador:} cobertura superior a 90\,\pct{} de los requisitos críticos y trazabilidad requisito--prueba.
+\item Construir y verificar el artefacto con soluciones analíticas o manufacturadas, benchmarks FEM convergentes y casos publicados. \textit{Indicador:} $E_T<0.1$ K y NRMSE menor que 1\,\pct{} en cada semilla de confirmación.
+\item Aplicar el artefacto verificado a escenarios controlados de contraste, patrón, extensión y proximidad. Consolidar $T(x,y)$, $T_{\max}$, punto caliente y efecto pareado $\Delta T_{\max}$ frente al entorno homogéneo. \textit{Indicador:} $E_T<0.5$ K y NRMSE menor que 2.5\,\pct{} por semilla.
+\item Comparar la ampacidad heterogénea con una representación homogénea equivalente y clasificar las condiciones que producen mayor discrepancia. \textit{Indicador:} error relativo de $I_{\max}$ menor que 1\,\pct{} por semilla, $\Delta I$ y efecto mínimo de 2\,\pct{}.
+\end{enumerate}
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[objetivo/.style={draw,rounded corners=3pt,minimum height=1.7cm,text width=3.45cm,align=center,font=\small},flujo/.style={-{Stealth[length=3mm]},thick}]
+\node[objetivo,fill=lightgray](oe1){\textbf{OE1}\\Especificar entradas y criterios};
+\node[objetivo,fill=lightblue,right=0.55cm of oe1](oe2){\textbf{OE2}\\Construir y verificar};
+\node[objetivo,fill=green!10,right=0.55cm of oe2](oe3){\textbf{OE3}\\Evaluar escenarios};
+\node[objetivo,fill=yellow!15,right=0.55cm of oe3](oe4){\textbf{OE4}\\Comparar ampacidad};
+\draw[flujo](oe1)--node[font=\scriptsize,fill=white]{VD1}(oe2);
+\draw[flujo](oe2)--node[font=\scriptsize,fill=white]{VD2}(oe3);
+\draw[flujo](oe3)--node[font=\scriptsize,fill=white]{VD3}(oe4);
+\node[objetivo,fill=red!8,below=0.8cm of oe4](vd4){\textbf{VD4}\\Expediente comparativo};
+\draw[flujo](oe4)--(vd4);
+\end{tikzpicture}
+\caption{Articulación secuencial de los objetivos específicos. Fuente: Elaboración propia.}
+\label{fig:articulacion-objetivos-especificos}
+\end{figure}
+
+\section{HIPÓTESIS}
+
+\subsection{HIPÓTESIS GENERAL}
+
+La incorporación explícita de $k(x,y)$ permitirá reproducir referencias verificadas con exactitud, consistencia física y estabilidad entre ejecuciones. Además, podrá mostrar diferencias de temperatura máxima y ampacidad frente a un entorno homogéneo equivalente.
+
+\subsection{HIPÓTESIS ESPECÍFICAS}
+
+\begin{enumerate}[label=HE\arabic*.]
+\item Un paquete completo permitirá producir una especificación trazable aceptada y vincular los requisitos críticos con pruebas físicas o funcionales.
+\item La especificación y las referencias válidas permitirán producir un artefacto aceptado en F2 si $E_T<0.1$ K, NRMSE menor que 1\,\pct{} y desequilibrio no mayor a 2\,\pct{} en cada semilla.
+\item Ante pérdidas iguales, se espera que una región de baja $k$ próxima al conductor aumente $T_{\max}$ y un relleno de alta $k$ pueda reducirla. El sentido y la relevancia se clasificarán mediante envolventes de cinco semillas y $\delta_T=1$ K.
+\item Con el promedio por área como comparador principal, se espera que el entorno homogéneo sobrestime $I_{\max}$ ante una zona localizada de baja $k$. La reducción se contrastará con $\delta_I=2\,\pct{}$ y envolventes de cinco semillas.
+\end{enumerate}
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[hip/.style={draw,rounded corners=3pt,minimum height=1.55cm,text width=3.15cm,align=center,font=\small},indic/.style={align=center,font=\scriptsize,text width=3.15cm},flujo/.style={-{Stealth[length=3mm]},thick}]
+\node[hip,fill=lightgray](he1){\textbf{HE1}\\Especificación trazable};
+\node[hip,fill=lightblue,right=0.55cm of he1](he2){\textbf{HE2}\\Artefacto aceptado};
+\node[hip,fill=green!10,right=0.55cm of he2](he3){\textbf{HE3}\\Efecto térmico};
+\node[hip,fill=yellow!15,right=0.55cm of he3](he4){\textbf{HE4}\\Efecto de ampacidad};
+\node[indic,below=0.55cm of he1]{Cobertura y trazabilidad};
+\node[indic,below=0.55cm of he2]{$E_T$, NRMSE, balance};
+\node[indic,below=0.55cm of he3]{$\Delta T_{\max}$, punto caliente};
+\node[indic,below=0.55cm of he4]{$I_{\max}$, $\Delta I$, margen};
+\draw[flujo](he1)--(he2);\draw[flujo](he2)--(he3);\draw[flujo](he3)--(he4);
+\end{tikzpicture}
+\caption{Articulación de hipótesis e indicadores principales. Fuente: Elaboración propia.}
+\label{fig:articulacion-hipotesis-especificas}
+\end{figure}
+
+Los umbrales son criterios de aceptación del estudio, no límites universales de las PINN. La incertidumbre numérica debe ser menor que el efecto analizado, de acuerdo con 	extcite[93--99]{cigre2025}. Los cambios de reglas se justificarán y versionarán antes de confirmar resultados, como recomiendan 	extcite[350--351]{gregor2013} para contribuciones DSR.
+
+\section{DIMENSIONES OPERATIVAS DEL ESTUDIO}
+\label{sec:dimensiones-operativas}
+
+La operacionalización se organiza como una cadena de productos discretos:
+
+\[
+\mathrm{VI1}=P_1,
+\qquad\mathrm{VI2}=\{\mathrm{VD1},R_2\},
+\qquad\mathrm{VI3}=\{\mathrm{VD2},E_3\},
+\qquad\mathrm{VI4}=\{\mathrm{VD3},C_4\}.
+\]
+
+VD1, VD2 y VD3 se heredan como entradas de las etapas siguientes. El contraste, la extensión y la proximidad son factores físicos controlados, no las VI o VD de DSR.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[etapa/.style={draw,rounded corners=3pt,align=center,text width=2.75cm,minimum height=0.9cm,font=\scriptsize},arr/.style={-{Stealth[length=2.5mm]},thick}]
+\node[etapa,fill=lightgray](v1){\textbf{VI1/VD1}\\Especificación};
+\node[etapa,fill=lightblue,right=0.45cm of v1](v2){\textbf{VI2/VD2}\\Artefacto verificable};
+\node[etapa,fill=green!10,right=0.45cm of v2](v3){\textbf{VI3/VD3}\\Escenarios térmicos};
+\node[etapa,fill=yellow!15,right=0.45cm of v3](v4){\textbf{VI4/VD4}\\Ampacidad};
+\draw[arr](v1)--(v2);\draw[arr](v2)--(v3);\draw[arr](v3)--(v4);
+\end{tikzpicture}
+\caption{Modelo entrada--proceso--producto de las dimensiones operativas. Fuente: Elaboración propia.}
+\label{fig:modelo-conceptual}
+\end{figure}
+
+\begin{table}[htbp]
+\centering
+\caption{Síntesis de entradas, estados y productos por objetivo. Fuente: Elaboración propia.}
+\label{tab:dimensiones-operativas}
+\scriptsize
+\begin{tabularx}{\textwidth}{L{1.2cm}L{3.7cm}L{3.3cm}L{5.0cm}}
+\toprule
+\textbf{Etapa} & \textbf{Entrada} & \textbf{Producto/estados} & \textbf{Indicadores y controles} \\
+\midrule
+OE1 & $P_1$: requisitos y datos & VD1: incompleta; pendiente; trazable aceptada & Cobertura, trazabilidad y unidades \\
+OE2 & $\{\mathrm{VD1},R_2\}$: referencia & VD2: rechazado; restringido; aceptado & $E_T$, NRMSE, residuos, balance, semillas \\
+OE3 & $\{\mathrm{VD2},E_3\}$: escenarios & VD3: inconcluso; sin efecto; efecto relevante; crítico & $T(x,y)$, $T_{\max}$, $\Delta T_{\max}$, punto caliente \\
+OE4 & $\{\mathrm{VD3},C_4\}$: pares & VD4: sin discrepancia; reducción; aumento; inconcluso & $I_{\max}$, $\Delta I$, margen, cobertura \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Las comparaciones serán pareadas: entre el miembro heterogéneo y el homogéneo por área se conservarán geometría, contornos, pérdidas, dominio y configuración aceptada. Solo cambiará la representación térmica del entorno.

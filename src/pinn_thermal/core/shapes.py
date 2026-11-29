@@ -10,6 +10,21 @@ general para polígonos planos 2D (``polygon``):
 Este módulo es **100 % libre de PyTorch**, operando exclusivamente con NumPy para
 compartir exactamente las mismas pruebas de pertenencia, márgenes y muestreo local
 entre el núcleo PINN y el adaptador FEniCSx.
+
+Referencias académicas (trazabilidad R4):
+- Jagtap, A. D., Kharazmi, E., & Karniadakis, G. E. (2020). Conservative physics-informed
+  neural networks on discrete domains for conservation laws: Applications to forward and
+  inverse problems. *CMAME*, 365, 113028. DOI: 10.1016/j.cma.2020.113028.
+- Tseng, Y.-H., Lin, T.-S., Hu, W.-F., & Lai, M.-C. (2023). A cusp-capturing PINN for
+  elliptic interface problems. *J. Comput. Phys.*, 488, 112359.
+  DOI: 10.1016/j.jcp.2023.112359.
+- Carslaw, H. S., & Jaeger, J. C. (1959). *Conduction of Heat in Solids* (2nd ed.).
+  Oxford University Press, ISBN 978-0198533689.
+- Boyd, J. P. (2001). *Chebyshev and Fourier Spectral Methods* (2nd ed., Ch. 18).
+  Dover Publications, ISBN 978-0486411835.
+- Wang, S., Wang, H., & Perdikaris, P. (2021). On the eigenvector bias of Fourier
+  feature networks: From regression to solving multi-scale PDEs with physics-informed
+  neural networks. *CMAME*, 384, 113938. DOI: 10.1016/j.cma.2021.113938.
 """
 
 from __future__ import annotations
@@ -22,8 +37,9 @@ from typing import Any
 import numpy as np
 
 SHAPES: tuple[str, ...] = ("rectangle", "disk", "annulus", "polygon")
-RING_FRACTION: float = 0.05
+RING_FRACTION: float = 1e-3
 BOUNDARY_FRACTION: float = 1e-3
+ANNULUS_LOG_RATIO_THRESHOLD: float = 4.0
 
 
 def _is_finite_number(value: Any) -> bool:
@@ -80,7 +96,12 @@ class Shape2D(ABC):
         """Serializa la geometría a su diccionario JSON canónico."""
 
     def ring_offset(self) -> float:
-        """Desplazamiento normal de los anillos de interfaz respecto a la curva compartida."""
+        """Desplazamiento normal de los anillos de interfaz respecto a la curva compartida.
+
+        Reducido de ``0.05`` a ``1e-3`` para eliminar saltos térmicos artificiales
+        :math:`O(\\delta \\|\\nabla T\\|)` manteniendo separación simétrica respecto a la
+        interfaz (Jagtap et al., 2020; Tseng et al., 2023).
+        """
         return RING_FRACTION * self.characteristic_size()
 
     def boundary_offset(self) -> float:
@@ -310,17 +331,27 @@ class AnnulusShape(Shape2D):
         return np.minimum(np.abs(r - self.inner_radius_m), np.abs(r - self.outer_radius_m))
 
     def domain_to_local(self, xy: np.ndarray) -> np.ndarray:
+        """Transforma puntos físicos a coordenadas locales; usa escala log-radial si ``ro/ri > 4`` (Carslaw & Jaeger, 1959; Boyd, 2001)."""
         xy = np.asarray(xy, dtype=float)
         delta = xy - np.asarray(self.center, dtype=float)
         radius = np.linalg.norm(delta, axis=1)
         angle = np.mod(np.arctan2(delta[:, 1], delta[:, 0]), 2.0 * math.pi)
-        radial = (radius - self.inner_radius_m) / (self.outer_radius_m - self.inner_radius_m)
+        if (self.outer_radius_m / self.inner_radius_m) > ANNULUS_LOG_RATIO_THRESHOLD:
+            log_ratio = math.log(self.outer_radius_m / self.inner_radius_m)
+            radial = np.log(np.maximum(radius, 1e-30) / self.inner_radius_m) / log_ratio
+        else:
+            radial = (radius - self.inner_radius_m) / (self.outer_radius_m - self.inner_radius_m)
         return np.c_[radial, angle / (2.0 * math.pi)]
 
     def local_to_domain(self, local: np.ndarray) -> np.ndarray:
+        """Inversa de ``domain_to_local`` (lineal o log-radial según ``ro/ri``)."""
         local = np.asarray(local, dtype=float)
         center = np.asarray(self.center, dtype=float)
-        radius = self.inner_radius_m + local[:, 0] * (self.outer_radius_m - self.inner_radius_m)
+        if (self.outer_radius_m / self.inner_radius_m) > ANNULUS_LOG_RATIO_THRESHOLD:
+            log_ratio = math.log(self.outer_radius_m / self.inner_radius_m)
+            radius = self.inner_radius_m * np.exp(local[:, 0] * log_ratio)
+        else:
+            radius = self.inner_radius_m + local[:, 0] * (self.outer_radius_m - self.inner_radius_m)
         angle = 2.0 * math.pi * local[:, 1]
         return center + np.c_[radius * np.cos(angle), radius * np.sin(angle)]
 
@@ -334,7 +365,14 @@ class AnnulusShape(Shape2D):
         thickness = self.outer_radius_m - self.inner_radius_m
         return min(factor * max(float(span), 1.0), 0.25 * thickness)
 
-    def sample_local(self, count: int, rng: np.random.Generator, margin: float = 0.0) -> np.ndarray:
+    def sample_local(
+        self,
+        count: int,
+        rng: np.random.Generator,
+        margin: float = 0.0,
+        policy: str = "uniform",
+    ) -> np.ndarray:
+        """Genera muestras interiores uniformes en área o mixtas área + log-radial (Wang et al., 2021)."""
         count = int(count)
         if count < 0:
             raise ValueError("La cantidad de muestras debe ser no negativa.")
@@ -344,10 +382,21 @@ class AnnulusShape(Shape2D):
         outer = self.outer_radius_m - float(margin)
         if outer <= inner:
             raise RuntimeError("El anillo no conserva espesor interior tras descontar el margen de interfaz.")
-        radius = np.sqrt(rng.uniform(inner ** 2, outer ** 2, count))
-        radial = (radius - self.inner_radius_m) / (self.outer_radius_m - self.inner_radius_m)
-        angle = rng.uniform(0.0, 2.0 * math.pi, count) / (2.0 * math.pi)
-        return self.local_to_domain(np.c_[radial, angle])
+        high_ratio = (self.outer_radius_m / self.inner_radius_m) > ANNULUS_LOG_RATIO_THRESHOLD
+        if policy == "mixed" and high_ratio:
+            n_uni = count // 2
+            n_log = count - n_uni
+            r_uni = np.sqrt(rng.uniform(inner ** 2, outer ** 2, n_uni))
+            r_log = inner * np.exp(rng.uniform(0.0, math.log(outer / inner), n_log))
+            radius = np.concatenate([r_uni, r_log])
+            rng.shuffle(radius)
+        elif policy == "log_radial" and high_ratio:
+            radius = inner * np.exp(rng.uniform(0.0, math.log(outer / inner), count))
+        else:
+            radius = np.sqrt(rng.uniform(inner ** 2, outer ** 2, count))
+        angle = rng.uniform(0.0, 2.0 * math.pi, count)
+        center = np.asarray(self.center, dtype=float)
+        return center + np.c_[radius * np.cos(angle), radius * np.sin(angle)]
 
     def inside_bounds(self, bounds: tuple[float, float, float, float] | list[float]) -> bool:
         x0, x1, y0, y1 = bounds

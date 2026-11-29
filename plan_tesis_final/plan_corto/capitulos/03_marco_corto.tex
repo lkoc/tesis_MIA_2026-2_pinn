@@ -1,0 +1,161 @@
+\chapter{MARCO TEÓRICO}
+\thispagestyle{empty}
+
+Este capítulo integra el modelo térmico, la representación de heterogeneidades, las PINN y la ciencia del diseño. El propósito es explicar por qué el artefacto puede aproximar el campo térmico, controlar interfaces y contrastar resultados con FEM.
+
+\section{BASES TEÓRICAS}
+
+\subsection{CONDUCCIÓN DE CALOR HETEROGÉNEA}
+
+La conducción en una sección bidimensional estacionaria se gobierna por
+
+\begin{formula}[htbp]
+\centering
+\begin{equation}
+\label{for:calor-estacionario-corto}
+\nabla\cdot\left(k(x,y)\nabla T(x,y)\right)+Q(x,y)=0.
+\end{equation}
+\caption{Conducción estacionaria con conductividad variable. Fuente: Elaboración propia a partir de \textcite{carslaw1959conduction,kakac2018heatConduction,hahn2012heatConduction}.}
+\end{formula}
+
+En esta ecuación, $k(x,y)$ representa la conductividad, $T$ la temperatura y $Q$ la generación de calor por pérdida Joule. En régimen transitorio se conserva además el término de acumulación $\rho c_p\partial T/\partial t$, fuera del alcance principal de esta tesis. Las condiciones de contorno pueden ser Dirichlet, Neumann o Robin; en las interfaces se exige continuidad de temperatura y flujo normal \parencites{iec60853}{enescu2021}{patankar1980numerical}.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[bloque/.style={draw,rounded corners=3pt,align=center,text width=3.15cm,minimum height=1.05cm,font=\small},flecha/.style={-{Stealth[length=3mm]},thick}]
+\node[bloque,fill=lightgray](k){Conductividad espacial\\$k(x,y)$};
+\node[bloque,fill=lightblue,right=0.65cm of k](q){Flujo térmico\\$\mathbf{q}=-k\nabla T$};
+\node[bloque,fill=green!10,right=0.65cm of q](t){Campo de temperatura\\$T(x,y)$};
+\node[bloque,fill=yellow!15,right=0.65cm of t](imax){Ampacidad\\$T_{\max}\leq T_{\lim}$};
+\draw[flecha](k)--(q);\draw[flecha](q)--(t);\draw[flecha](t)--(imax);
+\end{tikzpicture}
+\caption{Cadena física metodológica. Fuente: Elaboración propia.}
+\label{fig:cadena-termica-corto}
+\label{fig:cadena-termica-metodologica}
+\end{figure}
+
+\subsection{CABLE MULTICAPA Y ENTORNO ENTERRADO}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[height=0.27\textheight,keepaspectratio]{kim2025_cable_xsection}
+\caption[Estructura de cable XLPE]{Estructura multicapa de un cable XLPE usada como referencia del objeto de estudio. Fuente: \textcite[fig.~2]{kim2025}.}
+\label{fig:cable-multicapa-corto}
+\label{fig:cable-multicapa}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.94\textwidth,height=6.2cm,keepaspectratio]{enescu_trench_xsection_es}
+\caption[Zanja y entorno térmico]{Zanja y entorno térmico: suelo de relleno, lecho de asiento, suelo nativo y profundidad de instalación. Fuente: \textcite[fig.~1]{enescu2021}.}
+\label{fig:zanja-cable-corto}
+\label{fig:zanja-cable}
+\end{figure}
+
+La resistividad térmica es la inversa de la conductividad:
+
+\[
+\rho_{th}=\frac{1}{k(x,y)},\qquad k(x,y)=\frac{1}{\rho_{th}(x,y)}.
+\]
+
+La heterogeneidad puede provenir de humedad, densidad, composición y estratos. Estudios recientes muestran que el relleno mejorado y las zonas secas modifican temperatura y ampacidad \parencites{khumalo2025}{kim2025}{atoccsa2024}{ieee442}. Por ello, un promedio global no garantiza conservar el punto caliente.
+
+\subsection{MÉTODOS DE CÁLCULO TÉRMICO}
+
+\begingroup\footnotesize
+\begin{table}[htbp]
+\centering
+\caption{Función de los métodos térmicos. Fuente: Elaboración propia.}
+\label{tab:metodos-corto}
+\begin{tabularx}{\textwidth}{L{2.7cm}Y L{5.0cm}}
+\toprule
+\textbf{Método} & \textbf{Representación} & \textbf{Uso en el estudio} \\
+\midrule
+IEC 60287 & Resistencia térmica y pérdidas equivalentes. & Línea base normativa cuando coinciden supuestos. \\
+FEM & Discretización por elementos. & Referencia independiente convergente del campo térmico. \\
+FDM / FVM & Diferencias o balances por volumen. & Verificación complementaria y comparación numérica. \\
+PINN & Red neuronal más residuos de PDE y contornos. & Artefacto estudiado y alternativa sin etiquetas térmicas durante el entrenamiento. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+\endgroup
+
+La credibilidad depende de convergencia, independencia de malla, residuos, contornos e interfaces. FEM no acredita por sí solo superioridad de una PINN ni sustituye una línea base normativa.
+
+\subsection{REDES NEURONALES INFORMADAS POR LA FÍSICA}
+
+Una PINN aproxima $T(x,y)$ con una red neuronal y calcula derivadas mediante diferenciación automática. El residuo
+
+\[
+r_f(x,y)=\nabla\cdot(k(x,y)\nabla T(x,y))+Q(x,y)
+\]
+
+penaliza la ecuación gobernante. Los residuos de contorno, interfaz y energía pueden aparecer en una pérdida compuesta. La revisión de dificultades en PINN destaca gradientes desbalanceados, mínimos de optimización y problemas multiescala \parencites{lawal2022}{ren2025}{pan2025}. Por ello, el plan congela pesos y presupuestos antes de confirmar el modelo.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[nodo/.style={draw,rounded corners=3pt,align=center,text width=2.6cm,minimum height=0.85cm,font=\small},flecha/.style={-{Stealth[length=3mm]},thick}]
+\node[nodo,fill=lightgray](in){Entrada\\$x,y$};
+\node[nodo,fill=lightblue,right=0.65cm of in](nn){Red neuronal\\$T(x,y)$};
+\node[nodo,fill=green!10,right=0.65cm of nn](der){Diferenciación\\PDE y gradientes};
+\node[nodo,fill=yellow!15,right=0.65cm of der](loss){Pérdida física\\PDE, bordes e interfaces};
+\draw[flecha](in)--(nn);\draw[flecha](nn)--(der);\draw[flecha](der)--(loss);
+\end{tikzpicture}
+\caption{Arquitectura conceptual de una PINN térmica. Fuente: Elaboración propia a partir de \textcite{raissi2019} y \textcite{lawal2022}.}
+\label{fig:arquitectura-pinn-corto}
+\label{fig:arquitectura-pinn-lawal}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[nodo/.style={draw,rounded corners=3pt,align=center,text width=2.65cm,minimum height=0.9cm,font=\scriptsize},flecha/.style={-{Stealth[length=3mm]},thick}]
+\node[nodo,fill=lightgray](caso){Caso térmico\\$k(x,y),Q,\partial\Omega$};
+\node[nodo,fill=lightblue,right=0.5cm of caso](red){Red PINN\\$T(x,y)$};
+\node[nodo,fill=green!10,right=0.5cm of red](res){Derivadas\\PDE y gradientes};
+\node[nodo,fill=yellow!15,right=0.5cm of res](per){Pérdida\\PDE, contorno e interfaz};
+\draw[flecha](caso)--(red);\draw[flecha](red)--(res);\draw[flecha](res)--(per);
+\end{tikzpicture}
+\caption{Esquema de funcionamiento de una PINN aplicada a conducción de calor. Fuente: Elaboración propia a partir de \textcite{raissi2019,lawal2022,pan2025}.}
+\label{fig:esquema-pinn-calor}
+\end{figure}
+
+La campaña evaluará diez variantes:
+
+\begingroup\footnotesize
+\begin{table}[htbp]
+\centering
+\caption{Arquitecturas PINN evaluadas y procedencia. Fuente: Elaboración propia.}
+\label{tab:arquitecturas-pinn-corto}
+\begin{tabularx}{\textwidth}{L{2.2cm}Y L{4.0cm}}
+\toprule
+\textbf{Familia} & \textbf{Arquitectura mínima} & \textbf{Base bibliográfica o adaptación} \\
+\midrule
+Global & M0: red única; M0R: amplitud regional. & Raissi et al. y escalamiento propio. \\
+Descompuesta & M1: subred por material; M2: temperatura y flujo de primer orden. & cPINN/XPINN y formulación FO-PINN \parencites{jagtap2020cpinn}{gladstone2022fopinn}. \\
+Interfaz enriquecida & CUSP: funciones cúspide; CUSPR: cúspide escalada. & CUSP-PINN de Tseng et al. \parencite{tseng2023cusp}. \\
+Captura de discontinuidad & DCSNN: indicador de región y funciones de nivel. & Hu, Lin y Lai \parencite{hu2022dcsnn}. \\
+Descomposición solapada & FBPINN: subdominios con partición suave. & Moseley, Markham y Nissen-Meyer \parencite{moseley2023fbpinn}. \\
+Condiciones exactas & M1\_EXACT y CUSP\_EXACT. & Funciones de distancia y correcciones de contorno \parencite{sukumar2022exact}. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+\endgroup
+
+Las variantes son candidatas distintas, no una configuración ganadora predeterminada. Las adaptaciones M0R y CUSPR forman parte del aporte de esta tesis. M1\_EXACT y CUSP\_EXACT imponen algunas restricciones analíticamente; las interfaces internas y el flujo todavía se verifican por separado.
+
+\section{CIENCIA DEL DISEÑO}
+
+La metodología adapta las seis actividades de Peffers: identificar, definir objetivos, diseñar, demostrar, evaluar y comunicar \parencite[54--56]{peffers2007}. La contribución se juzga por validez, utilidad, calidad y eficacia del artefacto \parencite[342--350]{gregor2013}. El proceso produce una especificación, un prototipo, referencias de verificación, principios de diseño y un procedimiento reproducible.
+
+\section{DEFINICIÓN DE TÉRMINOS}
+
+\begin{description}
+\item[Ampacidad.] Corriente máxima compatible con el límite térmico de operación \parencites{iec60287}{enescu2021}.
+\item[Artefacto.] Prototipo diseñado para resolver un problema y producir conocimiento evaluable \parencites{peffers2007}{gregor2013}.
+\item[Caso de referencia.] Solución analítica, manufacturada, FEM convergente o caso publicado utilizado para verificar el modelo \parencites{cigre2025}{cigre2022}.
+\item[Campo de temperatura.] Función $T(x,y)$ utilizada para derivar $T_{\max}$ y $I_{\max}$.
+\item[Heterogeneidad térmica.] Variación espacial de conductividad caracterizada por contraste, patrón, extensión y proximidad \parencites{farouki1981thermal,devries1966thermal}{khumalo2025}{kim2025}.
+\item[Interfaz térmica.] Frontera interna donde se conserva temperatura y flujo normal.
+\item[PINN.] Red neuronal que penaliza residuos de una PDE y condiciones auxiliares \parencites{raissi2019}{lawal2022}{pan2025}.
+\item[Verificación.] Evaluación de si el código y la formulación resuelven correctamente el problema especificado \parencites{cigre2025}{gregor2013}{delport2024}.
+\end{description}

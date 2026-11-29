@@ -1,0 +1,111 @@
+\chapter{ADMINISTRACIÓN DEL PLAN DE TESIS}
+\label{ch:administracion-corta}
+\thispagestyle{empty}
+
+Las pruebas numéricas requieren tiempo de cómputo y una secuencia de entregas que permita revisar resultados antes de continuar.
+
+\section{CRONOGRAMA}
+\label{sec:cronograma-corto}
+
+El estudio se programa para doce meses, de julio de 2026 a junio de 2027. Las actividades documentadas se distinguen de la programación pendiente. El corte de esta revisión es el 28 de noviembre de 2026.
+
+\providecommand{\gc}{\cellcolor{darkblue}}
+\providecommand{\gp}{\cellcolor{darkblue!35}}
+\begin{table}[htbp]
+\centering
+\caption{Cronograma resumido. Azul oscuro: actividad documentada; azul claro: programación. Fuente: Elaboración propia.}
+\label{tab:cronograma-corto}
+\scriptsize
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{C{0.7cm}L{4.3cm}*{10}{C{0.82cm}}}
+\toprule
+& & \multicolumn{3}{c}{\textbf{2026}} & \multicolumn{6}{c}{\textbf{2027}} \\
+\cmidrule(lr){3-5}\cmidrule(lr){6-11}
+\textbf{Fase} & \textbf{Actividad} & \textbf{Jul--Sep} & \textbf{Oct} & \textbf{Nov} & \textbf{Dic} & \textbf{Ene} & \textbf{Feb} & \textbf{Mar} & \textbf{Abr} & \textbf{May} & \textbf{Jun} \\
+\midrule
+1 & Especificación y cierre & \gp & & \gc & \gp & & & & & & \\
+2 & Diseño y prototipo & \gp & \gc & \gc & \gp & & & & & & \\
+3 & Piloto y confirmación F2 & & \gc & \gc & \gp & & & & & & \\
+4 & Evaluación térmica F3 & & & & \gp & \gp & & & & & \\
+5 & Comparación de ampacidad F4 & & & & & \gp & \gp & & & & \\
+6 & Síntesis DSR & & & & & & \gp & \gp & & & \\
+7 & Redacción y sustentación & & & & & & & \gp & \gp & \gp & \gp \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Las campañas exploratorias de octubre y noviembre no acreditan hitos de aceptación. El cribado completo evaluó diez variantes y promovió M0R, M1, FBPINN, M2 y DCSNN; M0R y M1 fueron finalistas exploratorias. Ninguna salida de estas campañas acredita el protocolo revisado ni declara una arquitectura ganadora.
+
+\begin{table}[htbp]
+\centering
+\caption{Hitos y evidencia de cierre. Fuente: Elaboración propia.}
+\label{tab:hitos-corto}
+\begin{tabularx}{\textwidth}{L{1.1cm}L{2.4cm}Y}
+\toprule
+\textbf{Hito} & \textbf{Fecha} & \textbf{Evidencia exigida} \\
+\midrule
+H1 & Nov.--dic. 2026 & Especificación, matriz requisito--prueba, entorno versionado y convergencia FEM. \\
+H2 & Dic. 2026 & Manifiesto congelado, cinco semillas por caso F2 y expediente VD2. \\
+H3 & Nov.--dic. 2026 & Acta del piloto: confirmar o rediseñar. \\
+H4 & Ene.--feb. 2027 & VD3 y VD4, pares completos e intervalos de ampacidad. \\
+H5 & Mar. 2027 & Borrador, repositorio reproducible y síntesis DSR. \\
+H6 & Abr.--jun. 2027 & Revisión del asesor, versión de depósito y sustentación. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{PRESUPUESTO}
+\label{sec:presupuesto-corto}
+
+\begin{table}[htbp]
+\centering
+\caption{Presupuesto resumido en soles. Fuente: Elaboración propia.}
+\label{tab:presupuesto-corto}
+\scriptsize
+\begin{tabularx}{\textwidth}{L{3.0cm}Y L{2.2cm}}
+\toprule
+\textbf{Rubro} & \textbf{Concepto} & \textbf{Monto (S/)} \\
+\midrule
+Equipos & Computadora existente & 0.00 \\
+Software & FEniCSx, Gmsh, PyTorch, LaTeX & 0.00 \\
+Impresión & Tres ejemplares & 240.00 \\
+Conectividad & 12 meses & 360.00 \\
+Electricidad & 12 meses & 300.00 \\
+Derechos de grado & Reserva & 1500.00 \\
+Cómputo externo & Reserva máxima & 300.00 \\
+Movilidad & Doce traslados & 240.00 \\
+Publicación & Ruta sin cargos & 0.00 \\
+\midrule
+Subtotal & & 2940.00 \\
+Contingencia & 20\,\pct{} & 588.00 \\
+\textbf{Total} & & \textbf{3528.00} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Los tesistas cubrirán el total estimado con fondos propios. Los montos se contrastarán antes del gasto. El equipo existente no se contabiliza como desembolso nuevo.
+
+\subsection{RIESGOS Y CONTINGENCIA}
+
+\begin{table}[htbp]
+\centering
+\caption{Riesgos principales y continuidad. Fuente: Elaboración propia.}
+\label{tab:riesgos-corto}
+\begin{tabularx}{\textwidth}{L{3.1cm}Y Y}
+\toprule
+\textbf{Riesgo} & \textbf{Prevención} & \textbf{Regla de continuidad} \\
+\midrule
+Cómputo insuficiente & Medir piloto y guardar estados. & Usar CPU/WSL o reprogramar. \\
+No convergencia & Revisar escalamiento e interfaces. & Rediseñar, versionar y repetir. \\
+FEM no convergente & Refinar malla y cuadratura. & No aceptar el caso. \\
+Datos incompletos & Auditar procedencia y unidades. & No completar datos faltantes atribuyéndolos al artículo. \\
+Pérdida de archivos & Versionar código y manifiestos. & Repetir ejecuciones no reconstruibles. \\
+Retrasos o costos & Revisar avance mensual. & Reprogramar sin alterar criterios. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{FINANCIAMIENTO}
+\label{sec:financiamiento-corto}
+
+El financiamiento será propio. No se solicitarán fondos concursables ni de terceros. La continuidad depende de cerrar el piloto y actualizar costos antes de ejecutar los gastos.
