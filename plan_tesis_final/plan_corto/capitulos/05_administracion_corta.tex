@@ -2,18 +2,18 @@
 \label{ch:administracion-corta}
 \thispagestyle{empty}
 
-Las pruebas numéricas requieren tiempo de cómputo y una secuencia de entregas que permita revisar resultados antes de continuar.
+La ejecución del estudio requiere coordinación entre el calendario, los recursos y la continuidad del trabajo. El cronograma fija los hitos, el presupuesto asigna los rubros y la gestión de riesgos establece las respuestas operativas. Los tres componentes conservan los mismos criterios técnicos frente a variaciones de cómputo, datos y costos.
 
 \section{CRONOGRAMA}
 \label{sec:cronograma-corto}
 
-El estudio se programa para doce meses, de julio de 2026 a junio de 2027. Las actividades documentadas se distinguen de la programación pendiente. El corte de esta revisión es el 28 de noviembre de 2026.
+El estudio se ejecuta de julio de 2026 a junio de 2027. La Tabla~\ref{tab:cronograma-corto} diferencia el trabajo documentado de la programación vigente. El corte del 28 de noviembre de 2026 distingue ambas situaciones y sitúa las actividades restantes dentro del calendario.
 
 \providecommand{\gc}{\cellcolor{darkblue}}
 \providecommand{\gp}{\cellcolor{darkblue!35}}
 \begin{table}[htbp]
 \centering
-\caption{Cronograma resumido. Azul oscuro: actividad documentada; azul claro: programación. Fuente: Elaboración propia.}
+\caption{Cronograma resumido. El color azul oscuro identifica la actividad documentada y el azul claro la programación pendiente. Fuente: Elaboración propia.}
 \label{tab:cronograma-corto}
 \scriptsize
 \setlength{\tabcolsep}{2.5pt}
@@ -34,7 +34,7 @@ El estudio se programa para doce meses, de julio de 2026 a junio de 2027. Las ac
 \end{tabular}
 \end{table}
 
-Las campañas exploratorias de octubre y noviembre no acreditan hitos de aceptación. El cribado completo evaluó diez variantes y promovió M0R, M1, FBPINN, M2 y DCSNN; M0R y M1 fueron finalistas exploratorias. Ninguna salida de estas campañas acredita el protocolo revisado ni declara una arquitectura ganadora.
+Las campañas de octubre y noviembre compararon diez variantes. De ese cribado permanecieron M0R, M1, FBPINN, M2 y DCSNN; M0R y M1 quedaron como finalistas exploratorias. La evidencia definida para cada hito en la Tabla~\ref{tab:hitos-corto} convierte el avance computacional en una decisión documentada.
 
 \begin{table}[htbp]
 \centering
@@ -46,7 +46,7 @@ Las campañas exploratorias de octubre y noviembre no acreditan hitos de aceptac
 \midrule
 H1 & Nov.--dic. 2026 & Especificación, matriz requisito--prueba, entorno versionado y convergencia FEM. \\
 H2 & Dic. 2026 & Manifiesto congelado, cinco semillas por caso F2 y expediente VD2. \\
-H3 & Nov.--dic. 2026 & Acta del piloto: confirmar o rediseñar. \\
+H3 & Nov.--dic. 2026 & Acta del piloto con decisión de confirmar o rediseñar. \\
 H4 & Ene.--feb. 2027 & VD3 y VD4, pares completos e intervalos de ampacidad. \\
 H5 & Mar. 2027 & Borrador, repositorio reproducible y síntesis DSR. \\
 H6 & Abr.--jun. 2027 & Revisión del asesor, versión de depósito y sustentación. \\
@@ -56,6 +56,8 @@ H6 & Abr.--jun. 2027 & Revisión del asesor, versión de depósito y sustentaci�
 
 \section{PRESUPUESTO}
 \label{sec:presupuesto-corto}
+
+Los recursos se agrupan por necesidad y por tipo de desembolso. La Tabla~\ref{tab:presupuesto-corto} separa la infraestructura disponible de los gastos operativos, administrativos y contingentes. Cada monto identifica una necesidad concreta y se registra dentro de su rubro.
 
 \begin{table}[htbp]
 \centering
@@ -83,9 +85,10 @@ Contingencia & 20\,\pct{} & 588.00 \\
 \end{tabularx}
 \end{table}
 
-Los tesistas cubrirán el total estimado con fondos propios. Los montos se contrastarán antes del gasto. El equipo existente no se contabiliza como desembolso nuevo.
+El presupuesto total asciende a S/ 3528 e incluye una contingencia del 20\,\pct{}. Cada gasto se registra contra su rubro y se autoriza con el monto asignado. El equipo y las herramientas disponibles sostienen el trabajo con desembolso cero. La reserva de cómputo atiende una necesidad validada por el piloto.
 
 \subsection{RIESGOS Y CONTINGENCIA}
+El control de continuidad abarca la capacidad de cómputo, la convergencia, la referencia FEM, los datos, los archivos y los plazos. La Tabla~\ref{tab:riesgos-corto} relaciona cada condición con una prevención y una acción. Las respuestas de continuidad ajustan la secuencia de trabajo y mantienen vigentes los criterios físicos y los umbrales de aceptación.
 
 \begin{table}[htbp]
 \centering
@@ -95,12 +98,12 @@ Los tesistas cubrirán el total estimado con fondos propios. Los montos se contr
 \toprule
 \textbf{Riesgo} & \textbf{Prevención} & \textbf{Regla de continuidad} \\
 \midrule
-Cómputo insuficiente & Medir piloto y guardar estados. & Usar CPU/WSL o reprogramar. \\
-No convergencia & Revisar escalamiento e interfaces. & Rediseñar, versionar y repetir. \\
-FEM no convergente & Refinar malla y cuadratura. & No aceptar el caso. \\
-Datos incompletos & Auditar procedencia y unidades. & No completar datos faltantes atribuyéndolos al artículo. \\
-Pérdida de archivos & Versionar código y manifiestos. & Repetir ejecuciones no reconstruibles. \\
-Retrasos o costos & Revisar avance mensual. & Reprogramar sin alterar criterios. \\
+Cómputo insuficiente & Medir el piloto y guardar estados. & Usar CPU/WSL o reprogramar la ejecución. \\
+Convergencia insuficiente & Revisar escalamiento e interfaces. & Rediseñar, versionar y repetir el cálculo. \\
+FEM inconvergente & Refinar malla y cuadratura. & Rechazar el caso y registrar la causa. \\
+Datos incompletos & Auditar procedencia y unidades. & Registrar el vacío y completar solo con evidencia trazable. \\
+Pérdida de archivos & Versionar código y manifiestos. & Reconstruir desde la versión registrada o repetir la ejecución. \\
+Retrasos o costos & Revisar el avance mensual. & Reprogramar la actividad y mantener los criterios. \\
 \bottomrule
 \end{tabularx}
 \end{table}
@@ -108,4 +111,4 @@ Retrasos o costos & Revisar avance mensual. & Reprogramar sin alterar criterios.
 \section{FINANCIAMIENTO}
 \label{sec:financiamiento-corto}
 
-El financiamiento será propio. No se solicitarán fondos concursables ni de terceros. La continuidad depende de cerrar el piloto y actualizar costos antes de ejecutar los gastos.
+Los tesistas financian el estudio con recursos propios. Cada compromiso se vincula con un rubro, un monto y un hito de ejecución. La reprogramación y la reserva aprobada resuelven las contingencias de gasto; cada decisión queda registrada y los criterios de aceptación conservan su función de control.

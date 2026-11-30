@@ -1,10 +1,11 @@
-\section{MATRIZ DE CONSISTENCIA}
+\section*{ANEXO 1. MATRIZ DE CONSISTENCIA}
+\addcontentsline{toc}{section}{\protect\numberline{1}MATRIZ DE CONSISTENCIA}
 \label{anx:matriz-consistencia}
 \thispagestyle{empty}
 \scriptsize
 La matriz articula los problemas de investigación con los objetivos, productos verificables, insumos, resultados, hipótesis y evidencia de evaluación del artefacto. Los problemas se formulan como enunciados narrativos, de modo que cada fila exprese una carencia verificable que será atendida por el diseño, implementación, evaluación y comunicación del artefacto PINN 2D.
 
-La Tabla~\ref{tab:matriz-consistencia-a} presenta la primera parte de la matriz y verifica la correspondencia entre cada fase DSR, el problema que atiende, el objetivo asociado y el producto que permitirá comprobar su avance.
+La Tabla~\ref{tab:matriz-consistencia-a} presenta la primera parte de la matriz y verifica la correspondencia entre cada fase DSR, el problema que atiende, el objetivo asociado y el producto que permite comprobar su avance.
 
 % ---------------------------------------------------------------------------
 % Tabla 1: Desde fase/actividad hasta producto verificable
@@ -44,7 +45,7 @@ L{5.0cm}}
 \endlastfoot
 
 \textbf{F0. Definición del objeto de estudio, caso de uso y alcance del artefacto} &
-\textbf{PG.} En el arreglo de cables--entorno térmico, la heterogeneidad espacial del suelo nativo, el lecho de asiento y el suelo de relleno puede modificar $T(x,y)$, $\Tmax$ e $\Imax$ respecto de una representación homogénea equivalente \parencites[4--6]{enescu2021}[3--4,93--99]{cigre2025}. Sin embargo, resulta difícil cuantificar esas diferencias de forma reproducible y establecer cuándo son relevantes para las decisiones de diseño y operación. Las representaciones homogéneas equivalentes son rápidas, aunque no describen de forma explícita la conductividad variable $\kx$; los modelos FEM sí pueden representarla, pero exigen construir, mallar y verificar cada escenario. En consecuencia, persiste la necesidad de una formulación computacional verificada y trazable que represente $\kx$, estime el campo térmico y documente la exactitud, la consistencia física y la robustez del análisis. &
+\textbf{PG.} En el arreglo de cables--entorno térmico, la heterogeneidad espacial del suelo nativo, el lecho de asiento y el suelo de relleno modifica $T(x,y)$, $\Tmax$ e $\Imax$ respecto de una representación homogénea equivalente \parencites[4--6]{enescu2021}[3--4,93--99]{cigre2025}. Sin embargo, resulta difícil cuantificar esas diferencias de forma reproducible y establecer cuándo son relevantes para las decisiones de diseño y operación. Las representaciones homogéneas equivalentes son rápidas, aunque no describen de forma explícita la conductividad variable $\kx$; los modelos FEM sí pueden representarla, pero exigen construir, mallar y verificar cada escenario. En consecuencia, persiste la necesidad de una formulación computacional verificada y trazable que represente $\kx$, estime el campo térmico y documente la exactitud, la consistencia física y la robustez del análisis. &
 \textbf{OG.} Diseñar y evaluar un artefacto computacional basado en una red neuronal informada por física (PINN) que represente el arreglo de cables--entorno térmico, estime $T(x,y)$, $\Tmax$ e $\Imax$, cuantifique el efecto de la heterogeneidad térmica espacial y documente su exactitud, consistencia física, robustez y reproducibilidad. &
 Protocolo general del artefacto; dominio de validez; criterios de aceptación; repositorio de escenarios y resultados. \\
 
@@ -130,7 +131,7 @@ L{3.40cm}}
 \textbf{VI1=$P_1$. Paquete inicial de requisitos y datos.} No posee entrada heredada. &
 Básico; completo; completo documentado. Incluye, según realización, geometría, materiales, fuentes, contornos, interfaces, unidades, supuestos y procedencia. &
 \textbf{VD1. Especificación trazable:} requisitos verificables, catálogo de datos, criterios y matriz requisito--prueba. Estados: incompleta; completa pendiente de trazabilidad; trazable aceptada. &
-\textbf{HE1.} Un paquete inicial completo y documentado permitirá producir una especificación trazable aceptada, cubrir los requisitos críticos y vincular cada requisito con al menos una prueba física o funcional. &
+\textbf{HE1.} Si el paquete inicial está completo y documentado, la especificación trazable cubre más del 90\,\pct{} de los requisitos críticos y vincula cada requisito con al menos una prueba física o funcional. &
 
 \textbf{Requisitos críticos cubiertos} 
 
@@ -144,7 +145,7 @@ Parámetros del caso contenidos en el paquete: geometría, materiales, $\kx$, fu
 \textbf{VI2=$\{\mathrm{VD1},R_2\}$. Expediente de construcción y verificación.} Hereda VD1 y agrega referencias. &
 VD1 trazable aceptada más $R_2$ analítico/manufacturado; FEM convergente; publicado; o mixto. Sin VD1 aceptada no se habilita OE2. &
 \textbf{VD2. Artefacto verificado y expediente de aceptación:} versión, pruebas, métricas y dominio. Estados: rechazado; aceptado con restricciones; aceptado en el dominio. &
-\textbf{HE2.} La especificación trazable y referencias válidas permitirán producir un artefacto aceptado en F2: $E_T<\SI{0.1}{\kelvin}$, NRMSE menor que 1\,\pct{} y desequilibrio no mayor a 2\,\pct{} en cada una de cinco semillas. &
+\textbf{HE2.} Si la especificación es trazable y las referencias son válidas, el artefacto alcanza F2 cuando $E_T<\SI{0.1}{\kelvin}$, el NRMSE es menor que 1\,\pct{} y el desequilibrio no supera 2\,\pct{} en cada una de cinco semillas. &
 $E_T=|T_{\max}^{\mathrm{PINN}}-T_{\max}^{\mathrm{ref}}|$.
 
 \textbf{NRMSE}: Error medio cuadrático normalizado
@@ -161,7 +162,7 @@ Parámetros físicos coincidentes entre artefacto y referencia. Controles/metada
 \textbf{VI3=$\{\mathrm{VD2},E_3\}$. Expediente de evaluación térmica.} Hereda VD2 y agrega escenarios. &
 VD2 aceptada o aceptada con restricciones compatibles más $E_3$ base; estratificado; localizado; o mejorado. &
 \textbf{VD3. Expediente de evidencia térmica:} mapas, diferencias y límites. Estados: inconcluso; sin efecto relevante; efecto relevante no crítico; condición crítica. &
-\textbf{HE3.} A pérdidas iguales se espera aumento de $\Tmax$ ante baja $k$ cercana y reducción ante relleno de alta $k$. Se contrastará el sentido y la relevancia; se admitirán casos sin efecto o inconclusos. &
+\textbf{HE3.} Ante pérdidas iguales, una región de baja $k$ cercana eleva $\Tmax$ y un relleno de alta $k$ reduce el valor máximo. El estudio contrasta sentido y relevancia; también admite casos sin efecto o inconclusos. &
 $E_T$: error absoluto frente a FEM.
 
 $\Delta T_{\max}=T_{\max}^{\mathrm{het}}-T_{\max}^{\mathrm{hom}}$: efecto físico.
@@ -173,14 +174,14 @@ $\Delta T_{\max}=T_{\max}^{\mathrm{het}}-T_{\max}^{\mathrm{hom}}$: efecto físic
 
 \textbf{NRMSE}: menor que 2,5\,\pct{} por semilla. Relevancia: $\delta_T=\SI{1}{\kelvin}$ y envolventes de la Sección~\ref{subsec:relevancia-decision}.
  &
-Factores físicos del escenario: mapa $\kx$, $C_k$, $f_h$ y $d_h/D$; distintos de las VI discretas de DSR. Controles: corriente o pérdidas, profundidad, disposición, $T_{\mathrm{amb}}$, dominio, contornos y configuración aceptada. \\
+Factores físicos del escenario: patrón homogéneo, inclusión rectangular de baja o alta $k$ y estrato horizontal; $C_k=k_h/k_{\mathrm{nativo}}\in\{0{,}25;0{,}5;2;4\}$; $w/D\in\{2;4\}$; $d_h/D\in\{0{,}5;2\}$; y $f_h$ calculada por área. Diseño: 12 escenarios por disposición C0/C1, 24 escenarios heterogéneos o de control en total. Distintos de las VI discretas de DSR. Controles: corriente o pérdidas, profundidad, disposición, $T_{\mathrm{amb}}$, dominio, contornos y configuración aceptada. \\
 
 \midrule
 \textbf{F4 / OE4. Comparación de ampacidad} &
 \textbf{VI4=$\{\mathrm{VD3},C_4\}$. Expediente de comparación de ampacidad.} Hereda VD3 y agrega representaciones pareadas. &
 VD3 con estado documentado más $C_4$: heterogénea 2D frente a homogénea por área. &
 \textbf{VD4. Expediente comparativo de ampacidad:} resultados, márgenes y casos críticos. Estados: sin discrepancia relevante; reducción; aumento; inconcluso/fuera del dominio. &
-\textbf{HE4.} Con promedio por área del entorno se espera sobreestimación homogénea de $\Imax$ ante baja $k$ cercana. Se contrastarán reducción y sensibilidad al contraste, extensión y proximidad; la expectativa podrá refutarse. &
+\textbf{HE4.} El promedio por área del entorno sobreestima $\Imax$ ante una zona localizada de baja $k$. El estudio contrasta la reducción y la sensibilidad al contraste, extensión y proximidad. Las envolventes aceptan, rechazan o dejan inconclusa esta hipótesis. &
 \textbf{Ampacidad $I_{\max}$ (Amperios); }
 
 \textbf{$\Delta I$ (\pct{})}: cambio de ampacidad; error frente a FEM menor que 1\,\pct{} por semilla. Relevancia: $\delta_I=2\,\pct{}$ y envolventes de cinco semillas.

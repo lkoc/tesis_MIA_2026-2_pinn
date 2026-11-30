@@ -435,6 +435,7 @@ def test_f2_annulus_trained_accuracy_and_log_probe(
         lbfgs_iterations=15,
         width=24,
         depth=3,
+        weights={"energy": 100.0},
         points={"n_interior": 256, "n_layer": 128, "n_face": 64, "n_boundary": 64},
         init_seed=11,
         sampling_seed=101,

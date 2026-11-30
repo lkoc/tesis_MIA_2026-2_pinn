@@ -1,24 +1,51 @@
 \chapter{MARCO TEÓRICO}
 \thispagestyle{empty}
 
-Este capítulo integra el modelo térmico, la representación de heterogeneidades, las PINN y la ciencia del diseño. El propósito es explicar por qué el artefacto puede aproximar el campo térmico, controlar interfaces y contrastar resultados con FEM.
+Este capítulo integra el modelo térmico, la representación de heterogeneidades, las PINN y la ciencia del diseño. Explica las bases físicas y metodológicas que permiten al artefacto aproximar el campo térmico, controlar interfaces y contrastar resultados con FEM.
 
 \section{BASES TEÓRICAS}
 
 \subsection{CONDUCCIÓN DE CALOR HETEROGÉNEA}
 
-La conducción en una sección bidimensional estacionaria se gobierna por
+La teoría de conducción parte de que el calor fluye desde zonas de mayor temperatura hacia zonas de menor temperatura. La Fórmula~\ref{for:fourier-heterogeneo} muestra por qué el flujo depende de la conductividad local y no solo del gradiente de temperatura. En un medio heterogéneo esta relación depende de la conductividad local:
 
 \begin{formula}[htbp]
 \centering
 \begin{equation}
-\label{for:calor-estacionario-corto}
+\label{for:fourier-heterogeneo}
+\mathbf{q}_{\mathrm{cond}}(x,y)=-k(x,y)\nabla T(x,y).
+\end{equation}
+\caption{Ley de Fourier en un medio heterogéneo. Fuente: Elaboración propia.}
+\end{formula}
+
+La conducción en una sección bidimensional estacionaria se gobierna por la Fórmula~\ref{for:calor-estacionario-marco}, que permite evaluar el equilibrio térmico cuando el campo alcanza régimen permanente:
+
+\begin{formula}[htbp]
+\centering
+\begin{equation}
+\label{for:calor-estacionario-marco}
 \nabla\cdot\left(k(x,y)\nabla T(x,y)\right)+Q(x,y)=0.
 \end{equation}
 \caption{Conducción estacionaria con conductividad variable. Fuente: Elaboración propia a partir de \textcite{carslaw1959conduction,kakac2018heatConduction,hahn2012heatConduction}.}
 \end{formula}
 
-En esta ecuación, $k(x,y)$ representa la conductividad, $T$ la temperatura y $Q$ la generación de calor por pérdida Joule. En régimen transitorio se conserva además el término de acumulación $\rho c_p\partial T/\partial t$, fuera del alcance principal de esta tesis. Las condiciones de contorno pueden ser Dirichlet, Neumann o Robin; en las interfaces se exige continuidad de temperatura y flujo normal \parencites{iec60853}{enescu2021}{patankar1980numerical}.
+En su forma transitoria, la conducción incorpora el almacenamiento térmico:
+
+\begin{formula}[htbp]
+\centering
+\begin{equation}
+\label{for:calor-transitorio}
+\rho(x,y)c_p(x,y)\frac{\partial T(x,y,t)}{\partial t}
+=
+\frac{\partial}{\partial x}\left(k(x,y)\frac{\partial T}{\partial x}\right)
++
+\frac{\partial}{\partial y}\left(k(x,y)\frac{\partial T}{\partial y}\right)
++Q(x,y,t).
+\end{equation}
+\caption{Ecuación de conducción de calor 2D transitoria. Fuente: Elaboración propia.}
+\end{formula}
+
+La Fórmula~\ref{for:calor-transitorio} incluye el almacenamiento térmico temporal. La Figura~\ref{fig:cadena-termica-metodologica} resume cómo las ecuaciones anteriores conectan $k(x,y)$ con el campo térmico y la ampacidad. En esta ecuación, $k(x,y)$ representa la conductividad, $T$ la temperatura y $Q$ la generación de calor por pérdida Joule. Las condiciones de contorno pueden ser Dirichlet, Neumann o Robin; en las interfaces se exige continuidad de temperatura y flujo normal \parencites{iec60853}{enescu2021}{patankar1980numerical}.
 
 \begin{figure}[htbp]
 \centering
@@ -30,9 +57,10 @@ En esta ecuación, $k(x,y)$ representa la conductividad, $T$ la temperatura y $Q
 \draw[flecha](k)--(q);\draw[flecha](q)--(t);\draw[flecha](t)--(imax);
 \end{tikzpicture}
 \caption{Cadena física metodológica. Fuente: Elaboración propia.}
-\label{fig:cadena-termica-corto}
 \label{fig:cadena-termica-metodologica}
 \end{figure}
+
+La Figura~\ref{fig:cadena-termica-metodologica} resume cómo la conductividad conduce al campo térmico y a la ampacidad.
 
 \subsection{CABLE MULTICAPA Y ENTORNO ENTERRADO}
 
@@ -40,7 +68,6 @@ En esta ecuación, $k(x,y)$ representa la conductividad, $T$ la temperatura y $Q
 \centering
 \includegraphics[height=0.27\textheight,keepaspectratio]{kim2025_cable_xsection}
 \caption[Estructura de cable XLPE]{Estructura multicapa de un cable XLPE usada como referencia del objeto de estudio. Fuente: \textcite[fig.~2]{kim2025}.}
-\label{fig:cable-multicapa-corto}
 \label{fig:cable-multicapa}
 \end{figure}
 
@@ -48,17 +75,17 @@ En esta ecuación, $k(x,y)$ representa la conductividad, $T$ la temperatura y $Q
 \centering
 \includegraphics[width=0.94\textwidth,height=6.2cm,keepaspectratio]{enescu_trench_xsection_es}
 \caption[Zanja y entorno térmico]{Zanja y entorno térmico: suelo de relleno, lecho de asiento, suelo nativo y profundidad de instalación. Fuente: \textcite[fig.~1]{enescu2021}.}
-\label{fig:zanja-cable-corto}
 \label{fig:zanja-cable}
 \end{figure}
 
-La resistividad térmica es la inversa de la conductividad:
+La Figura~\ref{fig:cable-multicapa} representa la escala interna del cable y la Figura~\ref{fig:zanja-cable} representa el entorno enterrado. La resistividad térmica es la inversa de la conductividad, según la Fórmula~\ref{for:conductividad-resistividad}:
 
-\[
+\begin{equation}
+\label{for:conductividad-resistividad}
 \rho_{th}=\frac{1}{k(x,y)},\qquad k(x,y)=\frac{1}{\rho_{th}(x,y)}.
-\]
+\end{equation}
 
-La heterogeneidad puede provenir de humedad, densidad, composición y estratos. Estudios recientes muestran que el relleno mejorado y las zonas secas modifican temperatura y ampacidad \parencites{khumalo2025}{kim2025}{atoccsa2024}{ieee442}. Por ello, un promedio global no garantiza conservar el punto caliente.
+Las Figuras~\ref{fig:cable-multicapa} y \ref{fig:zanja-cable} representan las dos escalas que deben conservarse: el cable multicapa y el entorno enterrado. La heterogeneidad procede de humedad, densidad, composición y estratos. Estudios recientes muestran que el relleno mejorado y las zonas secas modifican temperatura y ampacidad \parencites{khumalo2025}{kim2025}{atoccsa2024}{ieee442}. Por ello, el punto caliente depende de la distribución espacial y el promedio global no constituye una descripción completa.
 
 \subsection{MÉTODOS DE CÁLCULO TÉRMICO}
 
@@ -80,17 +107,22 @@ PINN & Red neuronal más residuos de PDE y contornos. & Artefacto estudiado y al
 \end{table}
 \endgroup
 
-La credibilidad depende de convergencia, independencia de malla, residuos, contornos e interfaces. FEM no acredita por sí solo superioridad de una PINN ni sustituye una línea base normativa.
+La Tabla~\ref{tab:metodos-corto} distingue el uso normativo, numérico y PINN. La credibilidad depende de convergencia, independencia de malla, residuos, contornos e interfaces. FEM aporta una referencia independiente; su convergencia no acredita por sí sola la superioridad de una PINN ni reemplaza la línea base normativa.
 
 \subsection{REDES NEURONALES INFORMADAS POR LA FÍSICA}
 
 Una PINN aproxima $T(x,y)$ con una red neuronal y calcula derivadas mediante diferenciación automática. El residuo
 
-\[
-r_f(x,y)=\nabla\cdot(k(x,y)\nabla T(x,y))+Q(x,y)
-\]
+\begin{formula}[htbp]
+\centering
+\begin{equation}
+\label{for:residuo-pinn-calor}
+r_f(x,y)=\nabla\cdot(k(x,y)\nabla T(x,y))+Q(x,y).
+\end{equation}
+\caption{Residuo físico de una PINN para conducción estacionaria. Fuente: Elaboración propia.}
+\end{formula}
 
-penaliza la ecuación gobernante. Los residuos de contorno, interfaz y energía pueden aparecer en una pérdida compuesta. La revisión de dificultades en PINN destaca gradientes desbalanceados, mínimos de optimización y problemas multiescala \parencites{lawal2022}{ren2025}{pan2025}. Por ello, el plan congela pesos y presupuestos antes de confirmar el modelo.
+La Fórmula~\ref{for:residuo-pinn-calor} formaliza ese residuo y explica por qué una aproximación debe reducir el incumplimiento local. Penaliza la ecuación gobernante. Los residuos de contorno, interfaz y energía forman parte de una pérdida compuesta. La revisión de dificultades en PINN destaca gradientes desbalanceados, mínimos de optimización y problemas multiescala \parencites{lawal2022}{ren2025}{pan2025}. Por ello, el plan congela pesos y presupuestos antes de confirmar el modelo.
 
 \begin{figure}[htbp]
 \centering
@@ -102,7 +134,6 @@ penaliza la ecuación gobernante. Los residuos de contorno, interfaz y energía 
 \draw[flecha](in)--(nn);\draw[flecha](nn)--(der);\draw[flecha](der)--(loss);
 \end{tikzpicture}
 \caption{Arquitectura conceptual de una PINN térmica. Fuente: Elaboración propia a partir de \textcite{raissi2019} y \textcite{lawal2022}.}
-\label{fig:arquitectura-pinn-corto}
 \label{fig:arquitectura-pinn-lawal}
 \end{figure}
 
@@ -119,7 +150,7 @@ penaliza la ecuación gobernante. Los residuos de contorno, interfaz y energía 
 \label{fig:esquema-pinn-calor}
 \end{figure}
 
-La campaña evaluará diez variantes:
+La Figura~\ref{fig:arquitectura-pinn-lawal} y la Figura~\ref{fig:esquema-pinn-calor} muestran dos niveles de la solución PINN; la primera muestra la arquitectura y la segunda el flujo físico. La Tabla~\ref{tab:arquitecturas-pinn-corto} resume las diez variantes evaluadas:
 
 \begingroup\footnotesize
 \begin{table}[htbp]
@@ -141,11 +172,15 @@ Condiciones exactas & M1\_EXACT y CUSP\_EXACT. & Funciones de distancia y correc
 \end{table}
 \endgroup
 
-Las variantes son candidatas distintas, no una configuración ganadora predeterminada. Las adaptaciones M0R y CUSPR forman parte del aporte de esta tesis. M1\_EXACT y CUSP\_EXACT imponen algunas restricciones analíticamente; las interfaces internas y el flujo todavía se verifican por separado.
+Las variantes son candidatas distintas, no una configuración ganadora predeterminada. Las adaptaciones M0R y CUSPR forman parte del aporte del estudio. M1\_EXACT y CUSP\_EXACT imponen algunas restricciones analíticamente; las interfaces internas y el flujo todavía se verifican por separado.
 
 \section{CIENCIA DEL DISEÑO}
 
 La metodología adapta las seis actividades de Peffers: identificar, definir objetivos, diseñar, demostrar, evaluar y comunicar \parencite[54--56]{peffers2007}. La contribución se juzga por validez, utilidad, calidad y eficacia del artefacto \parencite[342--350]{gregor2013}. El proceso produce una especificación, un prototipo, referencias de verificación, principios de diseño y un procedimiento reproducible.
+
+\subsection{CONTRIBUCIÓN ESPERADA}
+
+La contribución científica cuantificará cuándo y cuánto el contraste, el patrón, la extensión y la proximidad modifican temperatura y ampacidad en arreglos 2D heterogéneos. La contribución tecnológica consistirá en un artefacto PINN trazable, capaz de representar $k(x,y)$ y verificar interfaces, campo térmico y ampacidad frente a referencias independientes. La contribución práctica ofrecerá especificaciones, fichas de casos, puertas de aceptación, reglas de reproducibilidad y principios de diseño respaldados por evidencia. El cierre DSR integrará estos tres niveles sin presentar el artefacto como una validación experimental de instalaciones reales.
 
 \section{DEFINICIÓN DE TÉRMINOS}
 

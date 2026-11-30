@@ -3,6 +3,18 @@
 Implementación basada en Moseley, Markham & Nissen-Meyer (2023) usando ventanas
 solapadas tipo partición de la unidad en subdominios de suelo/material y subredes
 independientes sobre regiones de cable o capas diferenciadas.
+
+Referencias académicas y de código abierto (trazabilidad R4):
+- Moseley, B., Markham, A., & Nissen-Meyer, T. (2023). Finite basis physics-informed
+  neural networks (FBPINNs): a scalable domain decomposition approach for solving
+  differential equations. *Adv. Comput. Math.*, 49, 62. DOI: 10.1007/s10444-023-10065-9.
+- Repositorio de referencia open source: ``benmoseley/FBPINNs``
+  (https://github.com/benmoseley/FBPINNs, licencia MIT; descomposición en ventanas
+  solapadas con partición de la unidad normalizada).
+- Perlin, K. (2002). Improving noise. *ACM Trans. Graph.*, 21(3), 681-682.
+  DOI: 10.1145/566654.566636 (polinomio C^2 ``smootherstep`` para ventanas sin singularidad).
+- Boyd, J. P. (2001). *Chebyshev and Fourier Spectral Methods* (2nd ed.). Dover,
+  ISBN 978-0486411835 (partición log-radial 1D para coronas anulares de razón alta).
 """
 
 from __future__ import annotations
@@ -14,6 +26,7 @@ from torch import nn
 
 from pinn_thermal.core.base_model import BasePINNModel, ModelMetadata, ModelRegistry, build_mlp
 from pinn_thermal.core.problem import RegionSpec, ThermalProblem2D
+from pinn_thermal.core.shapes import ANNULUS_LOG_RATIO_THRESHOLD
 
 
 @dataclass(frozen=True)
@@ -43,10 +56,12 @@ class _TileWindow:
             "ventanas espaciales solapadas suavemente ponderadas mediante partición de la unidad."
         ),
         modifications=(
-            "Las regiones rectangulares o poligonales de suelo se particionan en una grilla "
-            "2x2 de ventanas C2 tipo partición de la unidad (smootherstep en solapamientos "
-            "interiores y valor 1 en bordes globales) con normalización local en [-1, 1], "
-            "mientras las capas circulares de cable conservan sus subredes dedicadas."
+            "Las regiones rectangulares o poligonales de suelo se particionan en ventanas C2 "
+            "tipo partición de la unidad (smootherstep de Perlin, 2002, DOI: 10.1145/566654.566636 "
+            "en solapamientos interiores y valor 1 en bordes globales; adaptado de Moseley et al., "
+            "2023 y https://github.com/benmoseley/FBPINNs bajo licencia MIT) con guardas de razón "
+            "de aspecto y bisección completa por estratos de mayor prioridad, además de ventanas "
+            "log-radiales 1D en anillos de razón alta (ro/ri > 4.0, Boyd, 2001) y cálculo vectorizado de pesos."
         ),
         supports_exact_constraints=False,
         supports_mixed_flux=False,
@@ -69,6 +84,8 @@ class FBPINNPINN(BasePINNModel):
         overlap: float = 0.25,
         grid_nx: int = 2,
         grid_ny: int = 2,
+        annulus_n_rad: int = 2,
+        aspect_ratio_threshold: float = 4.0,
         **_extra: object,
     ) -> None:
         super().__init__(
@@ -84,10 +101,14 @@ class FBPINNPINN(BasePINNModel):
         self.overlap = float(overlap)
         self.grid_nx = max(1, int(grid_nx))
         self.grid_ny = max(1, int(grid_ny))
+        self.annulus_n_rad = max(1, int(annulus_n_rad))
+        self.aspect_ratio_threshold = float(aspect_ratio_threshold)
 
         self.networks = nn.ModuleList()
         self.offsets = nn.ParameterList([nn.Parameter(torch.zeros((), dtype=torch.float32)) for _ in problem.regions])
         self._region_windows: dict[int, list[_TileWindow]] = {}
+        self._annulus_log_regions: set[int] = set()
+        self._rect_tile_specs: dict[int, dict[str, list[float]]] = {}
         self._subnet_keys: list[str] = []
 
         alpha = min(max(self.overlap, 1e-3), 0.5)
@@ -95,50 +116,135 @@ class FBPINNPINN(BasePINNModel):
             in_features = problem.input_size(region, "region")
             if region.shape.shape_type == "rectangle" and (self.grid_nx > 1 or self.grid_ny > 1):
                 x0, x1, y0, y1 = region.shape.bounds  # type: ignore[attr-defined]
-                dx = (x1 - x0) / self.grid_nx
-                dy = (y1 - y0) / self.grid_ny
-                windows: list[_TileWindow] = []
-                for ix in range(self.grid_nx):
-                    wx0 = x0 if ix == 0 else x0 + (ix - alpha) * dx
-                    wx1 = x1 if ix == self.grid_nx - 1 else x0 + (ix + 1.0 + alpha) * dx
-                    x_left = (x0 + (ix - alpha) * dx, x0 + (ix + alpha) * dx) if ix > 0 else None
-                    x_right = (
-                        (x0 + (ix + 1.0 - alpha) * dx, x0 + (ix + 1.0 + alpha) * dx)
-                        if ix < self.grid_nx - 1
-                        else None
-                    )
-                    for iy in range(self.grid_ny):
-                        wy0 = y0 if iy == 0 else y0 + (iy - alpha) * dy
-                        wy1 = y1 if iy == self.grid_ny - 1 else y0 + (iy + 1.0 + alpha) * dy
-                        y_left = (y0 + (iy - alpha) * dy, y0 + (iy + alpha) * dy) if iy > 0 else None
-                        y_right = (
-                            (y0 + (iy + 1.0 - alpha) * dy, y0 + (iy + 1.0 + alpha) * dy)
-                            if iy < self.grid_ny - 1
+                dx_box = max(float(x1 - x0), 1e-12)
+                dy_box = max(float(y1 - y0), 1e-12)
+                tol = 1e-6 * max(dx_box, dy_box, 1.0)
+                nx, ny = self.grid_nx, self.grid_ny
+
+                # Guarda de razón de aspecto: evita solapamientos de curvatura extrema en láminas delgadas
+                if (dx_box / dy_box) >= self.aspect_ratio_threshold:
+                    ny = 1
+                if (dy_box / dx_box) >= self.aspect_ratio_threshold:
+                    nx = 1
+
+                # Guarda de bisección completa por región rectangular de mayor prioridad
+                for other in problem.regions:
+                    if other.id != region.id and other.priority > region.priority and other.shape.shape_type == "rectangle":
+                        ox0, ox1, oy0, oy1 = other.shape.bounds  # type: ignore[attr-defined]
+                        if ox0 <= x0 + tol and ox1 >= x1 - tol and oy0 > y0 + tol and oy1 < y1 - tol:
+                            ny = 1
+                        if oy0 <= y0 + tol and oy1 >= y1 - tol and ox0 > x0 + tol and ox1 < x1 - tol:
+                            nx = 1
+
+                if nx > 1 or ny > 1:
+                    dx = dx_box / nx
+                    dy = dy_box / ny
+                    windows: list[_TileWindow] = []
+                    for ix in range(nx):
+                        wx0 = x0 if ix == 0 else x0 + (ix - alpha) * dx
+                        wx1 = x1 if ix == nx - 1 else x0 + (ix + 1.0 + alpha) * dx
+                        x_left = (x0 + (ix - alpha) * dx, x0 + (ix + alpha) * dx) if ix > 0 else None
+                        x_right = (
+                            (x0 + (ix + 1.0 - alpha) * dx, x0 + (ix + 1.0 + alpha) * dx)
+                            if ix < nx - 1
                             else None
                         )
-                        net_idx = len(self.networks)
-                        self.networks.append(build_mlp(in_features, self.width, self.depth, 1, self.activation))
-                        self._subnet_keys.append(f"fbpinn:{region.name}:tile_{ix}_{iy}")
-                        windows.append(
-                            _TileWindow(
-                                net_idx=net_idx,
-                                box=(wx0, wx1, wy0, wy1),
-                                x_left=x_left,
-                                x_right=x_right,
-                                y_left=y_left,
-                                y_right=y_right,
+                        for iy in range(ny):
+                            wy0 = y0 if iy == 0 else y0 + (iy - alpha) * dy
+                            wy1 = y1 if iy == ny - 1 else y0 + (iy + 1.0 + alpha) * dy
+                            y_left = (y0 + (iy - alpha) * dy, y0 + (iy + alpha) * dy) if iy > 0 else None
+                            y_right = (
+                                (y0 + (iy + 1.0 - alpha) * dy, y0 + (iy + 1.0 + alpha) * dy)
+                                if iy < ny - 1
+                                else None
                             )
+                            net_idx = len(self.networks)
+                            self.networks.append(build_mlp(in_features, self.width, self.depth, 1, self.activation))
+                            self._subnet_keys.append(f"fbpinn:{region.name}:tile_{ix}_{iy}")
+                            windows.append(
+                                _TileWindow(
+                                    net_idx=net_idx,
+                                    box=(wx0, wx1, wy0, wy1),
+                                    x_left=x_left,
+                                    x_right=x_right,
+                                    y_left=y_left,
+                                    y_right=y_right,
+                                )
+                            )
+                    self._region_windows[region.id] = windows
+                    self._rect_tile_specs[region.id] = self._build_rect_spec(windows)
+                    continue
+
+            if (
+                region.shape.shape_type == "annulus"
+                and (float(region.shape.outer_radius_m) / max(float(region.shape.inner_radius_m), 1e-12))  # type: ignore[attr-defined]
+                > ANNULUS_LOG_RATIO_THRESHOLD
+                and self.annulus_n_rad > 1
+            ):
+                d_rho = 2.0 / self.annulus_n_rad
+                windows = []
+                for ir in range(self.annulus_n_rad):
+                    r0 = -1.0 if ir == 0 else -1.0 + (ir - alpha) * d_rho
+                    r1 = 1.0 if ir == self.annulus_n_rad - 1 else -1.0 + (ir + 1.0 + alpha) * d_rho
+                    r_left = (-1.0 + (ir - alpha) * d_rho, -1.0 + (ir + alpha) * d_rho) if ir > 0 else None
+                    r_right = (
+                        (-1.0 + (ir + 1.0 - alpha) * d_rho, -1.0 + (ir + 1.0 + alpha) * d_rho)
+                        if ir < self.annulus_n_rad - 1
+                        else None
+                    )
+                    net_idx = len(self.networks)
+                    self.networks.append(build_mlp(in_features, self.width, self.depth, 1, self.activation))
+                    self._subnet_keys.append(f"fbpinn:{region.name}:rad_{ir}")
+                    windows.append(
+                        _TileWindow(
+                            net_idx=net_idx,
+                            box=(r0, r1, -1.0, 1.0),
+                            x_left=r_left,
+                            x_right=r_right,
                         )
+                    )
                 self._region_windows[region.id] = windows
-            else:
-                net_idx = len(self.networks)
-                self.networks.append(build_mlp(in_features, self.width, self.depth, 1, self.activation))
-                self._subnet_keys.append(f"region:{region.name}")
-                self._region_windows[region.id] = [_TileWindow(net_idx=net_idx, box=None)]
+                self._annulus_log_regions.add(region.id)
+                continue
+
+            net_idx = len(self.networks)
+            self.networks.append(build_mlp(in_features, self.width, self.depth, 1, self.activation))
+            self._subnet_keys.append(f"region:{region.name}")
+            self._region_windows[region.id] = [_TileWindow(net_idx=net_idx, box=None)]
+
+    @staticmethod
+    def _build_rect_spec(windows: list[_TileWindow]) -> dict[str, list[float]]:
+        spec: dict[str, list[float]] = {
+            "x0": [], "inv_dx": [], "y0": [], "inv_dy": [],
+            "xl_a": [], "xl_inv": [], "xr_a": [], "xr_inv": [],
+            "yl_a": [], "yl_inv": [], "yr_a": [], "yr_inv": [],
+        }
+        for win in windows:
+            assert win.box is not None
+            bx0, bx1, by0, by1 = win.box
+            spec["x0"].append(bx0)
+            spec["inv_dx"].append(2.0 / max(bx1 - bx0, 1e-12))
+            spec["y0"].append(by0)
+            spec["inv_dy"].append(2.0 / max(by1 - by0, 1e-12))
+            for key_pair, bound in (
+                (("xl_a", "xl_inv"), win.x_left),
+                (("xr_a", "xr_inv"), win.x_right),
+                (("yl_a", "yl_inv"), win.y_left),
+                (("yr_a", "yr_inv"), win.y_right),
+            ):
+                if bound is None:
+                    # Valores dummy con inv=0 y a=0 -> clamp en [0, 1] da s=0 (smootherstep=0 o 1-0=1)
+                    spec[key_pair[0]].append(0.0)
+                    spec[key_pair[1]].append(0.0)
+                else:
+                    spec[key_pair[0]].append(bound[0])
+                    spec[key_pair[1]].append(1.0 / max(bound[1] - bound[0], 1e-12))
+        # Nota: para left=None queremos w=1, por lo que si xl_inv==0 usamos s=1.0; para right=None s=0.0
+        return spec
 
     @staticmethod
     def _smootherstep(s: torch.Tensor) -> torch.Tensor:
-        """Polinomio C2 monótono en [0, 1] con primera y segunda derivada nulas en los extremos."""
+        """Polinomio C2 de Perlin (2002, DOI: 10.1145/566654.566636) monótono en [0, 1]."""
         t = s.clamp(0.0, 1.0)
         return t * t * t * (10.0 + t * (-15.0 + 6.0 * t))
 
@@ -181,17 +287,56 @@ class FBPINNPINN(BasePINNModel):
             temp = self.problem.T_ref + self.problem.T_scale * self.offsets[region.id] + amplitude * raw
             return temp, None
 
-        weights = [self._window_weight(xy, win) for win in windows if win.box is not None]
-        weight_sum = sum(weights).clamp_min(1e-12)
+        if region.id in self._annulus_log_regions:
+            rho = base_features[:, 0:1]
+            rho_win = (2.0 * rho - 1.0) if self.input_normalization == "unit_box_v1" else rho
+            ws = [self._axis_window(rho_win, win.x_left, win.x_right) for win in windows]
+            w_sum = sum(ws).clamp_min(1e-12)
+            ang_tail = base_features[:, 1:]
+            total_raw = xy.new_zeros((len(xy), 1))
+            for win, w in zip(windows, ws):
+                assert win.box is not None
+                r0, r1 = win.box[0], win.box[1]
+                local_r = 2.0 * (rho_win - r0) / max(r1 - r0, 1e-12) - 1.0
+                if self.input_normalization == "unit_box_v1":
+                    local_r = (local_r + 1.0) * 0.5
+                tile_feats = torch.cat([local_r, ang_tail], dim=1) if ang_tail.shape[1] > 0 else local_r
+                total_raw = total_raw + (w / w_sum) * self.networks[win.net_idx](tile_feats)
+            temp = self.problem.T_ref + self.problem.T_scale * self.offsets[region.id] + amplitude * total_raw
+            return temp, None
+
+        spec = self._rect_tile_specs[region.id]
+        x = xy[:, 0:1]
+        y = xy[:, 1:2]
+        xl_a = xy.new_tensor(spec["xl_a"]).unsqueeze(0)
+        xl_inv = xy.new_tensor(spec["xl_inv"]).unsqueeze(0)
+        xr_a = xy.new_tensor(spec["xr_a"]).unsqueeze(0)
+        xr_inv = xy.new_tensor(spec["xr_inv"]).unsqueeze(0)
+        yl_a = xy.new_tensor(spec["yl_a"]).unsqueeze(0)
+        yl_inv = xy.new_tensor(spec["yl_inv"]).unsqueeze(0)
+        yr_a = xy.new_tensor(spec["yr_a"]).unsqueeze(0)
+        yr_inv = xy.new_tensor(spec["yr_inv"]).unsqueeze(0)
+
+        wx_l = torch.where(xl_inv > 0.0, self._smootherstep((x - xl_a) * xl_inv), 1.0)
+        wx_r = 1.0 - self._smootherstep((x - xr_a) * xr_inv)
+        wy_l = torch.where(yl_inv > 0.0, self._smootherstep((y - yl_a) * yl_inv), 1.0)
+        wy_r = 1.0 - self._smootherstep((y - yr_a) * yr_inv)
+        w_all = (wx_l * wx_r) * (wy_l * wy_r)
+        w_norm = w_all / w_all.sum(dim=1, keepdim=True).clamp_min(1e-12)
+
+        tx_all = (x - xy.new_tensor(spec["x0"]).unsqueeze(0)) * xy.new_tensor(spec["inv_dx"]).unsqueeze(0) - 1.0
+        ty_all = (y - xy.new_tensor(spec["y0"]).unsqueeze(0)) * xy.new_tensor(spec["inv_dy"]).unsqueeze(0) - 1.0
+        if self.input_normalization == "unit_box_v1":
+            tx_all = (tx_all + 1.0) * 0.5
+            ty_all = (ty_all + 1.0) * 0.5
+
         extra_tail = base_features[:, 2:]
+        has_tail = extra_tail.shape[1] > 0
         total_raw = xy.new_zeros((len(xy), 1))
-        for win, w in zip(windows, weights):
-            assert win.box is not None
-            local = self._tile_coords(xy, win.box)
-            if self.input_normalization == "unit_box_v1":
-                local = (local + 1.0) * 0.5
-            tile_feats = torch.cat([local, extra_tail], dim=1) if extra_tail.shape[1] > 0 else local
-            total_raw = total_raw + (w / weight_sum) * self.networks[win.net_idx](tile_feats)
+        for idx, win in enumerate(windows):
+            local = torch.cat([tx_all[:, idx:idx + 1], ty_all[:, idx:idx + 1]], dim=1)
+            tile_feats = torch.cat([local, extra_tail], dim=1) if has_tail else local
+            total_raw = total_raw + w_norm[:, idx:idx + 1] * self.networks[win.net_idx](tile_feats)
 
         temp = self.problem.T_ref + self.problem.T_scale * self.offsets[region.id] + amplitude * total_raw
         return temp, None

@@ -26,12 +26,12 @@ Este repositorio integra el desarrollo completo del proyecto de tesis de la **Un
 ## Características Principales
 
 1. **Núcleo extensible por capas (`src/pinn_thermal/core/`)**:
-   - Capa geométrica y de campos **100 % libre de PyTorch** (`expressions`, `fields`, `shapes`, `schema`, `problem`), utilizable también dentro de entornos externos como FEniCSx.
-   - Capa de física, entrenamiento, auditoría energética, ampacidad y artefactos portables sobre `BasePINNModel` y `ModelRegistry`.
+   - Capa geométrica y de campos **100 % libre de PyTorch** (`expressions`, `fields`, `shapes`, `schema`, `problem`), utilizable también dentro de entornos externos como FEniCSx, con cuadratura por punto medio (`401x201`), deduplicación de `level_sets` (`102->54` en `kim_layered`), escalamiento por `CableGroup`, muestreo/mapeo log-radial acotado (`ro/ri > 4.0` en `annulus`) y vectorización `coordinates_global_batched`.
+   - Capa de física, entrenamiento, auditoría energética unilateral (`PhysicsAuditor` fuera de `phi=0`), batching global (`PhysicsObjective` + `field_batched`), ampacidad y artefactos portables sobre `BasePINNModel` y `ModelRegistry`.
 2. **Modelos PINN especializados y registrados (`src/pinn_thermal/models/`)**:
-   - Línea base y escalados: `M0`, `M0R`, `M1`, `M2`.
-   - Enriquecidos con discontinuidades/cúspides: `CUSP`, `CUSPR`, `DCSNN`, `FBPINN`.
-   - Restricciones analíticas exactas: `M1_EXACT`, `M0_EXACT_BC`, `M1_EXACT_BC`, `DCSNN_EXACT_BC`, `M0_EXACT`, `CUSP_EXACT`, `DCSNN_EXACT`, `FBPINN_EXACT`.
+   - Línea base y escalados: `M0`, `M0R`, `M1`, `M2` (con base radial $1/r$ de función de Green 2D y envolvente $L_{\text{eff}}/r$).
+   - Enriquecidos con discontinuidades/cúspides: `CUSP`, `CUSPR` (continuidad exacta $C^0$ `[T]=0` con base particular Carslaw-Jaeger/Neher-McGrath + Coons + *smootherstep*), `DCSNN`, `FBPINN` (partición de la unidad $C^2$ con ventanas 1D log-radiales en `annulus`).
+   - Restricciones analíticas exactas: `M1_EXACT` (pesos de Shepard log-radiales e inicialización `cj_deltas`), `M0_EXACT_BC`, `M1_EXACT_BC`, `DCSNN_EXACT_BC`, `M0_EXACT`, `CUSP_EXACT`, `DCSNN_EXACT`, `FBPINN_EXACT`.
    - Inicializadores discretos sin entrenamiento previo: `RBFFDInitializer` (`rbf_readout`, `rbf_pretrain`) y `FEMInitializer`.
    - Adaptador opcional: `DeepXDE_PFNN`, `DeepXDE_FNN`.
 3. **Autoconfiguración total desde JSON (`pinn-v4-problem-1`)**:
@@ -131,3 +131,14 @@ Los casos creados en `frontend/workspace/user_cases/` y las soluciones guardadas
 - [`docs/transferencia_y_compatibilidad.md`](docs/transferencia_y_compatibilidad.md): reanudación, pesos compatibles, transferencia funcional y encadenamiento `ChainedPINN`.
 - [`docs/aceleracion_y_paralelismo.md`](docs/aceleracion_y_paralelismo.md): uso de GPU/XPU/NPU/CPU y paralelismo multi-proceso.
 - [`docs/instalacion_fenicsx.md`](docs/instalacion_fenicsx.md): configuración de FEniCSx vía WSL2 (estado actual), Linux nativo o Docker.
+
+---
+
+## Resumen de Mejoras A/B y Análisis `annulus` vs. FEM
+
+- **Aceleración en casos multiregión (`kim_layered`, 55 regiones)**: la deduplicación de interfaces y el batching global con caché de conductividad constante logran aceleraciones de **`8.74x` (`M0`)**, **`12.36x` (`M0R`)**, **`13.30x` (`CUSPR`)**, **`20.07x` (`DCSNN`)** y **`24.85x` (`CUSP`)** respecto a la línea base.
+- **Resolución del caso `annulus` ($r_i=0.06, r_o=20.0$) frente a FEM**: en este benchmark el $48.43\%$ del salto térmico ocurre en $<0.25\%$ del área ($r \le 1.0\text{ m}$), donde Gmsh+FEniCSx P2 gradúa su malla hasta `lc = 0.01 m` (`0.019 K` de error en `0.63 s`). Tras corregir `rows=1`, `L_eff = sqrt(r_i r_o)`, muestreo mixto y mapeo log-radial acotado a $r_o / r_i > 4.0$ (sin alterar capas de cables con $r_o/r_i \le 3.0$), las PINNs pasan de `10.35%–52.58%` NRMSE en línea base a **`0.023%` (`CUSPR`)**, **`0.026%` (`M1`)**, **`0.736%` (`M2`)**, **`0.797%` (`FBPINN`)**, **`0.834%` (`M0R`)** y **`1.151%` (`DCSNN`)**, sin degradación en el resto de casos (`cable_disk:M1_EXACT` `27.20% -> 0.141%`, `xlpe_discrete_layers:CUSPR` `[T] = 2.61 K -> 0.00 K`, `cable_disk:DCSNN_EXACT_BC`/`DCSNN_EXACT` `22.74% -> 4.24%`). Las **18 arquitecturas registradas en `ModelRegistry`** cuentan con comparación A/B reproducible (Tablas A–D) y análisis completo en [`docs/detalle_tecnico_implementaciones_pinn.md`](docs/detalle_tecnico_implementaciones_pinn.md).
+
+## Citación Académica y Licencias Open Source (R4)
+
+`pinn-thermal` se distribuye bajo licencia **MIT** (`pyproject.toml`) y mantiene trazabilidad completa de las formulaciones académicas (Raissi et al., 2019; Jagtap et al., 2020 cPINN/XPINN; Gladstone et al., 2022 `arXiv:2210.14320`; Tseng et al., 2023; Hu et al., 2022; Moseley et al., 2023; McFall & Mahan, 2009; Sheng & Yang, 2021; Sukumar & Srivastava, 2022; Anagnostopoulos et al., 2024; McClenny & Braga-Neto, 2023; Flyer et al., 2016; Bayona et al., 2017) y de las librerías y proyectos open source reutilizados (**PyTorch** BSD-3-Clause, **NumPy** BSD-3-Clause, **SciPy** BSD-3-Clause, **`benmoseley/FBPINNs`** MIT, **FEniCSx/DOLFINx** LGPL-3.0-or-later, **Gmsh** GPL-2.0-or-later, **DeepXDE** LGPL-2.1, **Matplotlib** PSF-based, **Plotly** MIT, **Streamlit** Apache-2.0). Consulte la tabla completa de licencias y DOIs en [`docs/teoria_modelos_pinn.md`](docs/teoria_modelos_pinn.md).

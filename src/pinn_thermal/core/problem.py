@@ -19,6 +19,9 @@ Referencias académicas (trazabilidad R4):
   Dover Publications, ISBN 978-0486411835 (mapeo log-polar en coronas).
 - Wang, S., Wang, H., & Perdikaris, P. (2021). On the eigenvector bias of Fourier
   feature networks. *CMAME*, 384, 113938. DOI: 10.1016/j.cma.2021.113938.
+- Wang, S., Teng, Y., & Perdikaris, P. (2021). Understanding and mitigating gradient flow
+  pathologies in physics-informed neural networks. *SIAM J. Sci. Comput.*, 43(5),
+  A3055-A3081. DOI: 10.1137/20M1318043 (``interface_flux_scale`` en capas pasivas).
 - Bergman, T. L., Lavine, A. S., Incropera, F. P., & DeWitt, D. P. (2018).
   *Fundamentals of Heat and Mass Transfer* (8th ed.). Wiley, ISBN 978-1119353881.
 - Neher, J. H., & McGrath, M. H. (1957). The calculation of the temperature rise and
@@ -27,8 +30,19 @@ Referencias académicas (trazabilidad R4):
   calculations*, Technical Brochure 963, ISBN 978-2-85873-668-3.
 - Jagtap, A. D., Kharazmi, E., & Karniadakis, G. E. (2020). Conservative PINNs on
   discrete domains. *CMAME*, 365, 113028. DOI: 10.1016/j.cma.2020.113028.
+- Hu, W.-F., Lin, T.-S., & Lai, M.-C. (2022). A discontinuity capturing shallow neural
+  network for elliptic interface problems. *J. Comput. Phys.*, 469, 111576.
+  DOI: 10.1016/j.jcp.2022.111576 (funciones de nivel con signo para interfaces).
 - Tseng, Y.-H., Lin, T.-S., Hu, W.-F., & Lai, M.-C. (2023). A cusp-capturing PINN for
-  elliptic interface problems. *J. Comput. Phys.*, 488, 112359.
+  elliptic interface problems. *J. Comput. Phys.*, 491, 112359.
+  DOI: 10.1016/j.jcp.2023.112359.
+- Osher, S., & Fedkiw, R. (2003). *Level Set Methods and Dynamic Implicit Surfaces*.
+  Springer, ISBN 978-0387954820 (representación implícita de isocontornos cero y
+  deduplicación geométrica en ``_build_level_set_specs``: ``102->54`` en ``kim_layered``,
+  ``15->5`` en ``xlpe_discrete_layers``).
+- Paszke, A., Gross, S., Massa, F., Lerer, A., Bradbury, J., Chanan, G., ... & Chintala, S.
+  (2019). PyTorch: An imperative style, high-performance deep learning library.
+  *Adv. Neural Inf. Process. Syst.*, 32, 8024-8035 (vectorización por difusión y caché por dispositivo/dtype).
 - Goldberg, D. (1991). What every computer scientist should know about floating-point
   arithmetic. *ACM Comput. Surv.*, 23(1), 5-48. DOI: 10.1145/103162.103163.
 """
@@ -250,6 +264,108 @@ class ThermalProblem2D:
         characteristic = max(self.k_ref.values()) * self.T_scale
         boundary_power = self._boundary_heat_power() if absolute <= 0.0 else 0.0
         self.power_scale: float = absolute if absolute > 0.0 else (boundary_power if boundary_power > 0.0 else characteristic)
+
+        # Pre-cálculo NumPy (libre de PyTorch) para vectorización de level_sets, fuentes y coordenadas globales
+        self._level_set_specs_cache: tuple[tuple[Any, ...], ...] = self._build_level_set_specs()
+        c_centers: list[tuple[float, float]] = []
+        c_eps_r2: list[float] = []
+        c_offset: list[float] = []
+        p_axes: list[int] = []
+        p_pos: list[float] = []
+        p_signs: list[float] = []
+        for spec in self._level_set_specs_cache:
+            kind = spec[0]
+            if kind == "circle":
+                cx, cy = spec[1]
+                r_val = float(spec[2])
+                eps_r = max(0.1 * r_val, 1e-6)
+                c_centers.append((float(cx), float(cy)))
+                c_eps_r2.append(eps_r * eps_r)
+                c_offset.append(math.hypot(r_val, eps_r))
+            elif kind == "x_left":
+                p_axes.append(0)
+                p_pos.append(float(spec[1]))
+                p_signs.append(1.0)
+            elif kind == "x_right":
+                p_axes.append(0)
+                p_pos.append(float(spec[1]))
+                p_signs.append(-1.0)
+            elif kind == "y_bottom":
+                p_axes.append(1)
+                p_pos.append(float(spec[1]))
+                p_signs.append(1.0)
+            elif kind == "plane":
+                p_axes.append(int(spec[1]))
+                p_pos.append(float(spec[2]))
+                p_signs.append(1.0)
+            else:  # y_top
+                p_axes.append(1)
+                p_pos.append(float(spec[1]))
+                p_signs.append(-1.0)
+        self._ls_circle_centers: np.ndarray = np.asarray(c_centers, dtype=np.float64).reshape(-1, 2)
+        self._ls_circle_eps_r2: np.ndarray = np.asarray(c_eps_r2, dtype=np.float64)
+        self._ls_circle_offset: np.ndarray = np.asarray(c_offset, dtype=np.float64)
+        self._ls_plane_axes: np.ndarray = np.asarray(p_axes, dtype=np.int64)
+        self._ls_plane_pos: np.ndarray = np.asarray(p_pos, dtype=np.float64)
+        self._ls_plane_signs: np.ndarray = np.asarray(p_signs, dtype=np.float64)
+        self._level_set_tensor_cache: dict[tuple[Any, Any], dict[str, Any]] = {}
+
+        if self.source_disks:
+            self._src_centers: np.ndarray = np.asarray(
+                [d.center for d in self.source_disks], dtype=np.float64  # type: ignore[attr-defined]
+            ).reshape(-1, 2)
+            self._src_rm2: np.ndarray = np.asarray(
+                [[max(float(d.radius_m) ** 2, 1e-24) for d in self.source_disks]], dtype=np.float64  # type: ignore[attr-defined]
+            )
+        else:
+            self._src_centers = np.empty((0, 2), dtype=np.float64)
+            self._src_rm2 = np.empty((1, 0), dtype=np.float64)
+        self._source_dist_tensor_cache: dict[
+            tuple[Any, Any, tuple[float, float, float, float]], tuple[Any, Any, Any]
+        ] = {}
+
+        n_reg = len(self.regions)
+        self._reg_shape_code: np.ndarray = np.zeros(n_reg, dtype=np.int64)
+        self._reg_aff_origin: np.ndarray = np.zeros((n_reg, 2), dtype=np.float64)
+        self._reg_aff_inv_span: np.ndarray = np.ones((n_reg, 2), dtype=np.float64)
+        self._reg_aff_bias: np.ndarray = np.zeros((n_reg, 2), dtype=np.float64)
+        self._reg_ann_center: np.ndarray = np.zeros((n_reg, 2), dtype=np.float64)
+        self._reg_ann_ri: np.ndarray = np.ones((n_reg, 1), dtype=np.float64)
+        self._reg_ann_inv_span: np.ndarray = np.ones((n_reg, 1), dtype=np.float64)
+        for region in self.regions:
+            rid = region.id
+            s = region.shape
+            if s.shape_type == "rectangle":
+                a0, a1, b0, b1 = s.bounds  # type: ignore[attr-defined]
+                self._reg_shape_code[rid] = 0
+                self._reg_aff_origin[rid] = (float(a0), float(b0))
+                self._reg_aff_inv_span[rid] = (2.0 / float(a1 - a0), 2.0 / float(b1 - b0))
+                self._reg_aff_bias[rid] = (-1.0, -1.0)
+            elif s.shape_type == "polygon":
+                a0, a1, b0, b1 = s._bbox()  # type: ignore[attr-defined]
+                self._reg_shape_code[rid] = 0
+                self._reg_aff_origin[rid] = (float(a0), float(b0))
+                self._reg_aff_inv_span[rid] = (2.0 / max(float(a1 - a0), 1e-12), 2.0 / max(float(b1 - b0), 1e-12))
+                self._reg_aff_bias[rid] = (-1.0, -1.0)
+            elif s.shape_type == "disk":
+                cx, cy = s.center  # type: ignore[attr-defined]
+                r_m = float(s.radius_m)  # type: ignore[attr-defined]
+                self._reg_shape_code[rid] = 1
+                self._reg_aff_origin[rid] = (float(cx), float(cy))
+                self._reg_aff_inv_span[rid] = (1.0 / r_m, 1.0 / r_m)
+                self._reg_aff_bias[rid] = (0.0, 0.0)
+            else:  # annulus
+                cx, cy = s.center  # type: ignore[attr-defined]
+                ri, ro = float(s.inner_radius_m), float(s.outer_radius_m)  # type: ignore[attr-defined]
+                is_log = (ro / ri) > ANNULUS_LOG_RATIO_THRESHOLD
+                self._reg_shape_code[rid] = 3 if is_log else 2
+                self._reg_ann_center[rid] = (float(cx), float(cy))
+                self._reg_ann_ri[rid, 0] = ri
+                self._reg_ann_inv_span[rid, 0] = 1.0 / (math.log(ro / ri) if is_log else (ro - ri))
+        self._has_affine_reg: bool = bool(np.any(self._reg_shape_code <= 1))
+        self._has_ann_lin_reg: bool = bool(np.any(self._reg_shape_code == 2))
+        self._has_ann_log_reg: bool = bool(np.any(self._reg_shape_code == 3))
+        self._coord_tensor_cache: dict[tuple[Any, Any], dict[str, Any]] = {}
 
     @classmethod
     def from_json(cls, source: str | Path | dict[str, Any]) -> ThermalProblem2D:
@@ -625,7 +741,8 @@ class ThermalProblem2D:
             n_log = count_int - n_uni
             pts_uni = self.sample_region_interior(reg, n_uni, gen, policy="uniform")
             pts_log = self.sample_region_interior(reg, n_log, gen, policy="log_radial")
-            return np.vstack([pts_uni, pts_log])
+            pts = np.vstack([pts_uni, pts_log])
+            return pts[gen.permutation(len(pts))]
 
         span = max(self.bounds[1] - self.bounds[0], self.bounds[3] - self.bounds[2], 1.0)
         margin = reg.shape.interior_margin(span, INTERFACE_MARGIN_FACTOR)
@@ -737,6 +854,8 @@ class ThermalProblem2D:
             "left": (0, x0, y0, y1),
             "right": (0, x1, y0, y1),
         }
+        span = max(x1 - x0, y1 - y0, 1.0)
+        poly_tol = MEMBERSHIP_TOLERANCE * span
         for side, (fixed_axis, fixed, tan0, tan1) in side_geom.items():
             cuts = {float(tan0), float(tan1)}
             for region in self.regions:
@@ -759,9 +878,36 @@ class ThermalProblem2D:
                         if abs(offset) <= r:
                             half = math.sqrt(max(r * r - offset * offset, 0.0))
                             cuts.update((max(tan0, tan_c - half), min(tan1, tan_c + half)))
+                elif s.shape_type == "polygon":
+                    verts = s.vertices  # type: ignore[attr-defined]
+                    tan_axis = 1 - fixed_axis
+                    n_v = len(verts)
+                    for idx in range(n_v):
+                        va = verts[idx]
+                        vb = verts[(idx + 1) % n_v]
+                        fa = float(va[fixed_axis]) - float(fixed)
+                        fb = float(vb[fixed_axis]) - float(fixed)
+                        ta = float(va[tan_axis])
+                        tb = float(vb[tan_axis])
+                        if abs(fa) <= poly_tol and abs(fb) <= poly_tol:
+                            lo_e, hi_e = min(ta, tb), max(ta, tb)
+                            if hi_e >= tan0 - poly_tol and lo_e <= tan1 + poly_tol:
+                                cuts.add(float(min(max(lo_e, tan0), tan1)))
+                                cuts.add(float(min(max(hi_e, tan0), tan1)))
+                        else:
+                            if abs(fa) <= poly_tol and (tan0 - poly_tol <= ta <= tan1 + poly_tol):
+                                cuts.add(float(min(max(ta, tan0), tan1)))
+                            if abs(fb) <= poly_tol and (tan0 - poly_tol <= tb <= tan1 + poly_tol):
+                                cuts.add(float(min(max(tb, tan0), tan1)))
+                            if (fa < -poly_tol and fb > poly_tol) or (fa > poly_tol and fb < -poly_tol):
+                                frac = -fa / (fb - fa)
+                                t_cross = ta + frac * (tb - ta)
+                                if tan0 - poly_tol <= t_cross <= tan1 + poly_tol:
+                                    cuts.add(float(min(max(t_cross, tan0), tan1)))
             ordered = sorted(v for v in cuts if tan0 <= v <= tan1)
+            min_seg = max(1e-12 * max(abs(tan1 - tan0), 1.0), np.finfo(float).eps * max(abs(tan0), abs(tan1), 1.0))
             for lo, hi in zip(ordered, ordered[1:]):
-                if hi - lo <= np.finfo(float).eps * max(abs(lo), abs(hi), 1.0):
+                if hi - lo <= min_seg:
                     continue
                 mid = 0.5 * (lo + hi)
                 probe = np.array([[fixed, mid]]) if fixed_axis == 0 else np.array([[mid, fixed]])
@@ -989,18 +1135,10 @@ class ThermalProblem2D:
         return self.T_scale
 
     def interface_flux_scale(self, face: InterfaceCloud) -> float:
-        """Escala de flujo normal en interfaces usando potencia por CableGroup en capas pasivas.
-
-        Para interfaces pasivas con contraste extremo de conductividad entre pantalla
-        metálica y polímero (``k_max / k_min > 100``), modera la rigidez del salto inicial
-        mediante ``(k_max / k_min)**0.25`` (Wang, Teng & Perdikaris, 2021, SISC 43(5),
-        DOI: 10.1137/20M1318043; Jagtap et al., 2020), preservando sin cambios las
-        interfaces dieléctricas/suelo (``ratio <= 100``, p. ej. ``kim_*``).
-        """
+        """Escala física de flujo normal en interfaces usando potencia por CableGroup en capas pasivas."""
         length = max(face.weight * len(face.xy), 1e-12)
         power = max(abs(self.region_power[face.left]), abs(self.region_power[face.right]))
-        passive_face = power == 0.0
-        if passive_face:
+        if power == 0.0:
             c_left = self._region_to_cable.get(face.left)
             c_right = self._region_to_cable.get(face.right)
             if c_left is not None and (c_right is None or c_left == c_right):
@@ -1008,14 +1146,7 @@ class ThermalProblem2D:
             elif c_right is not None and c_left is None:
                 power = self._cable_power_abs[c_right]
         if power > 0.0:
-            base = max(power / length, 1e-12)
-            if passive_face:
-                kl = max(self.k_ref[face.left], 1e-12)
-                kr = max(self.k_ref[face.right], 1e-12)
-                ratio = max(kl, kr) / min(kl, kr)
-                if ratio > 100.0:
-                    return base * (ratio ** 0.25)
-            return base
+            return max(power / length, 1e-12)
         return max(self.scales(self.regions[face.left])["flux"], self.scales(self.regions[face.right])["flux"], 1e-12)
 
     def input_size(self, region: RegionSpec, partition: str) -> int:
@@ -1066,22 +1197,29 @@ class ThermalProblem2D:
         return torch.cat([radial, delta / radius], dim=1)
 
     def _source_distance_features(self, xy: Any, bounds: tuple[float, float, float, float]) -> list[Any]:
+        """Características log-radiales C^inf respecto a discos con fuente térmica (Paszke et al., 2019)."""
         import torch
 
-        x0, x1, y0, y1 = bounds
-        corners = xy.new_tensor([[x0, y0], [x0, y1], [x1, y0], [x1, y1]])
-        eps = torch.finfo(xy.dtype).eps
-        features = []
-        for disk in self.source_disks:
-            center = xy.new_tensor(disk.center)  # type: ignore[attr-defined]
-            rm = float(disk.radius_m)  # type: ignore[attr-defined]
-            rm2 = max(rm * rm, 1e-24)
-            max_r2 = ((corners - center) ** 2).sum(dim=1).max()
+        if not self.source_disks:
+            return []
+        b_key = (float(bounds[0]), float(bounds[1]), float(bounds[2]), float(bounds[3]))
+        key = (xy.device, xy.dtype, b_key)
+        cached = self._source_dist_tensor_cache.get(key)
+        if cached is None:
+            x0, x1, y0, y1 = b_key
+            corners = torch.tensor([[x0, y0], [x0, y1], [x1, y0], [x1, y1]], device=xy.device, dtype=xy.dtype)
+            centers_2d = torch.as_tensor(self._src_centers, device=xy.device, dtype=xy.dtype)
+            rm2 = torch.as_tensor(self._src_rm2, device=xy.device, dtype=xy.dtype)
+            max_r2 = ((corners.unsqueeze(1) - centers_2d.unsqueeze(0)) ** 2).sum(dim=2).max(dim=0, keepdim=True).values
+            eps = torch.finfo(xy.dtype).eps
             denom = (0.5 * torch.log1p(max_r2 / rm2)).clamp_min(eps)
-            r2 = ((xy[:, :2] - center) ** 2).sum(dim=1, keepdim=True)
-            log_d = 0.5 * torch.log1p(r2 / rm2)
-            features.append(2.0 * log_d / denom - 1.0)
-        return features
+            cached = (centers_2d.unsqueeze(0), rm2, denom)
+            self._source_dist_tensor_cache[key] = cached
+        centers, rm2, denom = cached
+        diff = xy[:, None, :2] - centers
+        r2 = (diff * diff).sum(dim=2)
+        log_d = 0.5 * torch.log1p(r2 / rm2)
+        return [2.0 * log_d / denom - 1.0]
 
     def coordinates(self, region: RegionSpec, xy: Any, partition: str) -> Any:
         import torch
@@ -1096,6 +1234,88 @@ class ThermalProblem2D:
         if region.shape.shape_type == "rectangle":
             return torch.cat([local, *self._source_distance_features(xy, region.shape.bounds)], dim=1)  # type: ignore[attr-defined]
         return local
+
+    def coordinates_global_batched(self, xy: Any, region_ids: Any, unit_box: bool = False) -> Any:
+        """Calcula coordenadas globales enriquecidas por lote agrupando regiones según tipo geométrico."""
+        import torch
+
+        n_pts = len(xy)
+        rids = region_ids.to(device=xy.device, dtype=torch.long)
+        key = (xy.device, xy.dtype)
+        cached = self._coord_tensor_cache.get(key)
+        if cached is None:
+            cached = {
+                "aff_mask": torch.as_tensor(self._reg_shape_code <= 1, device=xy.device, dtype=torch.bool),
+                "ann_lin_mask": torch.as_tensor(self._reg_shape_code == 2, device=xy.device, dtype=torch.bool),
+                "ann_log_mask": torch.as_tensor(self._reg_shape_code == 3, device=xy.device, dtype=torch.bool),
+                "aff_origin": torch.as_tensor(self._reg_aff_origin, device=xy.device, dtype=xy.dtype),
+                "aff_inv_span": torch.as_tensor(self._reg_aff_inv_span, device=xy.device, dtype=xy.dtype),
+                "aff_bias": torch.as_tensor(self._reg_aff_bias, device=xy.device, dtype=xy.dtype),
+                "ann_center": torch.as_tensor(self._reg_ann_center, device=xy.device, dtype=xy.dtype),
+                "ann_ri": torch.as_tensor(self._reg_ann_ri, device=xy.device, dtype=xy.dtype),
+                "ann_inv_span": torch.as_tensor(self._reg_ann_inv_span, device=xy.device, dtype=xy.dtype),
+            }
+            self._coord_tensor_cache[key] = cached
+
+        tiny = torch.finfo(xy.dtype).tiny
+        has_any_ann = self._has_ann_lin_reg or self._has_ann_log_reg
+        if not has_any_ann:
+            aff = (
+                (xy[:, :2] - cached["aff_origin"].index_select(0, rids))
+                * cached["aff_inv_span"].index_select(0, rids)
+                + cached["aff_bias"].index_select(0, rids)
+            )
+            local = torch.cat([aff, xy.new_zeros((n_pts, 1))], dim=1)
+        elif not self._has_affine_reg and (self._has_ann_lin_reg != self._has_ann_log_reg):
+            delta = xy[:, :2] - cached["ann_center"].index_select(0, rids)
+            radius = torch.linalg.vector_norm(delta, dim=1, keepdim=True).clamp_min(tiny)
+            ri_sel = cached["ann_ri"].index_select(0, rids)
+            inv_sel = cached["ann_inv_span"].index_select(0, rids)
+            if self._has_ann_log_reg:
+                radial = 2.0 * torch.log(radius / ri_sel) * inv_sel - 1.0
+            else:
+                radial = 2.0 * (radius - ri_sel) * inv_sel - 1.0
+            local = torch.cat([radial, delta / radius], dim=1)
+        else:
+            local = xy.new_zeros((n_pts, 3))
+            if self._has_affine_reg:
+                m_aff = cached["aff_mask"].index_select(0, rids)
+                if bool(m_aff.any()):
+                    r_aff = rids[m_aff]
+                    local[m_aff, :2] = (
+                        (xy[m_aff, :2] - cached["aff_origin"].index_select(0, r_aff))
+                        * cached["aff_inv_span"].index_select(0, r_aff)
+                        + cached["aff_bias"].index_select(0, r_aff)
+                    )
+            for has_kind, mask_key, is_log in (
+                (self._has_ann_lin_reg, "ann_lin_mask", False),
+                (self._has_ann_log_reg, "ann_log_mask", True),
+            ):
+                if not has_kind:
+                    continue
+                m_ann = cached[mask_key].index_select(0, rids)
+                if bool(m_ann.any()):
+                    r_ann = rids[m_ann]
+                    delta = xy[m_ann, :2] - cached["ann_center"].index_select(0, r_ann)
+                    radius = torch.linalg.vector_norm(delta, dim=1, keepdim=True).clamp_min(tiny)
+                    ri_sel = cached["ann_ri"].index_select(0, r_ann)
+                    inv_sel = cached["ann_inv_span"].index_select(0, r_ann)
+                    if is_log:
+                        radial = 2.0 * torch.log(radius / ri_sel) * inv_sel - 1.0
+                    else:
+                        radial = 2.0 * (radius - ri_sel) * inv_sel - 1.0
+                    local[m_ann] = torch.cat([radial, delta / radius], dim=1)
+
+        one_hot = xy.new_zeros((n_pts, len(self.regions)))
+        if n_pts:
+            one_hot.scatter_(1, rids.unsqueeze(1), 1.0)
+        feats = torch.cat(
+            [self.normalized_xy(xy), local, one_hot, *self._source_distance_features(xy, self.bounds)],
+            dim=1,
+        )
+        if unit_box:
+            return (feats + 1.0) / 2.0
+        return feats
 
     def unit_coordinates(self, region: RegionSpec, xy: Any, partition: str) -> Any:
         return (self.coordinates(region, xy, partition) + 1.0) / 2.0
@@ -1129,51 +1349,87 @@ class ThermalProblem2D:
             )
         )
 
-    def _level_set_specs(self) -> tuple[tuple[Any, ...], ...]:
-        specs: list[tuple[Any, ...]] = []
+    def _build_level_set_specs(self) -> tuple[tuple[Any, ...], ...]:
+        """Construye la lista deduplicada de interfaces geométricas únicas (Osher & Fedkiw, 2003)."""
         x0, x1, y0, y1 = self.bounds
+        span = max(x1 - x0, y1 - y0, 1.0)
+        bound_tol = 1e-12 * span
+        seen_circles: set[tuple[float, float, float]] = set()
+        seen_planes: set[tuple[int, float]] = set()
+        specs: list[tuple[Any, ...]] = []
+
+        def _add_circle(cx: float, cy: float, r: float) -> None:
+            key = (round(float(cx), 12), round(float(cy), 12), round(float(r), 12))
+            if key not in seen_circles:
+                seen_circles.add(key)
+                specs.append(("circle", (float(cx), float(cy)), float(r)))
+
+        def _add_plane(kind: str, axis: int, pos: float) -> None:
+            p = float(pos)
+            lo, hi = (x0, x1) if axis == 0 else (y0, y1)
+            if not (lo + bound_tol < p < hi - bound_tol):
+                return
+            key = (axis, round(p, 12))
+            if key not in seen_planes:
+                seen_planes.add(key)
+                specs.append(("plane", axis, p) if kind == "plane" else (kind, p))
+
         for region in self.regions:
             s = region.shape
             if s.shape_type == "disk":
-                specs.append(("circle", tuple(s.center), float(s.radius_m)))  # type: ignore[attr-defined]
+                _add_circle(s.center[0], s.center[1], s.radius_m)  # type: ignore[attr-defined]
             elif s.shape_type == "annulus":
-                for r in (s.inner_radius_m, s.outer_radius_m):  # type: ignore[attr-defined]
-                    specs.append(("circle", tuple(s.center), float(r)))  # type: ignore[attr-defined]
+                _add_circle(s.center[0], s.center[1], s.inner_radius_m)  # type: ignore[attr-defined]
+                _add_circle(s.center[0], s.center[1], s.outer_radius_m)  # type: ignore[attr-defined]
             elif s.shape_type == "rectangle" and list(s.bounds) != [x0, x1, y0, y1]:  # type: ignore[attr-defined]
                 a0, a1, b0, b1 = s.bounds  # type: ignore[attr-defined]
-                specs.extend((("x_left", float(a0)), ("x_right", float(a1)), ("y_bottom", float(b0)), ("y_top", float(b1))))
+                _add_plane("x_left", 0, a0)
+                _add_plane("x_right", 0, a1)
+                _add_plane("y_bottom", 1, b0)
+                _add_plane("y_top", 1, b1)
             elif s.shape_type == "polygon":
                 a0, a1, b0, b1 = s._bbox()  # type: ignore[attr-defined]
-                specs.extend((("x_left", float(a0)), ("x_right", float(a1)), ("y_bottom", float(b0)), ("y_top", float(b1))))
+                _add_plane("x_left", 0, a0)
+                _add_plane("x_right", 0, a1)
+                _add_plane("y_bottom", 1, b0)
+                _add_plane("y_top", 1, b1)
         for item in self.doc.get("interfaces", ()):
             if item["regions"][0] == item["regions"][1]:
-                specs.append(("plane", 0 if item["axis"] == "x" else 1, float(item["position"])))
+                _add_plane("plane", 0 if item["axis"] == "x" else 1, float(item["position"]))
         return tuple(specs)
 
+    def _level_set_specs(self) -> tuple[tuple[Any, ...], ...]:
+        return self._level_set_specs_cache
+
     def level_sets(self, xy: Any) -> Any:
-        """Distancias con signo hacia todas las interfaces materiales del problema."""
+        """Distancias con signo vectorizadas hacia todas las interfaces únicas (Hu et al., 2022; Tseng et al., 2023)."""
         import torch
 
-        columns = []
-        for spec in self._level_set_specs():
-            kind = spec[0]
-            if kind == "circle":
-                c = xy.new_tensor(spec[1])
-                r_val = float(spec[2])
-                eps_r = max(0.1 * r_val, 1e-6)
-                r_reg = torch.sqrt(((xy[:, :2] - c) ** 2).sum(dim=1, keepdim=True) + eps_r * eps_r)
-                columns.append(r_reg - math.hypot(r_val, eps_r))
-            elif kind == "x_left":
-                columns.append(xy[:, 0:1] - spec[1])
-            elif kind == "x_right":
-                columns.append(spec[1] - xy[:, 0:1])
-            elif kind == "y_bottom":
-                columns.append(xy[:, 1:2] - spec[1])
-            elif kind == "plane":
-                columns.append(xy[:, spec[1]:spec[1] + 1] - spec[2])
-            else:
-                columns.append(spec[1] - xy[:, 1:2])
-        return torch.cat(columns, dim=1) if columns else xy.new_zeros((len(xy), 0))
+        if not self._level_set_specs_cache:
+            return xy.new_zeros((len(xy), 0))
+
+        key = (xy.device, xy.dtype)
+        cached = self._level_set_tensor_cache.get(key)
+        if cached is None:
+            cached = {}
+            if len(self._ls_circle_centers):
+                cached["centers"] = torch.as_tensor(self._ls_circle_centers, device=xy.device, dtype=xy.dtype).unsqueeze(0)
+                cached["eps_r2"] = torch.as_tensor(self._ls_circle_eps_r2, device=xy.device, dtype=xy.dtype).unsqueeze(0)
+                cached["offset"] = torch.as_tensor(self._ls_circle_offset, device=xy.device, dtype=xy.dtype).unsqueeze(0)
+            if len(self._ls_plane_axes):
+                cached["axes"] = torch.as_tensor(self._ls_plane_axes, device=xy.device, dtype=torch.long)
+                cached["pos"] = torch.as_tensor(self._ls_plane_pos, device=xy.device, dtype=xy.dtype).unsqueeze(0)
+                cached["signs"] = torch.as_tensor(self._ls_plane_signs, device=xy.device, dtype=xy.dtype).unsqueeze(0)
+            self._level_set_tensor_cache[key] = cached
+
+        parts = []
+        if "axes" in cached:
+            parts.append((xy.index_select(1, cached["axes"]) - cached["pos"]) * cached["signs"])
+        if "centers" in cached:
+            diff = xy[:, None, :2] - cached["centers"]
+            r_reg = torch.sqrt((diff * diff).sum(dim=2) + cached["eps_r2"])
+            parts.append(r_reg - cached["offset"])
+        return parts[0] if len(parts) == 1 else torch.cat(parts, dim=1)
 
 
 class CaseCatalog:

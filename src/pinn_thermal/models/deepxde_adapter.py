@@ -1,9 +1,19 @@
 """Adaptador opcional para usar redes ``DeepXDE`` (PFNN / FNN) dentro del ecosistema ``PINN_V4``.
 
 Permite que las arquitecturas de ``DeepXDE`` operen sobre cualquier ``ThermalProblem2D``
-JSON de esta librería sin duplicar lógica de evaluación ni artefactos. Si el paquete
-opcional ``deepxde`` no está instalado en la máquina, el resto de ``pinn_thermal``
-sigue funcionando con normalidad y solo falla si se solicita explícitamente un modelo DeepXDE.
+JSON de esta librería sin duplicar lógica de evaluación ni artefactos, manteniendo
+compatibilidad con el escalamiento físico multiescala (Carslaw & Jaeger, 1959) y la
+codificación log-radial en coronas anulares. Si el paquete opcional ``deepxde`` no está
+instalado en la máquina, el resto de ``pinn_thermal`` sigue funcionando con normalidad
+y solo falla si se solicita explícitamente un modelo DeepXDE.
+
+Referencias académicas y de código abierto (trazabilidad R4):
+- Lu, L., Meng, X., Mao, Z., & Karniadakis, G. E. (2021). DeepXDE: A deep learning
+  library for solving differential equations. *SIAM Review*, 63(1), 208-228.
+  DOI: 10.1137/19M1274067 (repositorio https://github.com/lululxvi/deepxde, licencia
+  LGPL-2.1, dependencia opcional en tiempo de ejecución).
+- Carslaw, H. S., & Jaeger, J. C. (1959). *Conduction of Heat in Solids* (2nd ed.).
+  Oxford University Press, ISBN 978-0198533689.
 """
 
 from __future__ import annotations
@@ -71,16 +81,11 @@ class DeepXDEModelAdapter(BasePINNModel):
         self.offsets = nn.ParameterList([nn.Parameter(torch.zeros((), dtype=torch.float32)) for _ in problem.regions])
 
     def _encoded_input(self, region: RegionSpec, xy: torch.Tensor) -> torch.Tensor:
-        blocks = []
-        for reg, size in zip(self.problem.regions, self._feature_sizes):
-            if reg.id == region.id:
-                feats = self.input_coordinates(reg, xy)
-                if size < self._feature_width:
-                    feats = nn.functional.pad(feats, (0, self._feature_width - size))
-            else:
-                feats = xy.new_zeros((len(xy), self._feature_width))
-            blocks.append(feats)
-        return torch.cat(blocks, dim=1)
+        out = xy.new_zeros((len(xy), len(self.problem.regions) * self._feature_width))
+        feats = self.input_coordinates(region, xy)
+        start = region.id * self._feature_width
+        out[:, start:start + feats.shape[1]] = feats
+        return out
 
     def field(self, region: RegionSpec, xy: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor | None]:
         raw = self.network(self._encoded_input(region, xy))[:, region.id:region.id + 1]

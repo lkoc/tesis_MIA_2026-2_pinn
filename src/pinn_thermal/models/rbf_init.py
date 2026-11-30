@@ -10,6 +10,30 @@ con Adam/L-BFGS:
 - ``RBFFDInitializer``: convierte la solución nodal en un ``SolutionArtifact`` de tipo ``rbf``
   y la transfiere a cualquier modelo PINN destino mediante ``FunctionalTransfer``.
 - ``FEMInitializer``: invoca FEniCSx (WSL2/nativo/Docker) y proyecta su campo hacia la PINN.
+
+Referencias académicas y de código abierto (trazabilidad R4):
+- Flyer, N., Fornberg, B., Bayona, V., & Barnett, G. A. (2016). On the role of polynomials
+  in RBF-FD approximations: I. Interpolation and accuracy. *J. Comput. Phys.*, 321, 21-38.
+  DOI: 10.1016/j.jcp.2016.05.026 (esténciles PHS ``r^m`` aumentados con polinomios).
+- Bayona, V., Flyer, N., Fornberg, B., & Barnett, G. A. (2017). On the role of polynomials
+  in RBF-FD approximations: II. Numerical solution of elliptic PDEs. *J. Comput. Phys.*,
+  332, 257-273. DOI: 10.1016/j.jcp.2016.12.008 (formulación elíptica RBF-FD).
+- Fornberg, B., & Flyer, N. (2015). *A Primer on Radial Basis Functions with Applications
+  to the Geosciences*. SIAM, DOI: 10.1137/1.9781611974041.
+- Barber, C. B., Dobkin, D. P., & Huhdanpaa, H. (1996). The quickhull algorithm for convex
+  hulls. *ACM Trans. Math. Softw.*, 22(4), 469-483. DOI: 10.1145/235815.235821 (Qhull /
+  triangulación ``Delaunay``).
+- Virtanen, P., Gommers, R., Oliphant, T. E., et al. (2020). SciPy 1.0: Fundamental
+  algorithms for scientific computing in Python. *Nat. Methods*, 17, 261-272.
+  DOI: 10.1038/s41592-019-0686-2 (licencia BSD-3-Clause: ``scipy.sparse.linalg.spsolve``,
+  ``Delaunay``, ``cKDTree``).
+- Baratta, I. A., Dean, J. P., Dokken, J. S., Habera, M., Hale, J. S., Richardson, C. N.,
+  Rognes, M. E., Scroggs, M. W., Sime, N., & Wells, G. N. (2023). DOLFINx: The next
+  generation FEniCS problem solving environment. *Zenodo*, DOI: 10.5281/zenodo.10447666
+  (licencia LGPL-3.0-or-later, ``FEMInitializer``).
+- Geuzaine, C., & Remacle, J.-F. (2009). Gmsh: A 3-D finite element mesh generator with
+  built-in pre- and post-processing facilities. *Int. J. Numer. Methods Eng.*, 79(11),
+  1309-1331. DOI: 10.1002/nme.2579 (licencia GPL-2.0-or-later, mallador ``FEMInitializer``).
 """
 
 from __future__ import annotations
@@ -34,8 +58,9 @@ from pinn_thermal.core.transfer import FunctionalTransfer
 def _phs_stencil_weights(center: np.ndarray, neighbors: np.ndarray, order: int = 5, degree: int = 2) -> np.ndarray:
     """Pesos RBF-FD PHS ``r^order`` aumentados con polinomio 2D de grado 1 o 2.
 
-    Devuelve un arreglo de forma ``(M, 6)`` con operadores sobre ``neighbors`` para:
-    ``[valor, d/dx, d/dy, d2/dx2, d2/dxdy, d2/dy2]``.
+    Basado en Flyer et al. (2016, DOI: 10.1016/j.jcp.2016.05.026) y Bayona et al. (2017,
+    DOI: 10.1016/j.jcp.2016.12.008). Devuelve un arreglo de forma ``(M, 6)`` con operadores
+    sobre ``neighbors`` para ``[valor, d/dx, d/dy, d2/dx2, d2/dxdy, d2/dy2]``.
     """
     m = len(neighbors)
     dx = neighbors[:, 0] - center[0]
@@ -482,7 +507,11 @@ class RBFFDInitializer:
 
 
 class FEMInitializer:
-    """Inicializa una red PINN a partir de una corrida rápida de referencia FEniCSx."""
+    """Inicializa una red PINN a partir de una corrida rápida de referencia FEniCSx.
+
+    Emplea DOLFINx (Baratta et al., 2023, DOI: 10.5281/zenodo.10447666, LGPL-3.0-or-later)
+    y Gmsh (Geuzaine & Remacle, 2009, DOI: 10.1002/nme.2579, GPL-2.0-or-later).
+    """
 
     def __init__(self, level: int = 1, steps: int = 150) -> None:
         self.level = int(level)

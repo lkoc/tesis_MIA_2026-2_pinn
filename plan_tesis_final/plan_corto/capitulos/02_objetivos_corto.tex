@@ -5,11 +5,11 @@ Este capítulo convierte el problema formulado en objetivos, hipótesis y dimens
 
 \section{OBJETIVO GENERAL}
 
-Diseñar y evaluar un artefacto computacional basado en una red neuronal informada por física (PINN) que represente el arreglo cables--entorno térmico, estime $T(x,y)$, $T_{\max}$ e $I_{\max}$ y cuantifique el efecto de la heterogeneidad térmica espacial. El artefacto deberá documentar exactitud, consistencia física, robustez y reproducibilidad mediante casos analíticos, manufacturados, FEM convergentes y casos publicados.
+El objetivo general consiste en diseñar y evaluar un artefacto computacional basado en una red neuronal informada por física (PINN) que represente el arreglo cables--entorno térmico, estime $T(x,y)$, $T_{\max}$ e $I_{\max}$ y cuantifique el efecto de la heterogeneidad térmica espacial. El artefacto documenta su exactitud, consistencia física, robustez y reproducibilidad mediante casos analíticos, manufacturados, FEM convergentes y casos publicados.
 
 \section{OBJETIVOS ESPECÍFICOS}
 
-Los objetivos se encadenan: la especificación permite construir y verificar el artefacto; este permite evaluar escenarios térmicos; y el expediente térmico permite comparar la ampacidad.
+La Figura~\ref{fig:articulacion-objetivos-especificos} encadena los objetivos y muestra cómo cada producto heredado habilita la etapa siguiente: la especificación permite construir y verificar el artefacto, este permite evaluar escenarios térmicos y el expediente térmico permite comparar la ampacidad.
 
 \begin{enumerate}[label=OE\arabic*.]
 \item Elaborar una especificación trazable de entradas físicas, requisitos funcionales y criterios de calidad para representar dominios multicapa, fuentes, contornos, interfaces y conductividad térmica $k(x,y)$. \textit{Indicador:} cobertura superior a 90\,\pct{} de los requisitos críticos y trazabilidad requisito--prueba.
@@ -39,15 +39,15 @@ Los objetivos se encadenan: la especificación permite construir y verificar el 
 
 \subsection{HIPÓTESIS GENERAL}
 
-La incorporación explícita de $k(x,y)$ permitirá reproducir referencias verificadas con exactitud, consistencia física y estabilidad entre ejecuciones. Además, podrá mostrar diferencias de temperatura máxima y ampacidad frente a un entorno homogéneo equivalente.
+La Figura~\ref{fig:articulacion-hipotesis-especificas} relaciona HE1--HE4 con sus indicadores y explica por qué cada umbral se contrasta dentro de una fase DSR. La incorporación explícita de $k(x,y)$ permite verificar referencias con exactitud, consistencia física y estabilidad entre ejecuciones. El análisis cuantifica las diferencias de temperatura máxima y ampacidad frente a un entorno homogéneo equivalente.
 
 \subsection{HIPÓTESIS ESPECÍFICAS}
 
 \begin{enumerate}[label=HE\arabic*.]
-\item Un paquete completo permitirá producir una especificación trazable aceptada y vincular los requisitos críticos con pruebas físicas o funcionales.
-\item La especificación y las referencias válidas permitirán producir un artefacto aceptado en F2 si $E_T<0.1$ K, NRMSE menor que 1\,\pct{} y desequilibrio no mayor a 2\,\pct{} en cada semilla.
-\item Ante pérdidas iguales, se espera que una región de baja $k$ próxima al conductor aumente $T_{\max}$ y un relleno de alta $k$ pueda reducirla. El sentido y la relevancia se clasificarán mediante envolventes de cinco semillas y $\delta_T=1$ K.
-\item Con el promedio por área como comparador principal, se espera que el entorno homogéneo sobrestime $I_{\max}$ ante una zona localizada de baja $k$. La reducción se contrastará con $\delta_I=2\,\pct{}$ y envolventes de cinco semillas.
+\item Si el paquete inicial está completo y documentado, la especificación trazable cubre más del 90\,\pct{} de los requisitos críticos identificados y vincula cada requisito con al menos una prueba física o funcional.
+\item Si la especificación es trazable y las referencias son válidas, el artefacto alcanza F2 cuando $E_T<0.1$ K, el NRMSE es menor que 1\,\pct{} y el desequilibrio no supera 2\,\pct{} en cada semilla.
+\item Ante pérdidas iguales, una región de baja $k$ próxima al conductor eleva $T_{\max}$, mientras un relleno de alta $k$ reduce el valor máximo. El estudio clasifica el sentido y la relevancia mediante envolventes de cinco semillas y $\delta_T=1$ K.
+\item Ante una zona localizada de baja $k$, el entorno homogéneo por área sobreestima $I_{\max}$ respecto del comparador heterogéneo. El estudio contrasta la reducción con $\delta_I=2\,\pct{}$ y envolventes de cinco semillas.
 \end{enumerate}
 
 \begin{figure}[htbp]
@@ -67,7 +67,7 @@ La incorporación explícita de $k(x,y)$ permitirá reproducir referencias verif
 \label{fig:articulacion-hipotesis-especificas}
 \end{figure}
 
-Los umbrales son criterios de aceptación del estudio, no límites universales de las PINN. La incertidumbre numérica debe ser menor que el efecto analizado, de acuerdo con 	extcite[93--99]{cigre2025}. Los cambios de reglas se justificarán y versionarán antes de confirmar resultados, como recomiendan 	extcite[350--351]{gregor2013} para contribuciones DSR.
+Los umbrales son criterios de aceptación del estudio, no límites universales de las PINN. La incertidumbre numérica debe ser menor que el efecto analizado, de acuerdo con \textcite[93--99]{cigre2025}. HE3 y HE4 se contrastarán mediante las cinco semillas de confirmación, reportando mediana, mínimos, máximos y envolvente conservadora. Los cambios de reglas requieren justificación y control de versión antes de confirmar resultados, como recomiendan \textcite[350--351]{gregor2013} para contribuciones DSR.
 
 \section{DIMENSIONES OPERATIVAS DEL ESTUDIO}
 \label{sec:dimensiones-operativas}
@@ -81,7 +81,7 @@ La operacionalización se organiza como una cadena de productos discretos:
 \qquad\mathrm{VI4}=\{\mathrm{VD3},C_4\}.
 \]
 
-VD1, VD2 y VD3 se heredan como entradas de las etapas siguientes. El contraste, la extensión y la proximidad son factores físicos controlados, no las VI o VD de DSR.
+VD1, VD2 y VD3 se heredan como entradas de las etapas siguientes. La Figura~\ref{fig:modelo-conceptual} resume esa herencia y separa los objetos discretos de DSR de los factores físicos controlados. El contraste, la extensión y la proximidad son factores físicos controlados, no las VI o VD de DSR.
 
 \begin{figure}[htbp]
 \centering
@@ -113,4 +113,4 @@ OE4 & $\{\mathrm{VD3},C_4\}$: pares & VD4: sin discrepancia; reducción; aumento
 \end{tabularx}
 \end{table}
 
-Las comparaciones serán pareadas: entre el miembro heterogéneo y el homogéneo por área se conservarán geometría, contornos, pérdidas, dominio y configuración aceptada. Solo cambiará la representación térmica del entorno.
+Las comparaciones serán pareadas: entre el miembro heterogéneo y el homogéneo por área se conservarán geometría, contornos, pérdidas, dominio y configuración aceptada. La Tabla~\ref{tab:dimensiones-operativas} traduce esas entradas y productos en estados verificables por objetivo e identifica la información correspondiente a entradas, productos, estados e indicadores. Solo cambiará la representación térmica del entorno.

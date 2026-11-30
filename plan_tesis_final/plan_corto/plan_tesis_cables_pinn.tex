@@ -73,11 +73,71 @@
 \DeclareLanguageMapping{spanish}{spanish-apa}
 % Compatibilidad al leer listas auxiliares generadas con citas biblatex-apa.
 \providecommand{\BLTXAPAifInParensTF}[3]{#3}
+% Las instituciones conservan el nombre completo en la bibliografia APA7 y usan siglas en las citas.
+\makeatletter
+\renewbibmacro*{cite}{%
+  \iffieldequals{namehash}{\cbx@lasthash}
+    {\setunit{\compcitedelim}%
+     \usebibmacro{cite:plabelyear+extradate}}
+    {\ifnameundef{labelname}
+       {\usebibmacro{cite:noname}%
+        \setunit{\printdelim{nameyeardelim}}%
+        \usebibmacro{cite:plabelyear+extradate}%
+        \savefield{namehash}{\cbx@lasthash}}
+       {\ifnameundef{shortauthor}
+          {\printnames{labelname}}
+          {\printnames{shortauthor}}%
+        \setunit{\printdelim{nameyeardelim}}%
+        \usebibmacro{cite:plabelyear+extradate}%
+        \savefield{namehash}{\cbx@lasthash}}}%
+     \setunit{\multicitedelim}}
+\renewbibmacro*{cite:author}{%
+  \iffieldequals{namehash}{\cbx@lasthash}
+    {\setunit{\compcitedelim}%
+     \usebibmacro{cite:plabelyear+extradate}}
+    {\ifnameundef{labelname}
+       {\usebibmacro{cite:noname}%
+        \savefield{namehash}{\cbx@lasthash}}
+       {\ifnameundef{shortauthor}
+          {\printnames{labelname}}
+          {\printnames{shortauthor}}%
+        \savefield{namehash}{\cbx@lasthash}}}%
+     \setunit{\multicitedelim}}
+\renewbibmacro*{textcite}{%
+  \iffieldequals{namehash}{\cbx@lasthash}
+    {\setunit{\compcitedelim}%
+     \usebibmacro{cite:plabelyear+extradate}}
+    {\ifbool{cbx:parens}
+       {\bibcloseparen\global\boolfalse{cbx:parens}}
+       {}%
+     \setunit{\textcitedelim}%
+     \ifnameundef{labelname}
+       {\iffieldundef{shorthand}
+          {\usebibmacro{cite:noname}%
+           \setunit{\global\booltrue{cbx:parens}%
+                    \printdelim{nonameyeardelim}%
+                    \bibopenparen}%
+           \usebibmacro{cite:plabelyear+extradate}}
+          {\usebibmacro{cite:shorthand}}}
+       {\ifnameundef{shortauthor}
+          {\printnames{labelname}}
+          {\printnames{shortauthor}}%
+        \setunit{\global\booltrue{cbx:parens}%
+                 \printdelim{nameyeardelim}%
+                 \bibopenparen}%
+        \ifnumequal{\value{citecount}}{1}
+           {\usebibmacro{prenote}}
+           {}%
+        \usebibmacro{cite:plabelyear+extradate}%
+        \savefield{namehash}{\cbx@lasthash}}%
+     \stepcounter{textcitecount}}}
+\makeatother
 \addbibresource{referencias_plan_tesis.bib}
 \setlength{\bibitemsep}{0.75\baselineskip}
 \setlength{\bibparsep}{0pt}
-% Incluir hasta cuarto nivel en el índice y numeración de secciones
-\setcounter{tocdepth}{4}
+% Mostrar capítulos, secciones y subsecciones en la tabla de contenidos.
+% La numeración interna conserva el cuarto nivel sin expandir el índice.
+\setcounter{tocdepth}{2}
 % Numerar hasta el cuarto nivel de secciones (paragraph)
 \setcounter{secnumdepth}{4}
 \addto\captionsspanish{%
@@ -138,20 +198,39 @@
   {\thesection}{0.75em}{\MakeUppercase}
 \titlespacing*{\section}{0pt}{1.0\baselineskip}{0.25\baselineskip}
 \makeatletter
+\renewcommand*\l@chapter[2]{%
+  \ifnum \c@tocdepth >\m@ne
+    \addpenalty{-\@highpenalty}%
+    \vskip 0.75em \@plus\p@%
+    \setlength\@tempdima{1.5em}%
+    \begingroup
+      \parindent \z@ \rightskip \@pnumwidth
+      \parfillskip -\@pnumwidth
+      \leavevmode \bfseries
+      \advance\leftskip\@tempdima
+      \hskip -\leftskip
+      #1\nobreak\hfil \nobreak\hb@xt@\@pnumwidth{\hss #2}\par
+      \penalty\@highpenalty
+    \endgroup
+  \fi
+}
 \newcommand*\tesis@tocnumberline[1]{#1.\enspace}
 \renewcommand*\l@section[2]{%
   \begingroup
     \let\numberline\tesis@tocnumberline
+    \vskip 0.35em
     \@dottedtocline{1}{1.5em}{0pt}{#1}{#2}%
   \endgroup
 }
 \renewcommand*\l@subsection[2]{%
   \begingroup
     \let\numberline\tesis@tocnumberline
+    \vskip 0.15em
     \@dottedtocline{2}{3.8em}{0pt}{#1}{#2}%
   \endgroup
 }
-\renewcommand*\l@paragraph{\@dottedtocline{4}{8.8em}{3.0em}}
+\let\l@subsubsection\@gobbletwo
+\let\l@paragraph\@gobbletwo
 \makeatother
 \titleformat{\subsection}
   {\normalfont\bfseries\fontsize{11}{13.2}\selectfont}
@@ -243,10 +322,18 @@ INTELIGENCIA ARTIFICIAL\par}
 % Datos generales, índices y capítulos.
 \input{capitulos/00_datos_generales}
 
+% Distribuir la tabla de contenidos en una hoja completa y aproximadamente un tercio de la siguiente.
+% Los listados mantienen el tamaño institucional.
+\begingroup
+\singlespacing
+\setlength{\parskip}{0pt}
+\fontsize{11}{16.5}\selectfont
+\tableofcontents
+\endgroup
+
 \begingroup
 \singlespacing
 \tesisbodyfont
-\tableofcontents
 \listoffigures
 \listoftables
 \listofformulas
@@ -269,6 +356,7 @@ INTELIGENCIA ARTIFICIAL\par}
 \printbibliography[heading=bibintoc,title={REFERENCIAS}]
 \end{singlespace}
 
+\clearpage
 \include{capitulos/06_anexos}
 
 \end{document}

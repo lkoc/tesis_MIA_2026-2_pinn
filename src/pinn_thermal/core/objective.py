@@ -9,6 +9,41 @@ Evalúa cada término normalizado por las escalas físicas propias de cada subre
 - ``energy``: balance energético regional entre potencia generada y flujos de borde.
 
 Ningún término lee soluciones FEM ni referencias analíticas.
+
+Referencias académicas (trazabilidad R4):
+- Raissi, M., Perdikaris, P., & Karniadakis, G. E. (2019). Physics-informed neural networks:
+  A deep learning framework for solving forward and inverse problems involving nonlinear
+  partial differential equations. *J. Comput. Phys.*, 378, 686-707.
+  DOI: 10.1016/j.jcp.2018.10.045 (función de pérdida compuesta por residuos físicos).
+- Jagtap, A. D., Kharazmi, E., & Karniadakis, G. E. (2020). Conservative physics-informed
+  neural networks on discrete domains for conservation laws (cPINN). *CMAME*, 365, 113028.
+  DOI: 10.1016/j.cma.2020.113028 (continuidad de flujo, temperatura y balance energético).
+- Jagtap, A. D., & Karniadakis, G. E. (2020). Extended physics-informed neural networks
+  (XPINNs). *Commun. Comput. Phys.*, 28(5), 2002-2041. DOI: 10.4208/cicp.OA-2020-0164.
+- Gladstone, R. J., Nabian, M. A., Sukumar, N., Srivastava, A., & Meidani, H. (2022).
+  FO-PINNs: A first-order formulation for physics informed neural networks. arXiv:2210.14320,
+  DOI: 10.48550/arXiv.2210.14320 (referenciado en el registro base previo como
+  arXiv:2211.09321) (residuo mixto).
+- Anagnostopoulos, S. J., Toscano, J. D., Stergiopulos, N., & Karniadakis, G. E. (2024).
+  Residual-based attention in physics-informed neural networks. *CMAME*, 421, 116805.
+  DOI: 10.1016/j.cma.2024.116805 (atención RBA por región).
+- McClenny, L. D., & Braga-Neto, U. M. (2023). Self-adaptive physics-informed neural
+  networks. *J. Comput. Phys.*, 474, 111722 (arXiv:2009.04544) (pesos autoadaptativos SA).
+- Hu, W.-F., Lin, T.-S., & Lai, M.-C. (2022). A discontinuity capturing shallow neural
+  network for elliptic interface problems (DCSNN). *J. Comput. Phys.*, 469, 111576.
+  DOI: 10.1016/j.jcp.2022.111576 (evaluación global por lotes con indicador regional).
+- Tseng, Y.-H., Lin, T.-S., Hu, W.-F., & Lai, M.-C. (2023). A cusp-capturing PINN for
+  elliptic interface problems (CUSP-PINN). *J. Comput. Phys.*, 491, 112359.
+  DOI: 10.1016/j.jcp.2023.112359 (batching global continuo con características de cúspide).
+- Sukumar, N., & Srivastava, A. (2022). Exact imposition of boundary conditions with
+  distance functions in physics-informed deep neural networks. *CMAME*, 389, 114333.
+  DOI: 10.1016/j.cma.2021.114333 (guardia de independencia regional en fronteras exactas).
+- Bergman, T. L., Lavine, A. S., Incropera, F. P., & DeWitt, D. P. (2018).
+  *Fundamentals of Heat and Mass Transfer* (8th ed.). Wiley, ISBN 978-1119353881.
+- Paszke, A., Gross, S., Massa, F., Lerer, A., Bradbury, J., Chanan, G., ... & Chintala, S.
+  (2019). PyTorch: An imperative style, high-performance deep learning library.
+  *Adv. Neural Inf. Process. Syst.*, 32, 8024-8035 (licencia BSD-3-Clause,
+  https://github.com/pytorch/pytorch; batching autograd y caché de tensores).
 """
 
 from __future__ import annotations
@@ -21,12 +56,13 @@ import torch
 
 from pinn_thermal.core.attention import BaseAttention, build_attention
 from pinn_thermal.core.base_model import BasePINNModel
+from pinn_thermal.core.fields import ConstantField
 from pinn_thermal.core.physics import derived_flux, gradients, heat_residual, mixed_residual
-from pinn_thermal.core.problem import BoundaryPiece, InterfaceCloud, RegionSpec
+from pinn_thermal.core.problem import BoundaryPiece, InterfaceCloud, RegionSpec, ThermalProblem2D
 
 DEFAULT_WEIGHTS: dict[str, float] = {
     "pde": 1.0,
-    "constitutive": 1.0,
+    "constitutive": 15.0,  # Calibrado para balanceo residual mixto FO-PINN (Gladstone et al., 2022, arXiv:2210.14320)
     "interface_temperature": 100.0,
     "interface_flux": 100.0,
     "dirichlet": 100.0,
@@ -36,6 +72,25 @@ DEFAULT_WEIGHTS: dict[str, float] = {
 }
 LOSS_TERMS: tuple[str, ...] = tuple(DEFAULT_WEIGHTS)
 FOCUS_CRITERIA: tuple[str, ...] = ("residual", "gradient", "mixed")
+
+
+def _linear_layers(module: torch.nn.Module) -> list[torch.nn.Linear]:
+    return [m for m in module.modules() if isinstance(m, torch.nn.Linear)]
+
+
+def _has_region_independent_bcs(problem: ThermalProblem2D, model: BasePINNModel) -> bool:
+    """Verifica si los bordes Neumann/Robin de un envoltorio exacto poseen propietario único.
+
+    Evita agrupar en un solo lote global los casos donde ``_boundary_conductivity``
+    depende de qué región toca un lado natural compartido (p. ej., ``two_layer_slab``).
+    """
+    m_sides = [s for s, c in problem.doc["boundaries"].items() if c["type"] in ("neumann", "robin")]
+    if not m_sides:
+        return True
+    side_owners = getattr(model, "_side_owners", None)
+    if not isinstance(side_owners, dict):
+        return False
+    return all(len(side_owners.get(s, ())) == 1 for s in m_sides)
 
 
 def flux_fields(
@@ -153,6 +208,338 @@ class PhysicsObjective:
         self.point_fraction: float = 1.0
         self.optimized_pde: torch.Tensor = torch.zeros((), dtype=ref.dtype, device=ref.device)
 
+        self._region_scales: tuple[dict[str, float], ...] = tuple(problem.scales(r) for r in problem.regions)
+        self._region_amps: tuple[float, ...] = tuple(float(problem.amplitude(r, "region")) for r in problem.regions)
+        self._region_is_const_k: tuple[bool, ...] = tuple(
+            isinstance(r.conductivity_spec, ConstantField) for r in problem.regions
+        )
+        self._all_const_k_interior: bool = all(self._region_is_const_k)
+        self._skip_pieces: bool = bool(self.exact_constraints and not self.exact_energy)
+        self._global_batch_mode: str | None = self._resolve_global_batch_mode()
+
+        self._rebuild_interior_cache()
+        self._rebuild_surface_cache()
+
+    def _resolve_global_batch_mode(self) -> str | None:
+        """Determina el despacho vectorizado seguro para modelos globales (Hu et al., 2022; Tseng et al., 2023)."""
+        model = self.model
+        if model.supports_batched_field():
+            return "custom_batched"
+        if type(model).__name__ == "ChainedPINN" or getattr(model, "model_kind", "") == "chained":
+            return None
+        if getattr(model, "partition", "") != "global":
+            return None
+
+        kind = getattr(model, "model_kind", "")
+        n_reg = len(self.problem.regions)
+        n_lvl = len(self.problem._level_set_specs())
+
+        if kind in ("baseline_global", "cusp_global"):
+            nets = getattr(model, "networks", None)
+            offs = getattr(model, "offsets", None)
+            if nets is not None and offs is not None and len(nets) == 1 and len(offs) == 1 and not model.mixed:
+                lins = _linear_layers(nets[0])
+                exp_in = 2 if kind == "baseline_global" else (2 + n_lvl)
+                if lins and lins[0].in_features == exp_in and lins[-1].out_features == 1:
+                    return "direct_global"
+            return None
+
+        if kind in ("exact_boundary", "exact_corrector"):
+            base = getattr(model, "base_model", None)
+            base_kind = getattr(base, "model_kind", "") if base is not None else ""
+            if (
+                base is not None
+                and base_kind in ("baseline_global", "cusp_global")
+                and _has_region_independent_bcs(self.problem, model)
+                and not model.mixed
+            ):
+                nets = getattr(base, "networks", None)
+                offs = getattr(base, "offsets", None)
+                if nets is not None and offs is not None and len(nets) == 1 and len(offs) == 1:
+                    lins = _linear_layers(nets[0])
+                    exp_in = 2 if base_kind == "baseline_global" else (2 + n_lvl)
+                    if lins and lins[0].in_features == exp_in and lins[-1].out_features == 1:
+                        return "direct_global"
+            return None
+
+        if kind in ("global_region_scaled", "cusp_region_scaled"):
+            nets = getattr(model, "networks", None)
+            offs = getattr(model, "offsets", None)
+            exp_in = self.problem.input_size(self.problem.regions[0], "global") + (
+                n_lvl if kind == "cusp_region_scaled" else 0
+            )
+            if (
+                nets is not None
+                and offs is not None
+                and len(nets) == 1
+                and len(offs) == n_reg
+                and not model.mixed
+                and model.input_normalization in ("region_coordinates", "unit_box_v1")
+                and (kind != "cusp_region_scaled" or hasattr(model, "_length_scale"))
+            ):
+                lins = _linear_layers(nets[0])
+                if lins and lins[0].in_features == exp_in and lins[-1].out_features == n_reg:
+                    return kind
+            return None
+
+        return None
+
+    def _rebuild_interior_cache(self) -> None:
+        """Reconstruye los tensores interiores contiguos y segmentos de conductividad constante."""
+        ref = next(self.model.parameters())
+        device, dtype = ref.device, ref.dtype
+        self._region_amps_vec = torch.tensor(self._region_amps, dtype=dtype, device=device)
+        self._init_balance_vec = torch.tensor(
+            [-float(self.problem.region_power[r.id]) for r in self.problem.regions],
+            dtype=dtype,
+            device=device,
+        )
+
+        xy_parts: list[torch.Tensor] = []
+        src_parts: list[torch.Tensor] = []
+        rid_parts: list[torch.Tensor] = []
+        inv_div_parts: list[torch.Tensor] = []
+        inv_flux_parts: list[torch.Tensor] = []
+        inv_count_parts: list[torch.Tensor] = []
+        slices: list[tuple[RegionSpec, int, int]] = []
+        const_k_dict: dict[int, torch.Tensor] = {}
+        k_runs: list[tuple[bool, RegionSpec | None, int, int, torch.Tensor | None]] = []
+
+        cursor = 0
+        const_buf: list[torch.Tensor] = []
+        const_start = 0
+        for region in self.problem.regions:
+            xy_r = self.interior[region.id]
+            if xy_r.device != device or xy_r.dtype != dtype:
+                xy_r = xy_r.to(device=device, dtype=dtype).detach().clone().requires_grad_(True)
+                self.interior[region.id] = xy_r
+            src_r = self.sources[region.id]
+            if src_r.device != device or src_r.dtype != dtype:
+                src_r = src_r.to(device=device, dtype=dtype).detach()
+                self.sources[region.id] = src_r
+            n_r = len(xy_r)
+            start, end = cursor, cursor + n_r
+            cursor = end
+            slices.append((region, start, end))
+            xy_parts.append(xy_r)
+            src_parts.append(src_r)
+            rid_parts.append(torch.full((n_r,), region.id, dtype=torch.long, device=device))
+
+            scales = self._region_scales[region.id]
+            inv_div_parts.append(torch.full((n_r, 1), 1.0 / float(scales["divergence"]), dtype=dtype, device=device))
+            if self.model.mixed:
+                inv_flux_parts.append(torch.full((n_r, 1), 1.0 / float(scales["flux"]), dtype=dtype, device=device))
+                inv_count_parts.append(torch.full((n_r, 1), 1.0 / max(n_r, 1), dtype=dtype, device=device))
+
+            if self._region_is_const_k[region.id]:
+                k_val = float(region.conductivity_spec.value)  # type: ignore[attr-defined]
+                k_seg = torch.full((n_r, 1), k_val, dtype=dtype, device=device)
+                const_k_dict[region.id] = k_seg
+                if not const_buf:
+                    const_start = start
+                const_buf.append(k_seg)
+            else:
+                if const_buf:
+                    k_runs.append((True, None, const_start, start, torch.cat(const_buf, dim=0)))
+                    const_buf.clear()
+                k_runs.append((False, region, start, end, None))
+
+        if const_buf:
+            k_runs.append((True, None, const_start, cursor, torch.cat(const_buf, dim=0)))
+
+        self._int_slices = tuple(slices)
+        self._int_const_k_dict = const_k_dict
+        self._int_k_segments = tuple(k_runs)
+        if xy_parts:
+            self._int_xy = torch.cat(xy_parts, dim=0).detach().clone().requires_grad_(True)
+            self._int_src = torch.cat(src_parts, dim=0).detach()
+            self._int_rids = torch.cat(rid_parts, dim=0)
+            self._int_inv_div = torch.cat(inv_div_parts, dim=0)
+            self._int_inv_flux = torch.cat(inv_flux_parts, dim=0) if self.model.mixed else None
+            self._int_inv_counts = torch.cat(inv_count_parts, dim=0) if self.model.mixed else None
+            self._int_const_k_all = (
+                torch.cat([const_k_dict[r.id] for r in self.problem.regions], dim=0)
+                if self._all_const_k_interior
+                else None
+            )
+        else:
+            self._int_xy = torch.empty((0, 2), dtype=dtype, device=device, requires_grad=True)
+            self._int_src = torch.empty((0, 1), dtype=dtype, device=device)
+            self._int_rids = torch.empty((0,), dtype=torch.long, device=device)
+            self._int_inv_div = torch.empty((0, 1), dtype=dtype, device=device)
+            self._int_inv_flux = torch.empty((0, 1), dtype=dtype, device=device) if self.model.mixed else None
+            self._int_inv_counts = torch.empty((0, 1), dtype=dtype, device=device) if self.model.mixed else None
+            self._int_const_k_all = torch.empty((0, 1), dtype=dtype, device=device) if self._all_const_k_interior else None
+
+    def _rebuild_surface_cache(self) -> None:
+        """Precalcula nubes superficiales contiguas, conductividades ``k`` y objetivos BC desconectados."""
+        ref = next(self.model.parameters())
+        device, dtype = ref.device, ref.dtype
+        problem = self.problem
+        self._face_inv_T_scale = 1.0 / float(problem.T_scale)
+
+        fl_xy_parts: list[torch.Tensor] = []
+        fr_xy_parts: list[torch.Tensor] = []
+        fl_k_parts: list[torch.Tensor] = []
+        fr_k_parts: list[torch.Tensor] = []
+        fl_rid_parts: list[torch.Tensor] = []
+        fr_rid_parts: list[torch.Tensor] = []
+        f_norm_parts: list[torch.Tensor] = []
+        f_inv_scale_parts: list[torch.Tensor] = []
+        f_inv_count_parts: list[torch.Tensor] = []
+        f_weight_parts: list[torch.Tensor] = []
+        fl_inv_flux_parts: list[torch.Tensor] = []
+        fr_inv_flux_parts: list[torch.Tensor] = []
+
+        n_face_pts = 0
+        for face, xy_f, normal_f, xy_right_f in self.faces:
+            xy_l = xy_f.to(device=device, dtype=dtype)
+            xy_r = xy_right_f.to(device=device, dtype=dtype)
+            n_t = normal_f.to(device=device, dtype=dtype).detach()
+            left, right = problem.regions[face.left], problem.regions[face.right]
+            n_pts = len(xy_l)
+            n_face_pts += n_pts
+            fl_xy_parts.append(xy_l)
+            fr_xy_parts.append(xy_r)
+            fl_k_parts.append(problem.conductivity(left, xy_l).detach())
+            fr_k_parts.append(problem.conductivity(right, xy_r).detach())
+            fl_rid_parts.append(torch.full((n_pts,), left.id, dtype=torch.long, device=device))
+            fr_rid_parts.append(torch.full((n_pts,), right.id, dtype=torch.long, device=device))
+            f_norm_parts.append(n_t)
+            f_scale = float(problem.interface_flux_scale(face))
+            f_inv_scale_parts.append(torch.full((n_pts, 1), 1.0 / f_scale, dtype=dtype, device=device))
+            f_inv_count_parts.append(torch.full((n_pts, 1), 1.0 / max(n_pts, 1), dtype=dtype, device=device))
+            f_weight_parts.append(torch.full((n_pts,), float(face.weight), dtype=dtype, device=device))
+            if self.model.mixed:
+                fl_inv_flux_parts.append(
+                    torch.full((n_pts, 1), 1.0 / float(self._region_scales[left.id]["flux"]), dtype=dtype, device=device)
+                )
+                fr_inv_flux_parts.append(
+                    torch.full((n_pts, 1), 1.0 / float(self._region_scales[right.id]["flux"]), dtype=dtype, device=device)
+                )
+
+        self._n_face_pts = n_face_pts
+        if n_face_pts > 0:
+            self._face_normals = torch.cat(f_norm_parts, dim=0)
+            self._face_inv_f_scale = torch.cat(f_inv_scale_parts, dim=0)
+            self._face_inv_counts = torch.cat(f_inv_count_parts, dim=0)
+            self._face_weights = torch.cat(f_weight_parts, dim=0)
+            self._face_left_rids = torch.cat(fl_rid_parts, dim=0)
+            self._face_right_rids = torch.cat(fr_rid_parts, dim=0)
+            self._face_left_inv_flux = torch.cat(fl_inv_flux_parts, dim=0) if self.model.mixed else None
+            self._face_right_inv_flux = torch.cat(fr_inv_flux_parts, dim=0) if self.model.mixed else None
+        else:
+            self._face_normals = torch.empty((0, 2), dtype=dtype, device=device)
+            self._face_inv_f_scale = torch.empty((0, 1), dtype=dtype, device=device)
+            self._face_inv_counts = torch.empty((0, 1), dtype=dtype, device=device)
+            self._face_weights = torch.empty((0,), dtype=dtype, device=device)
+            self._face_left_rids = torch.empty((0,), dtype=torch.long, device=device)
+            self._face_right_rids = torch.empty((0,), dtype=torch.long, device=device)
+            self._face_left_inv_flux = None
+            self._face_right_inv_flux = None
+
+        p_xy_parts: list[torch.Tensor] = []
+        p_k_parts: list[torch.Tensor] = []
+        p_rid_parts: list[torch.Tensor] = []
+        p_norm_parts: list[torch.Tensor] = []
+        p_inv_scale_parts: list[torch.Tensor] = []
+        p_inv_count_parts: list[torch.Tensor] = []
+        p_weight_parts: list[torch.Tensor] = []
+        dir_idx: list[torch.Tensor] = []
+        dir_targets: list[torch.Tensor] = []
+        dir_inv_counts: list[torch.Tensor] = []
+        neu_idx: list[torch.Tensor] = []
+        neu_targets: list[torch.Tensor] = []
+        neu_inv_scale: list[torch.Tensor] = []
+        neu_inv_counts: list[torch.Tensor] = []
+        rob_idx: list[torch.Tensor] = []
+        rob_targets: list[torch.Tensor] = []
+        rob_h: list[torch.Tensor] = []
+        rob_inv_scale: list[torch.Tensor] = []
+        rob_inv_counts: list[torch.Tensor] = []
+
+        n_piece_pts = 0
+        if not self._skip_pieces:
+            for piece, xy_p, normal_p in self.pieces:
+                xy_t = xy_p.to(device=device, dtype=dtype)
+                n_t = normal_p.to(device=device, dtype=dtype).detach()
+                region = problem.regions[piece.region]
+                n_pts = len(xy_t)
+                start_p = n_piece_pts
+                n_piece_pts += n_pts
+                inv_scale = 1.0 / float(self._region_scales[region.id]["flux"])
+                inv_cnt = 1.0 / max(n_pts, 1)
+
+                p_xy_parts.append(xy_t)
+                p_k_parts.append(problem.conductivity(region, xy_t).detach())
+                p_rid_parts.append(torch.full((n_pts,), region.id, dtype=torch.long, device=device))
+                p_norm_parts.append(n_t)
+                p_inv_scale_parts.append(torch.full((n_pts, 1), inv_scale, dtype=dtype, device=device))
+                p_inv_count_parts.append(torch.full((n_pts, 1), inv_cnt, dtype=dtype, device=device))
+                p_weight_parts.append(torch.full((n_pts,), float(piece.weight), dtype=dtype, device=device))
+
+                bc = piece.bc
+                idx_seg = torch.arange(start_p, start_p + n_pts, dtype=torch.long, device=device)
+                inv_cnt_t = p_inv_count_parts[-1]
+                inv_sc_t = p_inv_scale_parts[-1]
+                if bc["type"] == "dirichlet":
+                    dir_idx.append(idx_seg)
+                    dir_targets.append(bc["value"](xy_t).to(device=device, dtype=dtype).detach())
+                    dir_inv_counts.append(inv_cnt_t)
+                elif bc["type"] == "neumann":
+                    neu_idx.append(idx_seg)
+                    neu_targets.append(bc["value"](xy_t).to(device=device, dtype=dtype).detach())
+                    neu_inv_scale.append(inv_sc_t)
+                    neu_inv_counts.append(inv_cnt_t)
+                else:
+                    rob_idx.append(idx_seg)
+                    rob_targets.append(bc["T_inf"](xy_t).to(device=device, dtype=dtype).detach())
+                    rob_h.append(torch.full((n_pts, 1), float(bc["h"]), dtype=dtype, device=device))
+                    rob_inv_scale.append(inv_sc_t)
+                    rob_inv_counts.append(inv_cnt_t)
+
+        self._n_piece_pts = n_piece_pts
+        if n_piece_pts > 0:
+            self._piece_normals = torch.cat(p_norm_parts, dim=0)
+            self._piece_inv_scale = torch.cat(p_inv_scale_parts, dim=0)
+            self._piece_inv_counts = torch.cat(p_inv_count_parts, dim=0)
+            self._piece_weights = torch.cat(p_weight_parts, dim=0)
+            self._piece_rids = torch.cat(p_rid_parts, dim=0)
+        else:
+            self._piece_normals = torch.empty((0, 2), dtype=dtype, device=device)
+            self._piece_inv_scale = torch.empty((0, 1), dtype=dtype, device=device)
+            self._piece_inv_counts = torch.empty((0, 1), dtype=dtype, device=device)
+            self._piece_weights = torch.empty((0,), dtype=dtype, device=device)
+            self._piece_rids = torch.empty((0,), dtype=torch.long, device=device)
+
+        self._dir_idx = torch.cat(dir_idx, dim=0) if dir_idx else None
+        self._dir_targets = torch.cat(dir_targets, dim=0) if dir_targets else None
+        self._dir_inv_counts = torch.cat(dir_inv_counts, dim=0) if dir_inv_counts else None
+        self._dir_is_all = bool(dir_idx and len(self._dir_idx) == n_piece_pts)  # type: ignore[arg-type]
+
+        self._neu_idx = torch.cat(neu_idx, dim=0) if neu_idx else None
+        self._neu_targets = torch.cat(neu_targets, dim=0) if neu_targets else None
+        self._neu_inv_scale = torch.cat(neu_inv_scale, dim=0) if neu_inv_scale else None
+        self._neu_inv_counts = torch.cat(neu_inv_counts, dim=0) if neu_inv_counts else None
+        self._neu_is_all = bool(neu_idx and len(self._neu_idx) == n_piece_pts)  # type: ignore[arg-type]
+
+        self._rob_idx = torch.cat(rob_idx, dim=0) if rob_idx else None
+        self._rob_targets = torch.cat(rob_targets, dim=0) if rob_targets else None
+        self._rob_h = torch.cat(rob_h, dim=0) if rob_h else None
+        self._rob_inv_scale = torch.cat(rob_inv_scale, dim=0) if rob_inv_scale else None
+        self._rob_inv_counts = torch.cat(rob_inv_counts, dim=0) if rob_inv_counts else None
+        self._rob_is_all = bool(rob_idx and len(self._rob_idx) == n_piece_pts)  # type: ignore[arg-type]
+
+        all_surf_xy = [*fl_xy_parts, *fr_xy_parts, *p_xy_parts]
+        if all_surf_xy:
+            self._surf_xy = torch.cat(all_surf_xy, dim=0).detach().clone().requires_grad_(True)
+            self._surf_k = torch.cat([*fl_k_parts, *fr_k_parts, *p_k_parts], dim=0).detach()
+            self._surf_rids = torch.cat([*fl_rid_parts, *fr_rid_parts, *p_rid_parts], dim=0)
+        else:
+            self._surf_xy = torch.empty((0, 2), dtype=dtype, device=device, requires_grad=True)
+            self._surf_k = torch.empty((0, 1), dtype=dtype, device=device)
+            self._surf_rids = torch.empty((0,), dtype=torch.long, device=device)
+
     @staticmethod
     def _right_xy(face: InterfaceCloud) -> np.ndarray:
         return face.xy if face.xy_right is None else face.xy_right
@@ -197,6 +584,7 @@ class PhysicsObjective:
             idx = self._active_indices(len(full_xy), frac, self.focused, full_xy.device)
             self.interior[region.id] = full_xy.index_select(0, idx).detach().clone().requires_grad_(True)
             self.sources[region.id] = self._full_sources[region.id].index_select(0, idx).detach().clone()
+        self._rebuild_interior_cache()
 
     def grow_interior(self, fraction: float, stage: int) -> None:
         """Agrega progresivamente nuevos puntos interiores hasta alcanzar la fracción deseada."""
@@ -222,6 +610,7 @@ class PhysicsObjective:
         self.point_fraction = 1.0
         self.interior = dict(self._full_interior)
         self.sources = dict(self._full_sources)
+        self._rebuild_interior_cache()
 
     def resample(self, seed: int | None = None) -> int:
         """Renueva la nube de colocación manteniendo cobertura uniforme por material."""
@@ -254,6 +643,8 @@ class PhysicsObjective:
         self._full_interior = self.interior
         self._full_sources = self.sources
         self.set_point_fraction(frac)
+        if self.focused and self.focus_surfaces:
+            self._rebuild_surface_cache()
         self.resampling_count += 1
         return resolved_seed
 
@@ -394,7 +785,115 @@ class PhysicsObjective:
         if self.attention is not None and state["attention"] is not None:
             self.attention.load_state_dict(state["attention"], ref_tensor=ref)
         self.set_point_fraction(state.get("point_fraction", 1.0))
+        if self._surf_xy.device != ref.device or self._surf_xy.dtype != ref.dtype:
+            self._rebuild_surface_cache()
         self.residuals = {}
+
+    def _eval_batched_global(
+        self,
+        xy: torch.Tensor,
+        rids: torch.Tensor,
+        region_slices: tuple[tuple[RegionSpec, int, int], ...] | None = None,
+    ) -> tuple[torch.Tensor, torch.Tensor | None]:
+        """Despacha un lote completo de coordenadas para arquitecturas globales compatibles."""
+        mode = self._global_batch_mode
+        model = self.model
+        problem = self.problem
+        if mode == "custom_batched":
+            return model.field_batched(xy, rids, region_slices=region_slices)
+        if mode == "direct_global":
+            return model.field(problem.regions[0], xy)
+
+        feats = problem.coordinates_global_batched(
+            xy, rids, unit_box=(model.input_normalization == "unit_box_v1")
+        )
+        if mode == "cusp_region_scaled":
+            cusp = problem.level_sets(xy).abs() / model._length_scale  # type: ignore[attr-defined]
+            feats = torch.cat([feats, cusp], dim=1)
+        raw_all = model.networks[0](feats)  # type: ignore[attr-defined,index]
+        raw = raw_all.gather(1, rids.unsqueeze(1))
+        offsets_vec = torch.stack([p.to(dtype=xy.dtype, device=xy.device) for p in model.offsets])  # type: ignore[attr-defined]
+        temp = (
+            problem.T_ref
+            + problem.T_scale * offsets_vec.index_select(0, rids).unsqueeze(1)
+            + self._region_amps_vec.index_select(0, rids).unsqueeze(1) * raw
+        )
+        return temp, None
+
+    def _accumulate_surfaces(
+        self,
+        t_surf: torch.Tensor,
+        q_pred_surf: torch.Tensor | None,
+        parts: dict[str, torch.Tensor],
+        constitutive: torch.Tensor,
+        balance_vec: torch.Tensor,
+    ) -> tuple[torch.Tensor, torch.Tensor]:
+        """Evalúa interfaces y fronteras externas en un único pase vectorizado sobre ``self._surf_xy``."""
+        if len(self._surf_xy) == 0:
+            return constitutive, balance_vec
+
+        grad_surf = gradients(t_surf, self._surf_xy)[:, :2]
+        derived_surf = -self._surf_k * grad_surf
+        q_surf = derived_surf if q_pred_surf is None else q_pred_surf
+        n_f = self._n_face_pts
+        n_p = self._n_piece_pts
+
+        if n_f > 0:
+            tl = t_surf[:n_f]
+            tr = t_surf[n_f : 2 * n_f]
+            ql = q_surf[:n_f]
+            qr = q_surf[n_f : 2 * n_f]
+            if self.model.mixed:
+                dl = derived_surf[:n_f]
+                dr = derived_surf[n_f : 2 * n_f]
+                constitutive = constitutive + 0.5 * (
+                    ((ql - dl) * self._face_left_inv_flux) ** 2 * self._face_inv_counts  # type: ignore[operator]
+                ).sum()
+                constitutive = constitutive + 0.5 * (
+                    ((qr - dr) * self._face_right_inv_flux) ** 2 * self._face_inv_counts  # type: ignore[operator]
+                ).sum()
+            qln = (ql * self._face_normals).sum(dim=1, keepdim=True)
+            qrn = (qr * self._face_normals).sum(dim=1, keepdim=True)
+            parts["interface_temperature"] = parts["interface_temperature"] + (
+                ((tl - tr) * self._face_inv_T_scale) ** 2 * self._face_inv_counts
+            ).sum()
+            parts["interface_flux"] = parts["interface_flux"] + (
+                ((qln - qrn) * self._face_inv_f_scale) ** 2 * self._face_inv_counts
+            ).sum()
+            balance_vec = balance_vec.index_add(0, self._face_left_rids, qln.squeeze(1) * self._face_weights)
+            balance_vec = balance_vec.index_add(0, self._face_right_rids, -qrn.squeeze(1) * self._face_weights)
+
+        if n_p > 0:
+            p_start = 2 * n_f
+            tp = t_surf[p_start : p_start + n_p]
+            qp = q_surf[p_start : p_start + n_p]
+            if self.model.mixed:
+                dp = derived_surf[p_start : p_start + n_p]
+                constitutive = constitutive + 0.5 * (
+                    ((qp - dp) * self._piece_inv_scale) ** 2 * self._piece_inv_counts
+                ).sum()
+            qn = (qp * self._piece_normals).sum(dim=1, keepdim=True)
+            if not getattr(self.model, "exact_boundary", False):
+                if self._dir_idx is not None:
+                    t_d = tp if self._dir_is_all else tp.index_select(0, self._dir_idx)
+                    parts["dirichlet"] = parts["dirichlet"] + (
+                        ((t_d - self._dir_targets) * self._face_inv_T_scale) ** 2 * self._dir_inv_counts  # type: ignore[operator]
+                    ).sum()
+                if self._neu_idx is not None:
+                    q_n = qn if self._neu_is_all else qn.index_select(0, self._neu_idx)
+                    parts["neumann"] = parts["neumann"] + (
+                        ((q_n - self._neu_targets) * self._neu_inv_scale) ** 2 * self._neu_inv_counts  # type: ignore[operator]
+                    ).sum()
+                if self._rob_idx is not None:
+                    t_r = tp if self._rob_is_all else tp.index_select(0, self._rob_idx)
+                    q_r = qn if self._rob_is_all else qn.index_select(0, self._rob_idx)
+                    parts["robin"] = parts["robin"] + (
+                        ((q_r - self._rob_h * (t_r - self._rob_targets)) * self._rob_inv_scale) ** 2  # type: ignore[operator]
+                        * self._rob_inv_counts
+                    ).sum()
+            balance_vec = balance_vec.index_add(0, self._piece_rids, qn.squeeze(1) * self._piece_weights)
+
+        return constitutive, balance_vec
 
     def __call__(self) -> tuple[torch.Tensor, dict[str, torch.Tensor], dict[str, torch.Tensor]]:
         model, problem = self.model, self.problem
@@ -402,70 +901,103 @@ class PhysicsObjective:
         parts: dict[str, torch.Tensor] = {name: zero for name in LOSS_TERMS}
         region_pde: dict[str, torch.Tensor] = {}
         weighted_pde = zero
-        balance: dict[int, torch.Tensor | float] = {r.id: -problem.region_power[r.id] for r in problem.regions}
         constitutive = zero
+        balance_vec = self._init_balance_vec
 
-        for region in problem.regions:
-            xy = self.interior[region.id]
-            T, predicted = model.field(region, xy)
-            k = problem.conductivity(region, xy)
-            scales = problem.scales(region)
-            if model.mixed:
-                if predicted is None:
-                    raise ValueError(f"El modelo mixto {model.architecture!r} devolvió flujo None.")
-                residual, law = mixed_residual(T, predicted, xy, k, self.sources[region.id])
-                constitutive = constitutive + torch.mean((law / scales["flux"]) ** 2)
+        if self._global_batch_mode is not None:
+            if len(self._int_xy) > 0:
+                T_int, pred_int = self._eval_batched_global(self._int_xy, self._int_rids, self._int_slices)
+                if self._int_const_k_all is not None:
+                    k_int = self._int_const_k_all
+                else:
+                    k_parts = [
+                        k_seg if is_const else problem.conductivity(reg, self._int_xy[s:e])  # type: ignore[arg-type]
+                        for is_const, reg, s, e, k_seg in self._int_k_segments
+                    ]
+                    k_int = k_parts[0] if len(k_parts) == 1 else torch.cat(k_parts, dim=0)
+
+                if model.mixed:
+                    if pred_int is None:
+                        raise ValueError(f"El modelo mixto {model.architecture!r} devolvió flujo None.")
+                    residual_all, law_all = mixed_residual(T_int, pred_int, self._int_xy, k_int, self._int_src)
+                    constitutive = constitutive + 0.5 * (
+                        ((law_all * self._int_inv_flux) ** 2) * self._int_inv_counts  # type: ignore[operator]
+                    ).sum()
+                else:
+                    residual_all = heat_residual(T_int, self._int_xy, k_int, self._int_src)
+
+                r2_all = (residual_all * self._int_inv_div) ** 2
+                has_att = self.attention is not None
+                for region, start, end in self._int_slices:
+                    r2_reg = r2_all[start:end]
+                    reg_mean = zero if r2_reg.numel() == 0 else torch.mean(r2_reg)
+                    region_pde[region.name] = reg_mean
+                    parts["pde"] = parts["pde"] + reg_mean
+                    if has_att:
+                        self.residuals[region.name] = r2_reg.detach()
+                        if r2_reg.numel() > 0:
+                            weighted_pde = weighted_pde + torch.mean(self.attention.weight(region.name) * r2_reg)  # type: ignore[union-attr]
             else:
-                residual = heat_residual(T, xy, k, self.sources[region.id])
-            r2 = (residual / scales["divergence"]) ** 2
-            region_pde[region.name] = torch.mean(r2)
-            parts["pde"] = parts["pde"] + region_pde[region.name]
-            if self.attention is not None:
-                self.residuals[region.name] = r2.detach()
-                weighted_pde = weighted_pde + torch.mean(self.attention.weight(region.name) * r2)
+                for region in problem.regions:
+                    region_pde[region.name] = zero
+                    if self.attention is not None:
+                        self.residuals[region.name] = self._int_xy.new_zeros((0, 1))
 
-        skip_pieces = self.exact_constraints and not self.exact_energy
-        for face, xy, normal, xy_right in self.faces:
-            left, right = problem.regions[face.left], problem.regions[face.right]
-            tl, ql, dl, _ = flux_fields(model, left, xy)
-            tr, qr, dr, _ = flux_fields(model, right, xy_right)
-            if model.mixed:
-                constitutive = constitutive + torch.mean(((ql - dl) / problem.scales(left)["flux"]) ** 2)
-                constitutive = constitutive + torch.mean(((qr - dr) / problem.scales(right)["flux"]) ** 2)
-            qln = (ql * normal).sum(1, keepdim=True)
-            qrn = (qr * normal).sum(1, keepdim=True)
-            f_scale = problem.interface_flux_scale(face)
-            parts["interface_temperature"] = parts["interface_temperature"] + torch.mean(((tl - tr) / problem.T_scale) ** 2)
-            parts["interface_flux"] = parts["interface_flux"] + torch.mean(((qln - qrn) / f_scale) ** 2)
-            balance[left.id] = balance[left.id] + face.weight * qln.sum()
-            balance[right.id] = balance[right.id] - face.weight * qrn.sum()
+            if len(self._surf_xy) > 0:
+                t_surf, q_pred_surf = self._eval_batched_global(self._surf_xy, self._surf_rids)
+                constitutive, balance_vec = self._accumulate_surfaces(
+                    t_surf, q_pred_surf, parts, constitutive, balance_vec
+                )
+        else:
+            for region in problem.regions:
+                xy = self.interior[region.id]
+                if len(xy) == 0:
+                    region_pde[region.name] = zero
+                    if self.attention is not None:
+                        self.residuals[region.name] = xy.new_zeros((0, 1))
+                    continue
+                T, predicted = model.field(region, xy)
+                k = self._int_const_k_dict.get(region.id)
+                if k is None:
+                    k = problem.conductivity(region, xy)
+                scales = self._region_scales[region.id]
+                if model.mixed:
+                    if predicted is None:
+                        raise ValueError(f"El modelo mixto {model.architecture!r} devolvió flujo None.")
+                    residual, law = mixed_residual(T, predicted, xy, k, self.sources[region.id])
+                    if law.numel() > 0:
+                        constitutive = constitutive + torch.mean((law / scales["flux"]) ** 2)
+                else:
+                    residual = heat_residual(T, xy, k, self.sources[region.id])
+                r2 = (residual / scales["divergence"]) ** 2
+                reg_mean = zero if r2.numel() == 0 else torch.mean(r2)
+                region_pde[region.name] = reg_mean
+                parts["pde"] = parts["pde"] + reg_mean
+                if self.attention is not None:
+                    self.residuals[region.name] = r2.detach()
+                    if r2.numel() > 0:
+                        weighted_pde = weighted_pde + torch.mean(self.attention.weight(region.name) * r2)
 
-        for piece, xy, normal in (() if skip_pieces else self.pieces):
-            region = problem.regions[piece.region]
-            t_pred, q_pred, derived, _ = flux_fields(model, region, xy)
-            scale = problem.scales(region)["flux"]
-            if model.mixed:
-                constitutive = constitutive + torch.mean(((q_pred - derived) / scale) ** 2)
-            qn = (q_pred * normal).sum(1, keepdim=True)
-            bc = piece.bc
-            if getattr(model, "exact_boundary", False):
-                pass
-            elif bc["type"] == "dirichlet":
-                parts["dirichlet"] = parts["dirichlet"] + torch.mean(((t_pred - bc["value"](xy)) / problem.T_scale) ** 2)
-            elif bc["type"] == "neumann":
-                parts["neumann"] = parts["neumann"] + torch.mean(((qn - bc["value"](xy)) / scale) ** 2)
-            else:
-                parts["robin"] = parts["robin"] + torch.mean(((qn - bc["h"] * (t_pred - bc["T_inf"](xy))) / scale) ** 2)
-            balance[region.id] = balance[region.id] + piece.weight * qn.sum()
+            if len(self._surf_xy) > 0:
+                t_surf, q_pred_surf = model.field_batched(self._surf_xy, self._surf_rids)
+                constitutive, balance_vec = self._accumulate_surfaces(
+                    t_surf, q_pred_surf, parts, constitutive, balance_vec
+                )
 
         parts["constitutive"] = constitutive
-        if self.exact_constraints and not self.exact_energy:
+        if self._skip_pieces:
             parts["energy"] = zero
-            total = sum(self.weights[name] * parts[name] for name in ("pde", "constitutive", "interface_temperature", "interface_flux"))
+            total = sum(
+                self.weights[name] * parts[name]
+                for name in ("pde", "constitutive", "interface_temperature", "interface_flux")
+            )
         else:
-            parts["energy"] = sum((value / problem.power_scale) ** 2 for value in balance.values())
+            parts["energy"] = ((balance_vec / problem.power_scale) ** 2).sum()
             if self.exact_constraints:
-                total = sum(self.weights[name] * parts[name] for name in ("pde", "energy", "constitutive", "interface_temperature", "interface_flux"))
+                total = sum(
+                    self.weights[name] * parts[name]
+                    for name in ("pde", "energy", "constitutive", "interface_temperature", "interface_flux")
+                )
             else:
                 total = sum(self.weights[name] * value for name, value in parts.items())
 

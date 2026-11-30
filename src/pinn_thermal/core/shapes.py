@@ -16,7 +16,7 @@ Referencias académicas (trazabilidad R4):
   neural networks on discrete domains for conservation laws: Applications to forward and
   inverse problems. *CMAME*, 365, 113028. DOI: 10.1016/j.cma.2020.113028.
 - Tseng, Y.-H., Lin, T.-S., Hu, W.-F., & Lai, M.-C. (2023). A cusp-capturing PINN for
-  elliptic interface problems. *J. Comput. Phys.*, 488, 112359.
+  elliptic interface problems. *J. Comput. Phys.*, 491, 112359.
   DOI: 10.1016/j.jcp.2023.112359.
 - Carslaw, H. S., & Jaeger, J. C. (1959). *Conduction of Heat in Solids* (2nd ed.).
   Oxford University Press, ISBN 978-0198533689.

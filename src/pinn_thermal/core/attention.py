@@ -52,14 +52,18 @@ class BaseAttention(ABC):
         """Actualiza los pesos de forma cerrada a partir del residuo al cuadrado sin gradiente."""
 
     def summary(self) -> dict[str, dict[str, float]]:
-        return {
-            key: {
-                "min": float(self.weight(key).min()),
-                "max": float(self.weight(key).max()),
-                "mean": float(self.weight(key).mean()),
-            }
-            for key in self.state
-        }
+        stats: dict[str, dict[str, float]] = {}
+        for key in self.state:
+            w = self.weight(key)
+            if w.numel() == 0:
+                stats[key] = {"min": 1.0, "max": 1.0, "mean": 1.0}
+            else:
+                stats[key] = {
+                    "min": float(w.min()),
+                    "max": float(w.max()),
+                    "mean": float(w.mean()),
+                }
+        return stats
 
     def state_dict(self) -> dict[str, Any]:
         return {
@@ -90,6 +94,8 @@ class ResidualBasedAttention(BaseAttention):
 
     def update(self, key: str, squared_residual: torch.Tensor) -> None:
         r2 = squared_residual.detach().reshape(-1, 1)
+        if r2.numel() == 0:
+            return
         r = torch.sqrt(r2.clamp_min(0.0))
         denom = r.max().clamp_min(torch.finfo(r.dtype).tiny)
         self.state[key] = self.decay * self.state[key] + self.rate * r / denom
@@ -102,10 +108,14 @@ class SelfAdaptiveAttention(BaseAttention):
 
     def weight(self, key: str) -> torch.Tensor:
         st = self.state[key]
+        if st.numel() == 0:
+            return st
         return st / st.mean().clamp_min(torch.finfo(st.dtype).tiny)
 
     def update(self, key: str, squared_residual: torch.Tensor) -> None:
         r2 = squared_residual.detach().reshape(-1, 1)
+        if r2.numel() == 0:
+            return
         denom = r2.mean().clamp_min(torch.finfo(r2.dtype).tiny)
         self.state[key] = self.state[key] + self.rate * r2 / denom
 

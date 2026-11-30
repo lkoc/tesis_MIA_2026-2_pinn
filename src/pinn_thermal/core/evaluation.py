@@ -8,7 +8,7 @@ Contiene tres componentes desacoplados:
 
 Referencias académicas (trazabilidad R4 para auditoría de interfaces):
 - Tseng, Y.-H., Lin, T.-S., Hu, W.-F., & Lai, M.-C. (2023). A cusp-capturing PINN for
-  elliptic interface problems. *J. Comput. Phys.*, 488, 112359.
+  elliptic interface problems. *J. Comput. Phys.*, 491, 112359.
   DOI: 10.1016/j.jcp.2023.112359 (evita el subgradiente ``abs'(0)=0`` en ``phi=0``).
 - Jagtap, A. D., Kharazmi, E., & Karniadakis, G. E. (2020). Conservative physics-informed
   neural networks on discrete domains for conservation laws. *CMAME*, 365, 113028.
@@ -67,7 +67,9 @@ class ErrorMetrics:
         hot: np.ndarray,
     ) -> dict[str, Any]:
         hot_indices = np.flatnonzero(hot)
-        idx = hot_indices[int(np.argmax(T[hot]))]
+        if len(hot_indices) == 0:
+            hot_indices = np.arange(len(T))
+        idx = int(hot_indices[int(np.argmax(T[hot_indices]))])
         summary: dict[str, Any] = {
             "Tmax_C": float(T[idx]),
             "hotspot_xy": [float(xy[idx, 0]), float(xy[idx, 1])],
@@ -98,6 +100,8 @@ class ErrorMetrics:
     ) -> dict[str, Any]:
         """Calcula errores globales, percentiles y errores desagregados por región."""
         hot = cls.hot_mask(labels, conductor_ids)
+        if not np.any(hot):
+            hot = np.ones(len(labels), dtype=bool)
         error = T - reference
         pred = cls.temperature_summary(T, xy, labels, weights, names, conductor_ids, hot)
         ref = cls.temperature_summary(reference, xy, labels, weights, names, conductor_ids, hot)

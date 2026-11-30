@@ -4,11 +4,11 @@
 \section{INTRODUCCIÓN}
 \label{sec:diagnostico}
 
-La máxima demanda del Sistema Eléctrico Interconectado Nacional (SEIN) pasó de \SI{4579}{\mega\watt} en 2010 a \SI{7942}{\mega\watt} en 2025. En el mismo periodo, la participación conjunta de la generación solar y eólica aumentó hasta 9,5\,\pct{}. Estas tendencias elevan la exigencia de transportar energía y aprovechar la capacidad disponible de la red \parencites{minem2025anuario2024}{minem2025indicadoresDiciembre}{coesMaximaDemanda}{iea2025transmissiongrid}.
+La máxima demanda del Sistema Eléctrico Interconectado Nacional (SEIN) pasó de \SI{4579}{\mega\watt} en 2010 a \SI{7942}{\mega\watt} en 2025. En el mismo periodo, la participación conjunta de la generación solar y eólica aumentó hasta 9,5\,\pct{}. Estas tendencias elevan la exigencia de transportar energía y aprovechar la capacidad disponible de las redes eléctricas \parencites{minem2025anuario2024}{minem2025indicadoresDiciembre}{coesMaximaDemanda}{iea2025transmissiongrid}.
 
-Los cables enterrados participan en redes colectoras renovables y enlaces urbanos. Su capacidad térmica depende del arreglo del cable, el lecho de asiento, el suelo de relleno y el suelo nativo. La ampacidad $I_{\max}$ es la corriente máxima que mantiene $T_{\max}$ por debajo del límite térmico admisible $T_{\mathrm{lim}}$ \parencites[cláusulas~4--5]{iec60287}[3--5]{enescu2020}. La conductividad térmica $k(x,y)$ puede variar por humedad, estratos y interfaces; por ello, la simplificación homogénea puede ocultar zonas locales de baja disipación \parencite[1,6--7]{khumalo2025}.
+Los cables enterrados participan en redes colectoras renovables y enlaces urbanos. Su capacidad térmica depende del arreglo del cable, el lecho de asiento, el suelo de relleno y el suelo nativo. La ampacidad $I_{\max}$ es la corriente máxima que mantiene $T_{\max}$ por debajo del límite térmico admisible $T_{\mathrm{lim}}$ \parencites[cláusulas~4--5]{iec60287}[3--5]{enescu2020}. La conductividad térmica $k(x,y)$ varía con la humedad, los estratos y las interfaces. Al reducirla a un valor único, la representación homogénea omite zonas locales de baja disipación \parencite[1,6--7]{khumalo2025}.
 
-Los métodos FEM representan geometría y propiedades espaciales, pero requieren construir, mallar y verificar cada escenario. Las PINN ofrecen una formulación alternativa que incorpora la ecuación gobernante en el entrenamiento mediante residuos físicos \parencite{raissi2019}. Este estudio evaluará si una PINN puede aproximar el campo térmico en dominios multimateriales sin usar temperaturas FEM como etiquetas de entrenamiento.
+Los métodos FEM representan geometría y propiedades espaciales, pero requieren construir, mallar y verificar cada escenario. Las PINN ofrecen una formulación alternativa que incorpora la ecuación gobernante en el entrenamiento mediante residuos físicos \parencite{raissi2019}. Este estudio evalúa si una PINN aproxima el campo térmico en dominios multimateriales sin usar temperaturas FEM como etiquetas de entrenamiento.
 
 \begin{figure}[htbp]
 \centering
@@ -58,7 +58,7 @@ Los métodos FEM representan geometría y propiedades espaciales, pero requieren
 \label{fig:demanda-expansion-red-peru}
 \end{figure}
 
-La generación renovable también modifica la ubicación de la carga. En 2025, la participación solar y eólica alcanzó 9,5\,\pct{}, frente a un valor cercano a cero en 2010 \parencite[cuadro~4]{minem2025indicadoresDiciembre}. Las plantas requieren redes colectoras enterradas y los enlaces urbanos incorporan circuitos subterráneos. La Central Punta Lomitas ilustra la escala de los colectores, mientras proyectos urbanos como Chavarría--Santa Rosa--Carapongo muestran que el problema no se limita a la generación renovable \parencite{coes2021puntaLomitasEO}{coes2022planTransmision20232032}. La Figura~\ref{fig:participacion-renovable-peru} conserva esta evolución.
+La Figura~\ref{fig:demanda-expansion-red-peru} permite comparar el crecimiento paralelo de la demanda y la longitud troncal; el contraste sostiene que la expansión de infraestructura no ha seguido exactamente el ritmo de carga. La generación renovable también modifica la ubicación de la carga. En 2025, la participación solar y eólica alcanzó 9,5\,\pct{}, frente a un valor cercano a cero en 2010 \parencite[cuadro~4]{minem2025indicadoresDiciembre}. Las plantas requieren redes colectoras enterradas y los enlaces urbanos incorporan circuitos subterráneos. La Central Punta Lomitas ilustra la escala de los colectores, mientras proyectos urbanos como Chavarría--Santa Rosa--Carapongo muestran que el problema no se limita a la generación renovable \parencite{coes2021puntaLomitasEO}{coes2022planTransmision20232032}. La Figura~\ref{fig:participacion-renovable-peru} conserva esta evolución.
 
 \begin{figure}[htbp]
 \centering
@@ -89,7 +89,7 @@ Las propiedades térmicas del suelo influyen directamente en la ampacidad. Estud
 \label{fig:resistividad-ampacidad-casos}
 \end{figure}
 
-La dificultad no se limita a conocer la conductividad del suelo. También depende de su ubicación, del tamaño de las zonas heterogéneas y de la representación utilizada. El modelo homogéneo es rápido, pero puede ocultar una zona local de baja disipación. FEM representa geometrías y discontinuidades, aunque implica construir y verificar una malla por escenario. La brecha es determinar cuándo y cuánto cambian $T(x,y)$, $T_{\max}$ e $I_{\max}$ frente a un comparador homogéneo equivalente.
+La dificultad no se limita a conocer la conductividad del suelo. También depende de su ubicación, del tamaño de las zonas heterogéneas y de la representación utilizada. La representación homogénea reduce el entorno a un valor equivalente y omite una zona local de baja disipación. FEM representa geometrías y discontinuidades, pero exige construir y verificar una malla por escenario. La brecha consiste en determinar cuándo y cuánto cambian $T(x,y)$, $T_{\max}$ e $I_{\max}$ frente a un comparador homogéneo equivalente.
 
 \begin{figure}[htbp]
 \centering
@@ -106,6 +106,8 @@ La dificultad no se limita a conocer la conductividad del suelo. También depend
 \label{fig:brecha}
 \end{figure}
 
+La Figura~\ref{fig:brecha} organiza la causa técnica y operacional de la brecha: el entorno heterogéneo y la simplificación homogénea convergen en una decisión térmica incierta.
+
 \section{IDENTIFICACIÓN Y DESCRIPCIÓN DEL PROBLEMA DE ESTUDIO}
 \label{sec:planteamiento-problema}
 
@@ -113,7 +115,7 @@ El problema real aparece cuando una estimación térmica insuficiente sustenta d
 
 El problema subyacente consiste en establecer, de manera reproducible, cómo el contraste, el patrón, la extensión y la proximidad de las heterogeneidades modifican $T(x,y)$, $T_{\max}$ e $I_{\max}$ frente a un entorno homogéneo equivalente \parencites[4--6]{enescu2021}[93--99]{cigre2025}. El problema técnico consiste en diseñar una formulación PINN multimaterial que represente $k(x,y)$, aproxime el campo térmico y documente su exactitud, consistencia física y robustez.
 
-El objeto de estudio es el arreglo cables--entorno térmico. La unidad de análisis será una sección transversal 2D con cables XLPE, suelo nativo, lecho de asiento y suelo de relleno. El artefacto será el producto tecnológico evaluado; no se confundirá con el objeto físico.
+El objeto de estudio es el arreglo cables--entorno térmico. La unidad de análisis será una sección transversal 2D con cables XLPE, suelo nativo, lecho de asiento y suelo de relleno. El artefacto constituye el producto tecnológico evaluado y representa el objeto físico mediante una formulación computacional.
 
 \subsection{ANTECEDENTES BIBLIOGRÁFICOS}
 \label{sec:antecedentes}
@@ -142,17 +144,36 @@ Las bases históricas incluyen los métodos clásicos de resistencia térmica y 
 
 \subsubsection{SÍNTESIS CRÍTICA Y ALCANCE}
 
-La Tabla~\ref{tab:antecedentes-cronologia} muestra que FEM, los circuitos térmicos y las PINN cumplen funciones distintas. FEM puede representar el campo y sirve como referencia; los métodos analíticos sirven para casos simples y verificación; las PINN integran la PDE y las interfaces en una sola formulación. Ningún antecedente acredita por sí solo una PINN para cables con contraste extremo.
+La Tabla~\ref{tab:antecedentes-cronologia} muestra que FEM, los circuitos térmicos y las PINN cumplen funciones distintas. La Tabla~\ref{tab:antecedentes-comparativos} relaciona el límite de cada familia de métodos con una decisión verificable del estudio: FEM representa el campo y sirve como referencia; los métodos analíticos sirven para casos simples y verificación; las PINN integran la PDE y las interfaces en una sola formulación. Ningún antecedente acredita por sí solo una PINN para cables con contraste extremo.
+
+\begingroup\footnotesize\setlength{\tabcolsep}{3pt}
+\begin{longtable}{L{2.4cm}L{3.4cm}L{3.8cm}L{3.9cm}}
+\caption{Comparación crítica de antecedentes y consecuencias para el diseño. Fuente: Elaboración propia.}
+\label{tab:antecedentes-comparativos}\\
+\toprule
+\textbf{Familia de métodos} & \textbf{Geometría y datos} & \textbf{Límite para el estudio} & \textbf{Decisión metodológica} \\
+\midrule\endfirsthead
+\toprule
+\textbf{Familia de métodos} & \textbf{Geometría y datos} & \textbf{Límite para el estudio} & \textbf{Decisión metodológica} \\
+\midrule\endhead
+\bottomrule\endfoot
+Circuitos térmicos e IEC \parencites{neher1957}{iec60287} & Pérdidas y resistencias equivalentes. & Un promedio no identifica el efecto de una inclusión localizada. & Usar IEC solo si coinciden supuestos y declarar el comparador homogéneo. \\
+FEM para cables \parencites{aras2005}{oclon2015}{kim2025} & Secciones multicapa y geometrías explícitas. & Un resultado depende de dominio, contornos y pérdidas. & Construir referencias independientes y verificar malla. \\
+Red supervisada con FEM \parencite{aldulaimi2024} & Temperaturas generadas numéricamente. & Depende de datos etiquetados y del dominio de entrenamiento. & Mantener $w_d=0$ y reservar FEM para evaluar. \\
+PINN térmicas \parencites{xing2023}{pan2025} & Conducción térmica con datos limitados o analíticos. & El desempeño en cables multicapa requiere verificación por arquitectura y escenario. & Comparar arquitecturas y verificar interfaces y energía. \\
+Revisiones PINN y DSR \parencites{lawal2022}{ren2025}{gregor2013} & Síntesis de entrenamiento y evaluación de artefactos. & La viabilidad conceptual no demuestra convergencia. & Congelar el piloto y confirmar con semillas nuevas. \\
+\end{longtable}
+\endgroup
 
 \subsubsection{UBICACIÓN DEL PROYECTO}
 
-El proyecto se ubica en la intersección del cálculo térmico de cables, las PINN y la ciencia del diseño. Respecto del cálculo térmico utilizará la IEC 60287 y referencias FEM; respecto de la inteligencia artificial comparará arquitecturas implementadas; respecto de DSR entregará un artefacto, evidencia y principios de diseño. Los proyectos urbanos y renovables aportan contexto regional: Punta Lomitas, Palián, el plan de transmisión, el diagnóstico COES, Osinergmin y la generación renovable descrita por el MINEM y OLACDE \parencites{coes2021puntaLomitasEO}{coes2022planTransmision20232032}{coes2022puntaLomitasExpansion}{coes2023diagnostico20252034}{osinergmin2024puntaLomitas}{engie2023puntaLomitas}{proinversion2026palian}{minem2024nuevasRER}{minem2025nuevasCentrales}{olade2025generacionALC2024}. Esta contextualización no sustituye la referencia técnica, sino que identifica el alcance de la aplicación.
+El proyecto se ubica en la intersección del cálculo térmico de cables, las PINN y la ciencia del diseño. Respecto del cálculo térmico utiliza la IEC 60287 y referencias FEM; respecto de la inteligencia artificial compara arquitecturas implementadas; respecto de DSR entrega un artefacto, evidencia y principios de diseño. Los proyectos urbanos y renovables aportan contexto regional: Punta Lomitas, Palián, el plan de transmisión, el diagnóstico COES, Osinergmin y la generación renovable descrita por el MINEM y OLADE \parencites{coes2021puntaLomitasEO}{coes2022planTransmision20232032}{coes2022puntaLomitasExpansion}{coes2023diagnostico20252034}{osinergmin2024puntaLomitas}{engie2023puntaLomitas}{proinversion2026palian}{minem2024nuevasRER}{minem2025nuevasCentrales}{olade2025generacionALC2024}. Los casos regionales identifican el campo de aplicación; las decisiones técnicas se sustentan en datos físicos y referencias verificables.
 
 \subsection{FORMULACIÓN DEL PROBLEMA}
 
 \subsubsection{PROBLEMA GENERAL}
 
-En el arreglo cables--entorno térmico, la heterogeneidad del suelo nativo, el lecho de asiento y el relleno puede modificar $T(x,y)$, $T_{\max}$ e $I_{\max}$ respecto de una representación homogénea equivalente \parencites[4--6]{enescu2021}[93--99]{cigre2025}. Se necesita una formulación reproducible que represente $k(x,y)$, estime el campo térmico y documente exactitud, consistencia física y robustez.
+En el arreglo cables--entorno térmico, la heterogeneidad del suelo nativo, el lecho de asiento y el relleno modifica $T(x,y)$, $T_{\max}$ e $I_{\max}$ respecto de una representación homogénea equivalente \parencites[4--6]{enescu2021}[93--99]{cigre2025}. Se necesita una formulación reproducible que represente $k(x,y)$, estime el campo térmico y documente exactitud, consistencia física y robustez.
 
 \subsubsection{PROBLEMAS ESPECÍFICOS}
 
@@ -163,13 +184,20 @@ En el arreglo cables--entorno térmico, la heterogeneidad del suelo nativo, el l
 \item No se han identificado las condiciones que producen discrepancia relevante de ampacidad frente a una representación homogénea equivalente.
 \end{enumerate}
 
+\subsubsection{PREGUNTA DE INVESTIGACIÓN}
+\label{subsec:pregunta-investigacion}
+
+¿En qué condiciones el contraste, el patrón, la extensión y la proximidad de las heterogeneidades térmicas modifican $T(x,y)$, $T_{\max}$ e $I_{\max}$ respecto de una representación homogénea equivalente y superan los umbrales de relevancia definidos?
+
+La Figura~\ref{fig:articulacion-problemas-especificos} hace visible cómo PE1--PE4 se vuelven una secuencia de especificación, referencias, escenarios y ampacidad.
+
 \begin{figure}[htbp]
 \centering
-\begin{tikzpicture}[problema/.style={draw,rounded corners=3pt,minimum height=1.9cm,text width=3.8cm,align=center,font=\small},flujo/.style={-{Stealth[length=3mm]},thick}]
+\begin{tikzpicture}[problema/.style={draw,rounded corners=3pt,minimum height=1.9cm,text width=3.25cm,align=center,font=\small},flujo/.style={-{Stealth[length=3mm]},thick}]
 \node[problema,fill=lightgray](pe1){\textbf{PE1}\\Representación física no formalizada};
-\node[problema,fill=lightblue,right=0.6cm of pe1](pe2){\textbf{PE2}\\Referencias no integradas};
-\node[problema,fill=green!10,right=0.6cm of pe2](pe3){\textbf{PE3}\\Escenarios no trazables};
-\node[problema,fill=yellow!15,right=0.6cm of pe3](pe4){\textbf{PE4}\\Discrepancia de ampacidad no identificada};
+\node[problema,fill=lightblue,right=0.45cm of pe1](pe2){\textbf{PE2}\\Referencias no integradas};
+\node[problema,fill=green!10,right=0.45cm of pe2](pe3){\textbf{PE3}\\Escenarios no trazables};
+\node[problema,fill=yellow!15,right=0.45cm of pe3](pe4){\textbf{PE4}\\Discrepancia de ampacidad no identificada};
 \draw[flujo](pe1)--(pe2);\draw[flujo](pe2)--(pe3);\draw[flujo](pe3)--(pe4);
 \end{tikzpicture}
 \caption{Articulación secuencial de los problemas específicos. Fuente: Elaboración propia.}
@@ -186,4 +214,4 @@ La justificación práctica es reducir decisiones térmicamente inseguras o exce
 
 El alcance comprende conducción bidimensional estacionaria en cables XLPE enterrados, heterogeneidades del suelo y comparaciones heterogénea--homogénea. Las referencias serán soluciones analíticas, manufacturadas, FEM convergentes y casos publicados con datos suficientes.
 
-Las limitaciones son: no se realizará validación experimental de campo; no se resolvían fenómenos transitorios completos ni corrientes de pantalla; no se certificará una instalación real; y los casos publicados solo se usarán cuantitativamente si sus datos permiten una reproducción declarada.
+Las limitaciones comprenden cuatro aspectos. El estudio se limita a conducción bidimensional estacionaria, sin validación experimental de campo ni certificación de una instalación real. También omite fenómenos transitorios completos y corrientes de pantalla. Los casos publicados entran en el análisis cuantitativo solo cuando sus datos permiten una reproducción documentada.

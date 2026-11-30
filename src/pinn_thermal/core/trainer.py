@@ -10,6 +10,18 @@ Soporta:
   3. ``chain_from`` con ``chain_mode="residual"|"feature"`` (encadenamiento directo sobre un modelo previo).
   4. Inicialización por modelo discreto (`RBFFDInitializer` o `FEMInitializer`).
 - Emisión uniforme de artefactos ``SolutionArtifact`` compatibles con Jupyter y Streamlit.
+
+Referencias académicas (trazabilidad R4):
+- Kingma, D. P., & Ba, J. (2015). Adam: A method for stochastic optimization. *ICLR 2015*
+  (arXiv:1412.6980; optimizador de primera fase).
+- Loshchilov, I., & Hutter, F. (2017). SGDR: Stochastic gradient descent with warm
+  restarts. *ICLR 2017* (arXiv:1608.03983; planificación ``CosineAnnealingLR``).
+- Liu, D. C., & Nocedal, J. (1989). On the limited memory BFGS method for large scale
+  optimization. *Math. Program.*, 45(1-3), 503-528. DOI: 10.1007/BF01589116
+  (método L-BFGS en ``torch.optim.LBFGS``).
+- Byrd, R. H., Lu, P., Nocedal, J., & Zhu, C. (1995). A limited memory algorithm for bound
+  constrained optimization. *SIAM J. Sci. Comput.*, 16(5), 1190-1208.
+  DOI: 10.1137/0916069 (referencia de optimización L-BFGS cuasi-Newton).
 """
 
 from __future__ import annotations
@@ -851,7 +863,12 @@ class PINNTrainer:
             "study": cfg.study,
         }
         if objective.attention is not None:
-            result["attention_weights"] = objective.attention.summary()
+            try:
+                result["attention_weights"] = objective.attention.summary()
+            except Exception as exc:
+                if status == "completed":
+                    raise
+                result["attention_weights_error"] = f"{type(exc).__name__}: {exc}"
         if monitor is not None:
             result["accuracy_stop"] = monitor.summary()
         if div_guard is not None:

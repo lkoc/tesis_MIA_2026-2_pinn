@@ -2,6 +2,10 @@
 
 Las soluciones de referencia por elementos finitos de `PINN_V4` emplean **Gmsh + DolfinX + PETSc MUMPS** con elementos cuadráticos de Lagrange (**P2**).
 
+> **Trazabilidad académica y licencias (R4)**:
+> - **FEniCSx / DOLFINx** (licencia `LGPL-3.0-or-later`): Baratta, I. A., Dean, J. P., Dokken, J. S., Habera, M., Hale, J. S., Richardson, C. N., Rognes, M. E., Scroggs, M. W., Sime, N., & Wells, G. N. (2023). *DOLFINx: The next generation FEniCS problem solving environment*. Zenodo, DOI `10.5281/zenodo.10447666`.
+> - **Gmsh** (licencia `GPL-2.0-or-later`): Geuzaine, C., & Remacle, J.-F. (2009). *Gmsh: A 3-D finite element mesh generator with built-in pre- and post-processing facilities*. *Int. J. Numer. Methods Eng.*, 79(11), 1309–1331, DOI `10.1002/nme.2579`.
+
 ## 1. Diseño Libre de PyTorch en el Trabajador FEM
 
 El paquete separa intencionalmente:

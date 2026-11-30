@@ -97,6 +97,9 @@ Cuando un LLM use esta guía, debe aplicar estas reglas antes de generar el text
 16. Agregar nuevas fuentes solo si son necesarias; deben existir realmente y tener URL, DOI o ISBN verificado.
 17. Evitar autorreferencias repetidas como `en esta tesis`; preferir `esta investigación`, `el estudio`, `el análisis`, `el modelo`, `el artefacto` o formas impersonales según el sujeto lógico.
 18. No llamar `mediciones` a cálculos, estimaciones, registros computacionales o valores tomados de fuentes bibliográficas si no existe levantamiento directo de campo.
+19. Aplicar los criterios de `Redacción natural y afirmativa`: declarar decisiones, concentrar los límites reales, evitar disculpas metodológicas y usar negaciones solo cuando aporten precisión.
+20. Usar `antes de` para una secuencia temporal real, no para una cautela anticipada; usar dos puntos y conectores solo cuando cumplan una función lógica.
+21. No alterar límites, cifras, criterios ni incertidumbres para mejorar un puntaje de detector. La calidad humana del texto se evalúa por claridad, verdad, trazabilidad y coherencia.
 
 Salida esperada del LLM:
 
@@ -596,7 +599,7 @@ Preferir:
 Reglas de registro:
 
 - usar tercera persona o forma impersonal.
-- usar artículos en los sustantivos, es decir evitar la omisión de artpiculos que hacen parefer falsa u automatizadas una redacción
+- usar artículos en los sustantivos; evitar su omisión, porque produce una redacción incompleta o automatizada.
 - preferir verbos concretos: `analiza`, `evalúa`, `compara`, `estima`, `registra`, `verifica`.
 - evitar expresiones conversacionales: `básicamente`, `en realidad`, `obviamente`, `de alguna manera`.
 - evitar metáforas si existe una expresión técnica simple.
@@ -620,6 +623,212 @@ Antes:
 Después:
 
 > El modelo se considerará estable si la variación de $\Tmax$ entre semillas permanece dentro del criterio definido.
+
+## Redacción natural y afirmativa
+
+El objetivo de una redacción natural no es ocultar herramientas, simular una voz ajena ni vencer detectores de IA. El objetivo es expresar con precisión la decisión académica, su razón y su consecuencia dentro de la investigación.
+
+Una afirmación debe seguir, cuando corresponda, esta secuencia:
+
+1. identificar el sujeto o la acción;
+2. declarar la decisión o el criterio;
+3. explicar la razón técnica;
+4. indicar el efecto verificable.
+
+Usar esta estructura para reemplazar el lenguaje defensivo por afirmaciones responsables. Una limitación real debe conservarse cuando cambia la interpretación de los resultados, pero se expresa una vez y en términos positivos de alcance, dominio o criterio. No debe repetirse como disculpa, negación o advertencia posterior.
+
+Mantener la frontera entre certeza y cautela. Una acción decidida se afirma en presente o futuro según el plan; una hipótesis se formula como relación contrastable; una incertidumbre se declara solo cuando existe una razón metodológica concreta.
+
+### Afirmar decisiones, criterios y alcances
+
+La redacción debe declarar lo que se hará y cómo se evaluará. No debe anticipar un resultado como si ya estuviera demostrado, pero tampoco debe presentar una decisión metodológica como una excusa o una falta de capacidad.
+
+Evitar frases abiertas por una negación defensiva:
+
+> No se pretende demostrar que la PINN sustituya a FEM.
+
+Preferir una formulación positiva y delimitada:
+
+> El estudio compara la PINN con FEM como referencia independiente dentro del dominio definido.
+
+Evitar una cascada de límites:
+
+> No se realizará validación experimental, no se resolverán fenómenos transitorios completos, no se certificará una instalación y no se usarán datos incompletos.
+
+Preferir una definición directa del alcance:
+
+> La validación comprende cálculos bidimensionales estacionarios y registros computacionales reproducibles. Los casos publicados ingresan al análisis cuando sus datos permiten reconstruir la geometría, los contornos y las pérdidas.
+
+Una limitación necesaria no debe desaparecer. Debe reunirse en el punto donde define el alcance, formularse de manera positiva y no repetirse en cada capítulo.
+
+### Uso de negaciones
+
+La negación es válida cuando expresa una restricción lógica, una condición de seguridad, una regla de exclusión o una ausencia material para el argumento. En los demás casos, redactar la proposición afirmativa equivalente.
+
+Evitar:
+
+> No se completarán datos faltantes atribuyéndolos al artículo.
+
+Preferir:
+
+> Los datos faltantes se conservan como registros incompletos y solo se incorporan al análisis cuando existe una fuente verificable.
+
+Evitar:
+
+> El caso no se aceptará si las cinco semillas no cumplen el criterio.
+
+Preferir:
+
+> El caso alcanza el estado aceptado cuando las cinco semillas cumplen el criterio y los controles físicos.
+
+Evitar:
+
+> Los resultados no garantizan una resistencia térmica equivalente.
+
+Preferir:
+
+> El promedio por área aporta una referencia reproducible; la comparación evalúa por separado la resistencia térmica y la temperatura máxima dentro de la región estudiada.
+
+La segunda versión solo es aceptable si conserva el significado técnico de la primera. Si la negación expresa un límite matemático o normativo esencial, mantenerla sin añadir una explicación defensiva o una segunda negación.
+
+### Secuencias con `antes de`, `solo` y condicionales
+
+La expresión `antes de` debe indicar una relación temporal real, no servir como advertencia previa ni como excusa de método. Cuando describe una regla de aceptación, preferir el criterio directo.
+
+Evitar:
+
+> Antes de autorizar un gasto, se verificará el monto asignado al rubro.
+
+Preferir:
+
+> Cada gasto se registra contra el rubro y se autoriza con el monto asignado.
+
+Evitar:
+
+> Antes de confirmar resultados, se justificarán y versionarán los cambios de reglas.
+
+Preferir:
+
+> Cada cambio de regla se registra, se justifica técnicamente y queda versionado en el expediente de confirmación.
+
+Evitar:
+
+> Si aparece una restricción, se reprogramará la actividad.
+
+Preferir:
+
+> El registro mensual identifica la restricción y asigna la actividad a una nueva fecha de ejecución o a la reserva aprobada.
+
+La palabra `solo` también requiere una función precisa. Usar `solo` para una exclusión real, no para debilitar una decisión o justificarla.
+
+Evitar:
+
+> El artefacto solo podrá usarse como referencia preliminar.
+
+Preferir:
+
+> El artefacto se evalúa dentro del dominio geométrico y físico declarado en el protocolo.
+
+### Dos puntos y conectores
+
+Los dos puntos deben introducir una definición, una lista, una cita o una consecuencia inmediata. No deben encadenar disclaimers ni reemplazar una oración completa.
+
+Evitar:
+
+> La limitación es: no existe validación de campo, no se resuelven casos transitorios y no se certifica la instalación.
+
+Preferir:
+
+> El alcance comprende la validación numérica del caso bidimensional estacionario. La extensión al régimen transitorio, a una campaña de campo o a la certificación de una instalación constituye trabajo posterior.
+
+Evitar:
+
+> La Tabla organiza los riesgos: además, permite prevenirlos: por tanto, asegura continuidad.
+
+Preferir:
+
+> La Tabla ordena cada riesgo, su prevención y su respuesta de continuidad. Esta relación permite intervenir durante la ejecución sin cambiar los criterios físicos.
+
+Los conectores deben mostrar una relación entre dos ideas. Si la relación ya es directa, usar un punto seguido y dejar que el verbo explique la secuencia. Evitar cadenas como:
+
+- `además`, `por ello`, `en consecuencia` y `por tanto` en tres oraciones consecutivas.
+- `cabe señalar que`, `es importante mencionar que` y `conviene indicar que` cuando no introducen información nueva.
+- `por un lado`, `por otro lado` y `sin embargo` en pares repetidos dentro del mismo párrafo.
+
+### Artículos, sujeto y verbos concretos
+
+Las oraciones deben conservar los artículos que orientan al sustantivo. La omisión de artículos vuelve el texto telegráfico y puede ocultar el sujeto responsable.
+
+Evitar:
+
+> Plan organiza cronograma, presupuesto y riesgos.
+
+Preferir:
+
+> El plan organiza el cronograma, el presupuesto y la gestión de riesgos.
+
+Preferir verbos que indiquen una acción verificable:
+
+- `autoriza`, `registra`, `contrasta`, `clasifica`, `versiona`;
+- `reprograma`, `conserva`, `rechaza`, `acepta`, `repite`;
+- `calcula`, `estima`, `compara`, `verifica`, `documenta`.
+
+Evitar verbos que prometen un resultado antes de observarlo o que diluyen la acción:
+
+- `podría demostrar`, `eventualmente permitiría`, `de alguna forma facilitará`;
+- `se encargará de`, `se buscará lograr`, `se intentará conseguir`.
+
+Preferir:
+
+> El protocolo clasifica la arquitectura con los criterios declarados.
+
+Evitar:
+
+> El protocolo eventualmente permitirá lograr una selección adecuada.
+
+### Variación sintáctica con función
+
+Una escritura natural no requiere alterar arbitrariamente todas las oraciones. Requiere que la forma sintáctica corresponda a la función del párrafo.
+
+Usar cuatro patrones básicos:
+
+1. `decisión + criterio`: `El caso se acepta cuando las cinco semillas cumplen el umbral.`
+2. `causa + consecuencia`: `La convergencia FEM define la referencia; por tanto, el caso conserva una base numérica independiente.`
+3. `condición + acción`: `Si el piloto activa la reserva, el gasto se registra contra el rubro correspondiente.`
+4. `dato + interpretación`: `El cronograma concentra el piloto en noviembre y diciembre de 2026, periodo en el que se cierra la decisión F2.`
+
+Evitar repetir al inicio de todas las oraciones `El estudio`, `La Tabla`, `La Figura`, `El capítulo` o `Además`. Cambiar el sujeto solo cuando exista otro sujeto lógico: la evidencia, el criterio, el hito, la reserva, el artefacto o el protocolo.
+
+No introducir variación mediante sinónimos inexactos, rupturas artificiosas ni cambios de tiempo verbal. La coherencia técnica tiene prioridad sobre la diversidad superficial.
+
+### Patrones que deben evitarse
+
+- `Antes de afirmar...` seguido de una explicación defensiva. Usar el criterio de aceptación directamente.
+- `No se pretende...`, `no se busca...` y `no se puede afirmar...` como disculpa. Declarar el dominio del estudio.
+- `No obstante, cabe señalar...` cuando la advertencia no cambia la interpretación. Eliminar la frase o integrar la excepción en la oración anterior.
+- `La Tabla no reemplaza...` como disclaimer repetido. Explicar una vez qué organiza la tabla y cómo se usa en la decisión.
+- `Puede que`, `posiblemente` y `eventualmente` sin incertidumbre identificada. Formular la hipótesis con una condición o un umbral.
+- `Se requiere`, `se debe` y `es necesario` sin actor. Identificar la regla, el responsable o el producto.
+- Dos puntos seguidos por tres negaciones. Convertir la lista en un párrafo de alcance o en una lista positiva de condiciones.
+- Varias oraciones con estructura idéntica. Combinar solo cuando se conserve la unidad temática y usar una oración contrastiva o condicional cuando exprese mejor la relación.
+- Adjetivos valorativos sin criterio: `sólido`, `robusto`, `óptimo`, `crítico`, `innovador`. Reemplazarlos por la propiedad medible o la razón técnica.
+
+### Revisión de una redacción afirmativa
+
+Antes de cerrar un bloque, verificar:
+
+- la primera oración declara el sujeto, la decisión o el criterio;
+- cada limitación cambia realmente la interpretación del resultado;
+- cada límite aparece una vez en la sección de alcance o criterio correspondiente;
+- `antes de` expresa una secuencia temporal y no una cautela defensiva;
+- cada uso de `no` conserva información que no puede expresarse mejor en forma afirmativa;
+- los dos puntos introducen un elemento concreto, no una cadena de excusas;
+- los conectores expresan causa, contraste o consecuencia, y no se repiten como muletillas;
+- las referencias a tablas y figuras explican su función sin duplicar su contenido;
+- los artículos y tiempos verbales se mantienen consistentes;
+- el cierre sintetiza la decisión y conecta con la sección siguiente.
+
+La revisión humana evalúa claridad, verdad, trazabilidad y coherencia. No debe alterar cifras, límites o criterios para reducir un puntaje automático ni añadir variación sintáctica sin función argumental.
 
 ## Datos, Mediciones y Registros
 
@@ -845,8 +1054,15 @@ Antes de cerrar una sección, verificar:
 - Los párrafos muy cortos se integran con ideas cercanas cuando parecen fragmentos aislados.
 - Los párrafos no tienen sangría en el primer renglón.
 - Las afirmaciones técnicas tienen fuente o justificación.
+- Las decisiones, criterios y alcances se redactan de forma afirmativa y no como disculpas metodológicas.
+- Los límites reales aparecen una vez en la sección correspondiente y no se repiten como disclaimers.
+- El uso de `antes de` expresa una secuencia temporal real.
+- Los dos puntos introducen una definición, una lista, una cita o una consecuencia concreta.
+- Las negaciones preservan una distinción necesaria y no sustituyen una proposición positiva.
+- Los artículos hacen visible el sujeto y el objeto de cada oración.
 - Las fuentes nuevas, si se agregan, tienen existencia verificada, URL y DOI o ISBN cuando corresponda.
-- Los conectores muestran relación lógica.
+- Los conectores muestran relación lógica y no forman cadenas de relleno.
+- La variación sintáctica responde a la función del párrafo, no busca ocultar patrones ni manipular detectores.
 - No hay adjetivos exagerados sin criterio.
 - La matriz de consistencia conecta las partes del plan.
 - Todas las figuras tienen fuente en el caption.

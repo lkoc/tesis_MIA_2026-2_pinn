@@ -73,6 +73,65 @@
 \DeclareLanguageMapping{spanish}{spanish-apa}
 % Compatibilidad al leer listas auxiliares generadas con citas biblatex-apa.
 \providecommand{\BLTXAPAifInParensTF}[3]{#3}
+% Las instituciones conservan el nombre completo en la bibliografia APA7 y usan siglas en las citas.
+\makeatletter
+\renewbibmacro*{cite}{%
+  \iffieldequals{namehash}{\cbx@lasthash}
+    {\setunit{\compcitedelim}%
+     \usebibmacro{cite:plabelyear+extradate}}
+    {\ifnameundef{labelname}
+       {\usebibmacro{cite:noname}%
+        \setunit{\printdelim{nameyeardelim}}%
+        \usebibmacro{cite:plabelyear+extradate}%
+        \savefield{namehash}{\cbx@lasthash}}
+       {\ifnameundef{shortauthor}
+          {\printnames{labelname}}
+          {\printnames{shortauthor}}%
+        \setunit{\printdelim{nameyeardelim}}%
+        \usebibmacro{cite:plabelyear+extradate}%
+        \savefield{namehash}{\cbx@lasthash}}}%
+     \setunit{\multicitedelim}}
+\renewbibmacro*{cite:author}{%
+  \iffieldequals{namehash}{\cbx@lasthash}
+    {\setunit{\compcitedelim}%
+     \usebibmacro{cite:plabelyear+extradate}}
+    {\ifnameundef{labelname}
+       {\usebibmacro{cite:noname}%
+        \savefield{namehash}{\cbx@lasthash}}
+       {\ifnameundef{shortauthor}
+          {\printnames{labelname}}
+          {\printnames{shortauthor}}%
+        \savefield{namehash}{\cbx@lasthash}}}%
+     \setunit{\multicitedelim}}
+\renewbibmacro*{textcite}{%
+  \iffieldequals{namehash}{\cbx@lasthash}
+    {\setunit{\compcitedelim}%
+     \usebibmacro{cite:plabelyear+extradate}}
+    {\ifbool{cbx:parens}
+       {\bibcloseparen\global\boolfalse{cbx:parens}}
+       {}%
+     \setunit{\textcitedelim}%
+     \ifnameundef{labelname}
+       {\iffieldundef{shorthand}
+          {\usebibmacro{cite:noname}%
+           \setunit{\global\booltrue{cbx:parens}%
+                    \printdelim{nonameyeardelim}%
+                    \bibopenparen}%
+           \usebibmacro{cite:plabelyear+extradate}}
+          {\usebibmacro{cite:shorthand}}}
+       {\ifnameundef{shortauthor}
+          {\printnames{labelname}}
+          {\printnames{shortauthor}}%
+        \setunit{\global\booltrue{cbx:parens}%
+                 \printdelim{nameyeardelim}%
+                 \bibopenparen}%
+        \ifnumequal{\value{citecount}}{1}
+           {\usebibmacro{prenote}}
+           {}%
+        \usebibmacro{cite:plabelyear+extradate}%
+        \savefield{namehash}{\cbx@lasthash}}%
+     \stepcounter{textcitecount}}}
+\makeatother
 \addbibresource{referencias_plan_tesis.bib}
 \setlength{\bibitemsep}{0.75\baselineskip}
 \setlength{\bibparsep}{0pt}
