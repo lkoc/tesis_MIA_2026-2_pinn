@@ -116,7 +116,7 @@ jupyter lab notebooks/
 jupyter lab notebooks_campaign/
 ```
 
-Consulta también [`notebooks/README.md`](notebooks/README.md) y [`notebooks_campaign/README.md`](notebooks_campaign/README.md) para ejecutar los *smoke tests*, cribado multi-criterio, caché FEM WSL2 y clasificación final `STRICT`.
+Consulta también [`notebooks/README.md`](notebooks/README.md), [`notebooks_campaign/README.md`](notebooks_campaign/README.md) y el documento metodológico [`notebooks_campaign/enfoque_metodologico_campana.md`](notebooks_campaign/enfoque_metodologico_campana.md) para ejecutar la verificación MMS/FEM, los *smoke tests*, el cribado multi-criterio y la clasificación final `STRICT`.
 
 Los casos creados en `frontend/workspace/user_cases/` y las soluciones guardadas en `frontend/workspace/runs/` mediante Jupyter o CLI aparecen automáticamente en el comparador de Streamlit (y viceversa).
 
@@ -131,6 +131,20 @@ Los casos creados en `frontend/workspace/user_cases/` y las soluciones guardadas
 - [`docs/transferencia_y_compatibilidad.md`](docs/transferencia_y_compatibilidad.md): reanudación, pesos compatibles, transferencia funcional y encadenamiento `ChainedPINN`.
 - [`docs/aceleracion_y_paralelismo.md`](docs/aceleracion_y_paralelismo.md): uso de GPU/XPU/NPU/CPU y paralelismo multi-proceso.
 - [`docs/instalacion_fenicsx.md`](docs/instalacion_fenicsx.md): configuración de FEniCSx vía WSL2 (estado actual), Linux nativo o Docker.
+- [`notebooks_campaign/enfoque_metodologico_campana.md`](notebooks_campaign/enfoque_metodologico_campana.md): enfoque metodológico completo de las Etapas `00`–`05` para la tesis (embudo multifidelidad, MMS, independencia de malla FEM $P_2$ con GCI, cribado dual, control multi-semilla, bloques adaptativos y bibliografía con DOIs).
+
+---
+
+## Enfoque Metodológico de la Campaña Experimental (Cuadernos `00`–`05`)
+
+La campaña computacional adopta un **diseño secuencial en embudo multifidelidad** (*successive halving*, Li et al., 2018; Wang et al., 2023) documentado íntegramente en [`notebooks_campaign/enfoque_metodologico_campana.md`](notebooks_campaign/enfoque_metodologico_campana.md):
+
+1. **Etapa `00` — Verificación de código (MMS), validación de FEniCSx e independencia de malla FEM $P_2$**: valida las expresiones analíticas mediante MMS (Salari & Knupp, 2000; Oberkampf & Roy, 2010) y ejecuta FEM $P_2$ en WSL2 (Gmsh + DOLFINx/MUMPS) con refinamiento geométrico progresivo $L_1 \to L_8$ ($r_{\text{nom}} = 1.65 \approx 2.72\times$ celdas/DOF en 2D, acotado por `2M` DOFs), exigiendo simultáneamente $\text{NRMSE} < 0.125\,\%$ y $|\Delta T_{\max}| < 0.025\text{ K}$ sobre `problem.evaluation()` (`MESH_SAFETY_FACTOR = 0.5`, $2\times$ más estricto que el umbral `STRICT` pedido a las PINN). Al converger un par $(L_k, L_{k+1})$, **retiene la malla menor $L_k$** y reporta $r_{\text{eff}}$ más el **GCI de Roache/Celik** bajo **ASME V&V 20-2009** (Roache, 1994, 1998; Celik et al., 2008). Con `INCLUDE_ANALYTIC_IN_FEM_AUDIT = True` (predeterminado), también **valida el propio solver FEniCSx $P_2$** frente a las 9 soluciones analíticas exactas (`FEM vs Exacta`), mientras que en las Etapas `01`–`05` las redes PINN continúan evaluándose siempre contra la solución analítica exacta cuando existe.
+2. **Etapa `01` — *Smoke test* de estabilidad (`10` arquitecturas $\times$ `4` casos pivote)**: evalúa factibilidad inicial (`1200 Adam + 10 L-BFGS`, muestreo focalizado cada 100 pasos y `DivergenceGuard`; Wu et al., 2023).
+3. **Etapa `02` — Cribado dual (`with_energy` vs. `no_energy`) y poda acotada**: ejecuta ablación del balance energético en `4000 Adam + 200 L-BFGS` (Jagtap et al., 2020a; Wang et al., 2021; Markidis, 2021), agrega errores normalizados con puntaje `log1p` más compuerta de sanidad en `mms_sine` y promueve hasta `5` modelos (`2` finalistas) a `promoted_models.json`.
+4. **Etapa `03` — Generalización multicaso y varianza multi-semilla**: valida los modelos promovidos sobre los **29 casos** del catálogo y **3 semillas** (`800 Adam + 50 L-BFGS`; Bouthillier et al., 2021; Anders, 2005).
+5. **Etapa `04` — Convergencia profunda (`4A` + `4B`)**: combina bloques adaptativos reanudables (`ADAM=(500,500,500)` con transición temprana a `LBFGS=(50,50,50,50)` al cruzar `RELAXED = 2 × STRICT`) y corridas largas focalizadas (`8000 Adam + 20 L-BFGS`) con `AccuracyStop` (`|ΔTmax| < 0.01 K`, `NRMSE < 0.1 %`, `balance < 0.5 %`).
+6. **Etapa `05` — Clasificación oficial `STRICT`**: evalúa conjuntamente $|\Delta T_{\max}| < 0.05\text{ K}$, $\text{NRMSE} < 0.25\,\%$ y balance $< 0.5\,\%$, separando explícitamente corridas `qualified`, `requires_more_steps` y `diverged/failed` para evitar sesgos en `CAMPAIGN_CLASSIFICATION.json` y `CAMPAIGN_REPORT.md`.
 
 ---
 
@@ -141,4 +155,4 @@ Los casos creados en `frontend/workspace/user_cases/` y las soluciones guardadas
 
 ## Citación Académica y Licencias Open Source (R4)
 
-`pinn-thermal` se distribuye bajo licencia **MIT** (`pyproject.toml`) y mantiene trazabilidad completa de las formulaciones académicas (Raissi et al., 2019; Jagtap et al., 2020 cPINN/XPINN; Gladstone et al., 2022 `arXiv:2210.14320`; Tseng et al., 2023; Hu et al., 2022; Moseley et al., 2023; McFall & Mahan, 2009; Sheng & Yang, 2021; Sukumar & Srivastava, 2022; Anagnostopoulos et al., 2024; McClenny & Braga-Neto, 2023; Flyer et al., 2016; Bayona et al., 2017) y de las librerías y proyectos open source reutilizados (**PyTorch** BSD-3-Clause, **NumPy** BSD-3-Clause, **SciPy** BSD-3-Clause, **`benmoseley/FBPINNs`** MIT, **FEniCSx/DOLFINx** LGPL-3.0-or-later, **Gmsh** GPL-2.0-or-later, **DeepXDE** LGPL-2.1, **Matplotlib** PSF-based, **Plotly** MIT, **Streamlit** Apache-2.0). Consulte la tabla completa de licencias y DOIs en [`docs/teoria_modelos_pinn.md`](docs/teoria_modelos_pinn.md).
+`pinn-thermal` se distribuye bajo licencia **MIT** (`pyproject.toml`) y mantiene trazabilidad completa de las formulaciones académicas de modelos PINN (Raissi et al., 2019; Jagtap et al., 2020 cPINN/XPINN; Gladstone et al., 2022 `arXiv:2210.14320`; Tseng et al., 2023; Hu et al., 2022; Moseley et al., 2023; McFall & Mahan, 2009; Sheng & Yang, 2021; Sukumar & Srivastava, 2022; Anagnostopoulos et al., 2024; McClenny & Braga-Neto, 2023; Flyer et al., 2016; Bayona et al., 2017), de la **metodología experimental V&V, MMS e independencia de malla** (Salari & Knupp, 2000; Roache, 1994, 1998; Celik et al., 2008; ASME V&V 20-2009; Oberkampf & Roy, 2010; Li et al., 2018; Markidis, 2021; Bouthillier et al., 2021; Wu et al., 2023; Wang et al., 2023) y de las librerías y proyectos open source reutilizados (**PyTorch** BSD-3-Clause, **NumPy** BSD-3-Clause, **SciPy** BSD-3-Clause, **`benmoseley/FBPINNs`** MIT, **FEniCSx/DOLFINx** LGPL-3.0-or-later, **Gmsh** GPL-2.0-or-later, **DeepXDE** LGPL-2.1, **Matplotlib** PSF-based, **Plotly** MIT, **Streamlit** Apache-2.0). Consulte la tabla completa de licencias y DOIs en [`docs/teoria_modelos_pinn.md`](docs/teoria_modelos_pinn.md) y el detalle metodológico con referencias en [`notebooks_campaign/enfoque_metodologico_campana.md`](notebooks_campaign/enfoque_metodologico_campana.md).

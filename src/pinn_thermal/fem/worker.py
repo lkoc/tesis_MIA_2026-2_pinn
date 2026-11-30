@@ -354,7 +354,7 @@ def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description="Solucionador FEniCSx P2 (libre de PyTorch) para PINN_V4.")
     parser.add_argument("--problem", required=True, help="Ruta al archivo problem.json.")
     parser.add_argument("--out", required=True, help="Directorio donde guardar fem_l{level}.json/.npz.")
-    parser.add_argument("--level", type=int, default=2, help="Nivel de refinamiento de malla (1..4).")
+    parser.add_argument("--level", type=int, default=2, help="Nivel de refinamiento de malla (p. ej. 1..8, extensible).")
     args = parser.parse_args(argv)
     record = solve_fem_problem(args.problem, args.out, level=args.level)
     print(json.dumps(record, ensure_ascii=False))

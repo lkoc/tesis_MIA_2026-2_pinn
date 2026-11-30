@@ -20,7 +20,7 @@ class MeshSizingPlan:
 
 
 def build_mesh_plan(problem: ThermalProblem2D, level: int = 2) -> MeshSizingPlan:
-    """Calcula tamaños característicos adaptados al espesor mínimo de capas y nivel (1..4)."""
+    """Calcula tamaños característicos adaptados al espesor mínimo de capas y nivel (p. ej. 1..8, extensible)."""
     lvl = max(1, int(level))
     refine = 1.65 ** (lvl - 1)
     x0, x1, y0, y1 = problem.bounds

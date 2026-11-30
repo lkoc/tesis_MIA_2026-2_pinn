@@ -2,6 +2,8 @@
 
 Esta carpeta separada contiene los **6 cuadernos Jupyter** necesarios para reproducir, auditar y repetir íntegramente el flujo de campañas, *smoke tests*, cribado (*screening*) y clasificación aplicado en la versión `pinnV3`, pero ejecutado sobre el núcleo orientado a objetos de **`PINN_V4`** (`pinn_thermal`) con caché **FEniCSx P2 vía WSL2**.
 
+> **Sustento metodológico para la tesis:** consulta [enfoque_metodologico_campana.md](./enfoque_metodologico_campana.md) para el documento metodológico completo de las Etapas `00`–`05` (diseño en embudo multifidelidad, auditoría MMS, independencia de malla FEM P2 con GCI, cribado dual, control multi-semilla, bloques adaptativos y citas académicas).
+
 ## Flujo en Embudo (Reducción Progresiva de Modelos)
 
 ```mermaid
@@ -44,4 +46,6 @@ Los cuadernos de entrenamiento (`01` a `04`) incorporan las banderas `USE_PARALL
   - `balance_pct < 0.5 %`
 - **Umbral Relajado (`RELAXED`, promoción temprana a L-BFGS en Etapa 4A)**: `2 × STRICT` (`error_Tmax_abs_K < 0.10 K`, `nrmse_pct < 0.50 %`, `balance_pct < 1.0 %`).
 
-Los resultados intermedios, referencias FEM cacheadas en WSL2 (`fem_references/`), la lista de modelos promovidos (`promoted_models.json`) y las tablas consolidadas se almacenan en `notebooks_campaign/campaign_workspace/` con escritura atómica reanudable ante interrupciones.
+Los resultados intermedios, referencias FEM cacheadas en WSL2 (`fem_references/`, niveles `L1`–`L8`), la lista de modelos promovidos (`promoted_models.json`) y las tablas consolidadas se almacenan localmente en `notebooks_campaign/campaign_workspace/` con escritura atómica reanudable ante interrupciones.
+
+> **Exclusión en GitHub (`.gitignore`):** debido al alto peso de las mallas FEM refinadas y los artefactos de campaña, **todo el contenido de `notebooks_campaign/campaign_workspace/` está excluido del repositorio en GitHub** (solo se versiona `.gitkeep` para preservar la carpeta vacía); al clonar el repositorio, el contenido se regenera localmente ejecutando los cuadernos `00` a `05`.
