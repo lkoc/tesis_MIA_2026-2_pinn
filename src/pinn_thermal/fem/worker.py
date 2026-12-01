@@ -162,15 +162,23 @@ def _build_gmsh_model(problem: ThermalProblem2D, plan: MeshSizingPlan):
                 lc_reg = plan.region_lc[region.id]
                 if stripped_outer:
                     radius_hint = float(getattr(region.shape, "inner_radius_m", span * 0.05))
+                    dist_min = 0.5 * radius_hint
                     dist_max = max(6.0 * radius_hint, 0.25 * span)
+                elif region.shape.shape_type == "annulus":
+                    ri_a = float(getattr(region.shape, "inner_radius_m", 0.0))
+                    ro_a = float(getattr(region.shape, "outer_radius_m", span * 0.05))
+                    thickness_a = max(ro_a - ri_a, lc_reg)
+                    dist_min = min(0.5 * thickness_a, 0.5 * ro_a)
+                    dist_max = min(max(6.0 * thickness_a, 2.5 * ro_a), 0.25 * span)
                 else:
                     radius_hint = float(getattr(region.shape, "outer_radius_m", getattr(region.shape, "radius_m", span * 0.05)))
+                    dist_min = 0.5 * radius_hint
                     dist_max = max(4.0 * radius_hint, 0.25 * span)
                 gmsh.model.mesh.field.add("Threshold", t_id)
                 gmsh.model.mesh.field.setNumber(t_id, "InField", d_id)
                 gmsh.model.mesh.field.setNumber(t_id, "SizeMin", lc_reg)
                 gmsh.model.mesh.field.setNumber(t_id, "SizeMax", plan.domain_lc)
-                gmsh.model.mesh.field.setNumber(t_id, "DistMin", 0.5 * radius_hint)
+                gmsh.model.mesh.field.setNumber(t_id, "DistMin", dist_min)
                 gmsh.model.mesh.field.setNumber(t_id, "DistMax", dist_max)
                 field_ids.append(t_id)
 

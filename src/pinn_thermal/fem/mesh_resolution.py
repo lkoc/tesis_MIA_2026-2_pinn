@@ -39,7 +39,14 @@ def build_mesh_plan(problem: ThermalProblem2D, level: int = 2) -> MeshSizingPlan
             ri = float(s.inner_radius_m)  # type: ignore[attr-defined]
             ro = float(s.outer_radius_m)  # type: ignore[attr-defined]
             thickness = max(ro - ri, 1e-6)
-            lc = max(min(thickness / (3.0 * refine), ro / (6.0 * refine), ri / (6.0 * refine)), span * 2e-5)
+            if ro / max(ri, 1e-12) > 4.0:
+                # Dominio anular grueso (p. ej. benchmark annulus): conserva resolución radial en ri
+                lc = max(min(thickness / (3.0 * refine), ro / (6.0 * refine), ri / (6.0 * refine)), span * 2e-5)
+            else:
+                # Capa anular delgada de cable con elementos cuadráticos P2: evita sobremallado
+                # isotrópico en capas milimétricas preservando escalado geométrico exacto 1/refine
+                lc_thick = max(thickness / (1.5 * refine), ro / (18.0 * refine))
+                lc = max(min(lc_thick, ro / (6.0 * refine), ri / (6.0 * refine)), span * 2e-5)
         elif s.shape_type == "rectangle":
             bx0, bx1, by0, by1 = s.bounds  # type: ignore[attr-defined]
             sub_span = min(bx1 - bx0, by1 - by0)

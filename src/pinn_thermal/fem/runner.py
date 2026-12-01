@@ -156,8 +156,9 @@ class FEniCSxAdapter:
             ]
             proc = subprocess.run(cmd, capture_output=True, text=True)
             if proc.returncode != 0:
+                oom_hint = " (posible OOM/SIGKILL en WSL2)" if proc.returncode in (137, -9) else ""
                 raise RuntimeError(
-                    f"Falló la ejecución FEniCSx en WSL ({self.wsl_distro}):\n"
+                    f"Falló la ejecución FEniCSx en WSL ({self.wsl_distro}, returncode={proc.returncode}){oom_hint}:\n"
                     f"STDOUT: {proc.stdout}\nSTDERR: {proc.stderr}"
                 )
             return SolutionArtifact.load(fem_json)
@@ -188,7 +189,10 @@ class FEniCSxAdapter:
             ]
             proc = subprocess.run(cmd, capture_output=True, text=True)
             if proc.returncode != 0:
-                raise RuntimeError(f"Falló la ejecución FEniCSx en Docker:\n{proc.stderr}")
+                oom_hint = " (posible OOM/SIGKILL en Docker)" if proc.returncode in (137, -9) else ""
+                raise RuntimeError(
+                    f"Falló la ejecución FEniCSx en Docker (returncode={proc.returncode}){oom_hint}:\n{proc.stderr}"
+                )
             return SolutionArtifact.load(fem_json)
 
         raise ValueError(f"Modo FEM desconocido: {backend!r}; elija entre 'auto', 'wsl', 'native', 'docker'.")
