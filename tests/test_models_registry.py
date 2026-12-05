@@ -450,5 +450,23 @@ def test_cusp_exact_shared_natural_bc_and_two_layer_slab_psi_lift(catalog) -> No
         assert float((t_batched - torch.cat(ref_t, dim=0)).abs().max().item()) < 1e-12
 
 
+def test_fbpinn_batched_field_equivalence(catalog: CaseCatalog) -> None:
+    """Verifica despacho custom_batched y equivalencia con field() en FBPINN."""
+    from pinn_thermal.core.objective import PhysicsObjective
+
+    prob = catalog.load("cable_disk")
+    model = ModelRegistry.build(prob, "FBPINN", width=16, depth=2)
+    assert model.supports_batched_field() is True
+    obj = PhysicsObjective(model, n_interior=32, n_layer=16, n_face=8, n_boundary=8, seed=11)
+    assert obj._global_batch_mode == "custom_batched"
+
+    t_batched, q_batched = model.field_batched(obj._int_xy, obj._int_rids, region_slices=obj._int_slices)
+    assert q_batched is None
+    for region, start, end in obj._int_slices:
+        t_reg, _ = model.field(region, obj._int_xy[start:end])
+        assert torch.allclose(t_batched[start:end], t_reg, atol=1e-6)
+
+
+
 
 

@@ -265,3 +265,310 @@ def test_trainer_and_parallel_runner_stop_on_divergence(tmp_path: Path, mms_prob
     assert results[0]["status"] == "completed"
     assert results[1]["status"] == "diverged"
     assert results[1]["divergence_stop"]["triggered"] is True
+
+
+def test_adaptive_worker_executes_cumulative_multi_blocks(tmp_path: Path, mms_problem: ThermalProblem2D) -> None:
+    """Verifica que adam_i y lbfgs_j avancen acumulativamente tras cada bloque reanudado."""
+    import json
+
+    run_root = tmp_path / "adapt_multi"
+    tasks = [
+        AdaptiveRunTask(
+            name="multi_m0",
+            case_id=mms_problem.id,
+            problem_source=mms_problem.doc,
+            architecture="M0",
+            seed=0,
+            run_root=run_root,
+            adam_blocks=(6, 6),
+            lbfgs_blocks=(2, 2),
+            relaxed_criteria={"error_Tmax_abs_K": 1e-6, "nrmse_pct": 1e-6, "balance_pct": 1e-6},
+            strict_criteria={"error_Tmax_abs_K": 1e-6, "nrmse_pct": 1e-6, "balance_pct": 1e-6},
+            base_config_kwargs={
+                "lr": 2e-3,
+                "width": 12,
+                "depth": 2,
+                "log_every": 2,
+                "dtype": "float32",
+                "device": "cpu",
+                "full_audit": False,
+            },
+            overwrite=True,
+        ),
+    ]
+    results = ParallelRunner(max_workers=1).run_adaptive(tasks)
+    assert len(results) == 1
+    assert results[0]["status"] == "completed"
+    assert [s["name"] for s in results[0]["stages"]] == ["adam_1", "adam_2", "lbfgs_1", "lbfgs_2"]
+
+    r_adam2 = json.loads((run_root / "adam_2" / "result.json").read_text(encoding="utf-8"))
+    assert r_adam2["training_elapsed_s"]["adam"] > 0.0
+    assert r_adam2["history"][-1]["step"] == 11
+
+    r_lbfgs2 = json.loads((run_root / "lbfgs_2" / "result.json").read_text(encoding="utf-8"))
+    assert r_lbfgs2["training_elapsed_s"]["lbfgs"] > 0.0
+    assert r_lbfgs2["history"][-1]["step"] == 3
+
+
+def test_adaptive_worker_split_adam_then_lbfgs_resume(tmp_path: Path, mms_problem: ThermalProblem2D) -> None:
+    """Verifica ejecución desacoplada: primero Adam-only y luego L-BFGS desde el checkpoint Adam."""
+    import json
+
+    xy, _, _ = mms_problem.evaluation()
+    ref_vals = mms_problem.reference(xy)
+    assert ref_vals is not None
+    run_root = tmp_path / "adapt_split"
+    tight_gate = {"error_Tmax_abs_K": 1e-9, "nrmse_pct": 1e-9, "balance_pct": 1e-9}
+    base_cfg = {
+        "lr": 2e-3,
+        "width": 12,
+        "depth": 2,
+        "log_every": 2,
+        "dtype": "float32",
+        "device": "cpu",
+        "full_audit": False,
+    }
+
+    phase1 = ParallelRunner(max_workers=1).run_adaptive(
+        [
+            AdaptiveRunTask(
+                name="split_m0",
+                case_id=mms_problem.id,
+                problem_source=mms_problem.doc,
+                architecture="M0",
+                seed=0,
+                run_root=run_root,
+                adam_blocks=(6, 6),
+                lbfgs_blocks=(),
+                relaxed_criteria=tight_gate,
+                strict_criteria=tight_gate,
+                base_config_kwargs=base_cfg,
+                reference=ref_vals,
+                reference_label="analytic_reference",
+                overwrite=True,
+            )
+        ]
+    )
+    assert len(phase1) == 1
+    r1 = phase1[0]
+    assert r1["status"] == "completed"
+    assert r1["strict_converged"] is False
+    assert r1["relaxed_reached"] is False
+    assert [s["name"] for s in r1["stages"]] == ["adam_1", "adam_2"]
+    assert r1["last_checkpoint"] == str(run_root / "adam_2" / "model.pt")
+    assert Path(r1["last_checkpoint"]).is_file()
+    assert not (run_root / "lbfgs_1").exists()
+
+    phase2 = ParallelRunner(max_workers=1).run_adaptive(
+        [
+            AdaptiveRunTask(
+                name="split_m0",
+                case_id=mms_problem.id,
+                problem_source=mms_problem.doc,
+                architecture="M0",
+                seed=0,
+                run_root=run_root,
+                adam_blocks=(),
+                lbfgs_blocks=(2, 2),
+                relaxed_criteria=tight_gate,
+                strict_criteria=tight_gate,
+                base_config_kwargs=base_cfg,
+                reference=ref_vals,
+                reference_label="analytic_reference",
+                overwrite=True,
+                initial_checkpoint=r1["last_checkpoint"],
+                initial_stages=tuple(r1["stages"]),
+                initial_relaxed_reached=bool(r1["relaxed_reached"]),
+                initial_elapsed_s=float(r1["elapsed_s"]),
+            )
+        ]
+    )
+    assert len(phase2) == 1
+    r2 = phase2[0]
+    assert r2["status"] == "completed"
+    assert [s["name"] for s in r2["stages"]] == ["adam_1", "adam_2", "lbfgs_1", "lbfgs_2"]
+    assert r2["elapsed_s"] >= r1["elapsed_s"]
+
+    r_lbfgs2 = json.loads((run_root / "lbfgs_2" / "result.json").read_text(encoding="utf-8"))
+    assert r_lbfgs2["training_elapsed_s"]["lbfgs"] > 0.0
+    assert r_lbfgs2["history"][-1]["step"] == 3
+
+
+def test_parallel_runner_requeues_transient_failure(
+    tmp_path: Path,
+    mms_problem: ThermalProblem2D,
+    monkeypatch,
+) -> None:
+    """Verifica reencolado automático ante fallo transitorio sin invalidar la corrida ni notificar failed prematuro."""
+    import pinn_thermal.core.parallel as par
+
+    calls = 0
+
+    def fake_worker(task: AdaptiveRunTask, cpu_threads: int, on_log=None):
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            raise PermissionError("transient lock")
+        return {
+            "name": task.name,
+            "case": task.case_id,
+            "architecture": task.architecture,
+            "seed": int(task.seed),
+            "status": "completed",
+            "relaxed_reached": True,
+            "strict_converged": True,
+            "elapsed_s": 0.1,
+            "stages": [],
+        }
+
+    monkeypatch.setattr(par, "_adaptive_worker_execute", fake_worker)
+    task = AdaptiveRunTask(
+        name="retry_m0",
+        case_id=mms_problem.id,
+        problem_source=mms_problem.doc,
+        architecture="M0",
+        seed=0,
+        run_root=tmp_path / "retry_m0",
+        adam_blocks=(4,),
+        lbfgs_blocks=(),
+        relaxed_criteria={"error_Tmax_abs_K": 0.1, "nrmse_pct": 0.5, "balance_pct": 1.0},
+        strict_criteria={"error_Tmax_abs_K": 0.05, "nrmse_pct": 0.25, "balance_pct": 0.5},
+        overwrite=True,
+    )
+    callbacks: list[dict] = []
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)
+        results = ParallelRunner(max_workers=1, max_retries=1).run_adaptive([task], on_complete=callbacks.append)
+
+    assert calls == 2
+    assert len(results) == 1
+    assert results[0]["status"] == "completed"
+    assert len(callbacks) == 1
+    assert callbacks[0]["status"] == "completed"
+
+
+def test_parallel_runner_terminates_pool_and_requeues_on_broken_pool(
+    tmp_path: Path,
+    mms_problem: ThermalProblem2D,
+    monkeypatch,
+) -> None:
+    """Verifica terminación de procesos del pool roto y reencolado sin repetir tareas ya completadas."""
+    from concurrent.futures import Future
+    from concurrent.futures.process import BrokenProcessPool
+    import pinn_thermal.core.parallel as par
+
+    class FakeProc:
+        def __init__(self, alive: bool = True) -> None:
+            self._alive = alive
+            self.terminated = False
+            self.killed = False
+
+        def is_alive(self) -> bool:
+            return self._alive
+
+        def terminate(self) -> None:
+            self.terminated = True
+            self._alive = False
+
+        def join(self, timeout=None) -> None:
+            return None
+
+        def kill(self) -> None:
+            self.killed = True
+            self._alive = False
+
+    class DirectPool:
+        def __init__(self) -> None:
+            self._processes = {1: FakeProc(True), 2: FakeProc(True)}
+            self.shutdown_calls: list[tuple[bool, bool]] = []
+
+        def shutdown(self, wait: bool = True, cancel_futures: bool = False) -> None:
+            self.shutdown_calls.append((wait, cancel_futures))
+
+    direct_pool = DirectPool()
+    par._terminate_pool_processes(direct_pool)  # type: ignore[arg-type]
+    assert all(p.terminated for p in direct_pool._processes.values())
+    assert direct_pool.shutdown_calls == [(False, True)]
+
+    terminated_pools: list[object] = []
+    orig_terminate = par._terminate_pool_processes
+
+    def spy_terminate(pool) -> None:
+        terminated_pools.append(pool)
+        orig_terminate(pool)
+
+    class FakeBrokenPool:
+        def __init__(self, max_workers: int, mp_context=None) -> None:
+            self._processes = {10: FakeProc(True)}
+            self.shutdown_calls: list[tuple[bool, bool]] = []
+
+        def submit(self, fn, task: AdaptiveRunTask, cpu_threads: int) -> Future:
+            fut: Future = Future()
+            if task.name == "t1":
+                fut.set_result(
+                    {
+                        "name": "t1",
+                        "case": task.case_id,
+                        "architecture": task.architecture,
+                        "seed": int(task.seed),
+                        "status": "completed",
+                        "relaxed_reached": True,
+                        "strict_converged": True,
+                        "elapsed_s": 0.1,
+                        "stages": [],
+                    }
+                )
+            else:
+                fut.set_exception(BrokenProcessPool("simulated crash"))
+            return fut
+
+        def shutdown(self, wait: bool = True, cancel_futures: bool = False) -> None:
+            self.shutdown_calls.append((wait, cancel_futures))
+
+    fallback_calls: list[str] = []
+
+    def fake_seq_worker(task: AdaptiveRunTask, cpu_threads: int, on_log=None):
+        fallback_calls.append(task.name)
+        return {
+            "name": task.name,
+            "case": task.case_id,
+            "architecture": task.architecture,
+            "seed": int(task.seed),
+            "status": "completed",
+            "relaxed_reached": True,
+            "strict_converged": False,
+            "elapsed_s": 0.2,
+            "stages": [],
+        }
+
+    monkeypatch.setattr(par, "_terminate_pool_processes", spy_terminate)
+    monkeypatch.setattr(par, "ProcessPoolExecutor", FakeBrokenPool)
+    monkeypatch.setattr(par, "_adaptive_worker_execute", fake_seq_worker)
+
+    gate = {"error_Tmax_abs_K": 0.05, "nrmse_pct": 0.25, "balance_pct": 0.5}
+    tasks = [
+        AdaptiveRunTask(
+            name=nm,
+            case_id=mms_problem.id,
+            problem_source=mms_problem.doc,
+            architecture="M0",
+            seed=0,
+            run_root=tmp_path / nm,
+            adam_blocks=(4,),
+            lbfgs_blocks=(),
+            relaxed_criteria=gate,
+            strict_criteria=gate,
+            overwrite=True,
+        )
+        for nm in ("t1", "t2")
+    ]
+    callbacks: list[str] = []
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)
+        results = ParallelRunner(max_workers=2).run_adaptive(tasks, on_complete=lambda r: callbacks.append(r["name"]))
+
+    assert len(terminated_pools) == 1
+    assert fallback_calls == ["t2"]
+    assert set(callbacks) == {"t1", "t2"}
+    assert [r["name"] for r in results] == ["t1", "t2"]
+    assert all(r["status"] == "completed" for r in results)

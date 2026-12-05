@@ -27,6 +27,32 @@ from pinn_thermal.core.device import DeviceManager
 from pinn_thermal.core.manifest import replace_json_atomic
 
 
+def _terminate_pool_processes(pool: ProcessPoolExecutor) -> None:
+    """Termina explícitamente los procesos hijos vivos de un pool antes de liberarlo."""
+    procs = list((getattr(pool, "_processes", None) or {}).values())
+    for proc in procs:
+        try:
+            if proc.is_alive():
+                proc.terminate()
+        except Exception:
+            pass
+    for proc in procs:
+        try:
+            proc.join(1.5)
+            if proc.is_alive():
+                proc.kill()
+                proc.join(0.5)
+        except Exception:
+            pass
+    try:
+        pool.shutdown(wait=False, cancel_futures=True)
+    except Exception:
+        try:
+            pool.shutdown(wait=False)
+        except Exception:
+            pass
+
+
 def _ensure_spawn_pythonpath() -> None:
     """Garantiza que los procesos hijo ``spawn`` puedan importar ``pinn_thermal`` en Windows."""
     pkg_root = str(Path(__file__).resolve().parents[2])
@@ -86,6 +112,10 @@ class AdaptiveRunTask:
     reference: Any = None
     reference_label: str = "supplied"
     overwrite: bool = True
+    initial_checkpoint: str | Path | None = None
+    initial_stages: tuple[dict[str, Any], ...] = ()
+    initial_relaxed_reached: bool = False
+    initial_elapsed_s: float = 0.0
 
 
 def _extract_stage_metrics(result: dict[str, Any]) -> dict[str, Any]:
@@ -172,12 +202,27 @@ class _LiveProgressDisplay:
                 "loss": None,
                 "elapsed_s": 0.0,
                 "done": False,
+                "min_mtime": self.started_wall,
             }
             for t in tasks
         ]
 
     def set_workers(self, workers: int) -> None:
         self.workers = max(1, int(workers))
+
+    def mark_requeued(self, indices: list[int], reason: str = "requeued") -> None:
+        now = time.time()
+        for idx in indices:
+            item = self.items[idx]
+            if item["done"]:
+                continue
+            item["status"] = "pending"
+            item["phase"] = reason
+            item["completed_steps"] = 0
+            item["pct"] = 0.0
+            item["loss"] = None
+            item["elapsed_s"] = 0.0
+            item["min_mtime"] = now
 
     def mark_finished(self, idx: int, res: dict[str, Any]) -> None:
         item = self.items[idx]
@@ -213,7 +258,7 @@ class _LiveProgressDisplay:
                 stat = path.stat()
             except OSError:
                 continue
-            if stat.st_mtime < self.started_wall:
+            if stat.st_mtime < float(item.get("min_mtime", self.started_wall)):
                 continue
             try:
                 data = json.loads(path.read_text(encoding="utf-8"))
@@ -375,22 +420,36 @@ def _worker_execute(
 ) -> dict[str, Any]:
     """Función de nivel superior serializable por ``spawn`` para entrenar una tarea aislada."""
     # Importaciones diferidas dentro del proceso hijo
+    import torch
     import pinn_thermal.models  # noqa: F401 - registra las arquitecturas disponibles
     from pinn_thermal.core.trainer import PINNTrainer, TrainConfig
 
     DeviceManager.configure_threads(cpu_threads)
     cfg_kwargs = dict(task.config_kwargs)
     cfg = TrainConfig(**cfg_kwargs)
+
+    if str(cfg.device).startswith("cuda") and torch.cuda.is_available():
+        torch.set_float32_matmul_precision("high")
+        torch.backends.cuda.matmul.allow_tf32 = True
+        torch.backends.cudnn.allow_tf32 = True
+        torch.backends.cudnn.benchmark = True
+
     trainer = PINNTrainer(config=cfg)
-    artifact = trainer.train(
-        problem_source=task.problem_source,
-        architecture=task.architecture,
-        output_dir=task.output_dir,
-        reference=task.reference,
-        reference_label=task.reference_label,
-        on_log=on_log,
-        overwrite=task.overwrite,
-    )
+    try:
+        artifact = trainer.train(
+            problem_source=task.problem_source,
+            architecture=task.architecture,
+            output_dir=task.output_dir,
+            reference=task.reference,
+            reference_label=task.reference_label,
+            on_log=on_log,
+            overwrite=task.overwrite,
+        )
+    finally:
+        if torch.cuda.is_available():
+            torch.cuda.synchronize()
+            torch.cuda.empty_cache()
+
     return {
         "name": task.name,
         "status": artifact.result.get("status", "completed"),
@@ -414,24 +473,30 @@ def _adaptive_worker_execute(
     on_log: Callable[[dict[str, Any], Any], None] | None = None,
 ) -> dict[str, Any]:
     """Ejecuta de forma aislada una cadena adaptativa completa ``adam_i -> lbfgs_j``."""
+    import torch
     import pinn_thermal.models  # noqa: F401 - registra las arquitecturas disponibles
     from pinn_thermal.core.trainer import PINNTrainer, TrainConfig
 
     DeviceManager.configure_threads(cpu_threads)
+    req_dev = str(task.base_config_kwargs.get("device", "auto"))
+    if (req_dev.startswith("cuda") or req_dev in ("auto", "gpu")) and torch.cuda.is_available():
+        torch.set_float32_matmul_precision("high")
+        torch.backends.cuda.matmul.allow_tf32 = True
+        torch.backends.cudnn.allow_tf32 = True
+        torch.backends.cudnn.benchmark = True
     started = time.perf_counter()
     run_root = Path(task.run_root)
     run_root.mkdir(parents=True, exist_ok=True)
     total_steps = _planned_steps_for_task(task)
-    completed_before = 0
-    stages: list[dict[str, Any]] = []
-    prev_ckpt: Path | None = None
-    relaxed_hit = task.reference is None
+    stages: list[dict[str, Any]] = [dict(s) for s in task.initial_stages]
+    prev_ckpt: Path | None = Path(task.initial_checkpoint) if task.initial_checkpoint is not None else None
+    relaxed_hit = bool(task.initial_relaxed_reached) or (task.reference is None)
     strict_hit = False
     diverged_info: dict[str, Any] | None = None
     diverged_error: dict[str, Any] | None = None
 
-    def _emit_progress(phase_label: str, stage_step: int, loss_val: float | None, status: str = "running") -> None:
-        comp = min(completed_before + max(stage_step, 0), total_steps)
+    def _emit_progress(phase_label: str, abs_steps: int, loss_val: float | None, status: str = "running") -> None:
+        comp = min(max(int(abs_steps), 0), total_steps)
         pct = 100.0 if status == "completed" else round(100.0 * comp / total_steps, 2)
         replace_json_atomic(
             run_root / "progress.json",
@@ -449,89 +514,118 @@ def _adaptive_worker_execute(
 
     _emit_progress("init", 0, None)
 
-    for idx, b_steps in enumerate(task.adam_blocks, 1):
-        if (task.reference is not None and relaxed_hit) or diverged_info is not None:
-            break
-        stage_name = f"adam_{idx}"
-        s_dir = run_root / stage_name
-        cfg_kwargs = dict(task.base_config_kwargs)
-        cfg_kwargs.update(
-            {
-                "adam_steps": int(b_steps),
-                "lbfgs_steps": 0,
-                "init_seed": int(task.seed),
-                "sampling_seed": 11 + int(task.seed),
-                "resume_from": prev_ckpt,
+    try:
+        cum_adam = 0
+        adam_done = 0
+        for idx, b_steps in enumerate(task.adam_blocks, 1):
+            if (task.reference is not None and relaxed_hit) or diverged_info is not None:
+                break
+            cum_adam += int(b_steps)
+            stage_name = f"adam_{idx}"
+            s_dir = run_root / stage_name
+            cfg_kwargs = dict(task.base_config_kwargs)
+            cfg_kwargs.update(
+                {
+                    "adam_steps": cum_adam,
+                    "lbfgs_steps": 0,
+                    "init_seed": int(task.seed),
+                    "sampling_seed": 11 + int(task.seed),
+                    "resume_from": prev_ckpt,
+                }
+            )
+
+            def _stage_log(row: dict[str, Any], _model: Any, _name: str = stage_name) -> None:
+                _emit_progress(_name, int(row["step"]) + 1, float(row["total"]))
+                if on_log is not None:
+                    on_log(row, _model)
+
+            art = PINNTrainer(TrainConfig(**cfg_kwargs)).train(
+                problem_source=task.problem_source,
+                architecture=task.architecture,
+                output_dir=s_dir,
+                reference=task.reference,
+                reference_label=task.reference_label,
+                on_log=_stage_log,
+                overwrite=task.overwrite,
+            )
+            adam_done = cum_adam
+            prev_ckpt = s_dir / "model.pt"
+            m = _extract_stage_metrics(art.result)
+            stages.append({"name": stage_name, "steps": int(b_steps), "metrics": m, "status": art.result.get("status")})
+            if art.result.get("status") == "diverged":
+                diverged_info = art.result.get("divergence_stop")
+                diverged_error = art.result.get("error")
+                break
+            if task.reference is not None and _passes_criteria(m, task.strict_criteria):
+                strict_hit = True
+                relaxed_hit = True
+                break
+            if task.reference is not None and _passes_criteria(m, task.relaxed_criteria):
+                relaxed_hit = True
+                break
+
+        cum_lbfgs = 0
+        for idx, l_steps in enumerate(task.lbfgs_blocks, 1):
+            if diverged_info is not None or strict_hit:
+                break
+            cum_lbfgs += int(l_steps)
+            stage_name = f"lbfgs_{idx}"
+            s_dir = run_root / stage_name
+            cfg_kwargs = dict(task.base_config_kwargs)
+            cfg_kwargs.update(
+                {
+                    "adam_steps": 0,
+                    "lbfgs_steps": cum_lbfgs,
+                    "init_seed": int(task.seed),
+                    "sampling_seed": 11 + int(task.seed),
+                    "resume_from": prev_ckpt,
+                }
+            )
+
+            def _stage_log_lbfgs(
+                row: dict[str, Any],
+                _model: Any,
+                _name: str = stage_name,
+                _adam_base: int = adam_done,
+            ) -> None:
+                _emit_progress(_name, _adam_base + int(row["step"]) + 1, float(row["total"]))
+                if on_log is not None:
+                    on_log(row, _model)
+
+            art = PINNTrainer(TrainConfig(**cfg_kwargs)).train(
+                problem_source=task.problem_source,
+                architecture=task.architecture,
+                output_dir=s_dir,
+                reference=task.reference,
+                reference_label=task.reference_label,
+                on_log=_stage_log_lbfgs,
+                overwrite=task.overwrite,
+            )
+            prev_ckpt = s_dir / "model.pt"
+            m = _extract_stage_metrics(art.result)
+            lbfgs_stop = (art.result.get("divergence_stop") or {}).get("lbfgs_early_stop")
+            stage_rec: dict[str, Any] = {
+                "name": stage_name,
+                "steps": int(l_steps),
+                "metrics": m,
+                "status": art.result.get("status"),
             }
-        )
-
-        def _stage_log(row: dict[str, Any], _model: Any, _name: str = stage_name) -> None:
-            _emit_progress(_name, int(row["step"]) + 1, float(row["total"]))
-            if on_log is not None:
-                on_log(row, _model)
-
-        art = PINNTrainer(TrainConfig(**cfg_kwargs)).train(
-            problem_source=task.problem_source,
-            architecture=task.architecture,
-            output_dir=s_dir,
-            reference=task.reference,
-            reference_label=task.reference_label,
-            on_log=_stage_log,
-            overwrite=task.overwrite,
-        )
-        completed_before += int(b_steps)
-        prev_ckpt = s_dir / "model.pt"
-        m = _extract_stage_metrics(art.result)
-        stages.append({"name": stage_name, "steps": int(b_steps), "metrics": m, "status": art.result.get("status")})
-        if art.result.get("status") == "diverged":
-            diverged_info = art.result.get("divergence_stop")
-            diverged_error = art.result.get("error")
-            break
-        if task.reference is not None and _passes_criteria(m, task.relaxed_criteria):
-            relaxed_hit = True
-            break
-
-    for idx, l_steps in enumerate(task.lbfgs_blocks, 1):
-        if diverged_info is not None:
-            break
-        stage_name = f"lbfgs_{idx}"
-        s_dir = run_root / stage_name
-        cfg_kwargs = dict(task.base_config_kwargs)
-        cfg_kwargs.update(
-            {
-                "adam_steps": 0,
-                "lbfgs_steps": int(l_steps),
-                "init_seed": int(task.seed),
-                "sampling_seed": 11 + int(task.seed),
-                "resume_from": prev_ckpt,
-            }
-        )
-
-        def _stage_log_lbfgs(row: dict[str, Any], _model: Any, _name: str = stage_name) -> None:
-            _emit_progress(_name, int(row["step"]) + 1, float(row["total"]))
-            if on_log is not None:
-                on_log(row, _model)
-
-        art = PINNTrainer(TrainConfig(**cfg_kwargs)).train(
-            problem_source=task.problem_source,
-            architecture=task.architecture,
-            output_dir=s_dir,
-            reference=task.reference,
-            reference_label=task.reference_label,
-            on_log=_stage_log_lbfgs,
-            overwrite=task.overwrite,
-        )
-        completed_before += int(l_steps)
-        prev_ckpt = s_dir / "model.pt"
-        m = _extract_stage_metrics(art.result)
-        stages.append({"name": stage_name, "steps": int(l_steps), "metrics": m, "status": art.result.get("status")})
-        if art.result.get("status") == "diverged":
-            diverged_info = art.result.get("divergence_stop")
-            diverged_error = art.result.get("error")
-            break
-        if task.reference is not None and _passes_criteria(m, task.strict_criteria):
-            strict_hit = True
-            break
+            if lbfgs_stop:
+                stage_rec["lbfgs_early_stop"] = lbfgs_stop
+            stages.append(stage_rec)
+            if art.result.get("status") == "diverged":
+                diverged_info = art.result.get("divergence_stop")
+                diverged_error = art.result.get("error")
+                break
+            if task.reference is not None and _passes_criteria(m, task.strict_criteria):
+                strict_hit = True
+                break
+            if lbfgs_stop:
+                break
+    finally:
+        if torch.cuda.is_available():
+            torch.cuda.synchronize()
+            torch.cuda.empty_cache()
 
     final_status = "diverged" if diverged_info is not None else "completed"
     _emit_progress("diverged" if final_status == "diverged" else "done", 0 if final_status == "diverged" else total_steps, None, status=final_status)
@@ -545,17 +639,24 @@ def _adaptive_worker_execute(
         "strict_converged": strict_hit,
         "divergence_stop": diverged_info,
         "error": diverged_error,
-        "elapsed_s": time.perf_counter() - started,
+        "elapsed_s": float(task.initial_elapsed_s) + (time.perf_counter() - started),
+        "last_checkpoint": str(prev_ckpt) if prev_ckpt is not None else None,
         "stages": stages,
     }
 
 
 class ParallelRunner:
-    """Orquestador de ejecución secuencial o paralela para conjuntos de ``RunTask``."""
+    """Orquestador de ejecución secuencial o paralela para conjuntos de ``RunTask`` y ``AdaptiveRunTask``."""
 
-    def __init__(self, max_workers: int | None = None, distribute_devices: bool = True) -> None:
+    def __init__(
+        self,
+        max_workers: int | None = None,
+        distribute_devices: bool = True,
+        max_retries: int = 1,
+    ) -> None:
         self.max_workers = max(1, int(max_workers or min(4, os.cpu_count() or 1)))
         self.distribute_devices = bool(distribute_devices)
+        self.max_retries = max(0, int(max_retries))
 
     def _assign_task_device(self, task: RunTask, worker_index: int) -> RunTask:
         """Asigna dispositivos distintos en round-robin si existen múltiples GPUs."""
@@ -578,6 +679,31 @@ class ParallelRunner:
             overwrite=task.overwrite,
         )
 
+    @staticmethod
+    def _build_failed_result(task: RunTask | AdaptiveRunTask, exc: Exception, *, adaptive: bool) -> dict[str, Any]:
+        err = {"type": type(exc).__name__, "message": str(exc)}
+        if adaptive:
+            assert isinstance(task, AdaptiveRunTask)
+            return {
+                "name": task.name,
+                "case": task.case_id,
+                "architecture": task.architecture,
+                "seed": int(task.seed),
+                "status": "failed",
+                "relaxed_reached": False,
+                "strict_converged": False,
+                "stages": [],
+                "error": err,
+            }
+        assert isinstance(task, RunTask)
+        return {
+            "name": task.name,
+            "status": "failed",
+            "output_dir": str(task.output_dir),
+            "architecture": task.architecture,
+            "error": err,
+        }
+
     def run_batch(
         self,
         tasks: list[RunTask],
@@ -595,20 +721,23 @@ class ParallelRunner:
             progress_interval=progress_interval,
         )
 
-    def run(
+    def _run_impl(
         self,
-        tasks: list[RunTask],
-        on_complete: Callable[[dict[str, Any]], None] | None = None,
-        show_progress: bool = False,
-        progress_title: str = "Avance de campaña",
-        progress_interval: float = 1.0,
+        tasks: list[RunTask] | list[AdaptiveRunTask],
+        *,
+        adaptive: bool,
+        on_complete: Callable[[dict[str, Any]], None] | None,
+        show_progress: bool,
+        progress_title: str,
+        progress_interval: float,
     ) -> list[dict[str, Any]]:
-        """Ejecuta todas las tareas y devuelve sus resúmenes en el mismo orden de entrada."""
+        """Ejecuta un lote de tareas con reencolado ante fallos transitorios y terminación limpia de procesos."""
         if not tasks:
             return []
         total_cpus = os.cpu_count() or 1
         ordered: dict[int, dict[str, Any]] = {}
         pending: list[int] = list(range(len(tasks)))
+        retries: dict[int, int] = {}
         workers = min(self.max_workers, len(pending))
         poll_s = max(0.2, float(progress_interval))
         tracker = _LiveProgressDisplay(tasks, enabled=show_progress, title=progress_title, workers=workers)
@@ -618,39 +747,47 @@ class ParallelRunner:
             workers = min(workers, len(pending))
             tracker.set_workers(workers)
             cpu_threads = max(1, total_cpus // workers)
+            worker_fn = _adaptive_worker_execute if adaptive else _worker_execute
 
             if workers == 1:
                 for idx in pending:
                     task = tasks[idx]
-                    assigned = self._assign_task_device(task, idx)
+                    prepared = task if adaptive else self._assign_task_device(task, idx)  # type: ignore[arg-type]
                     log_cb = (lambda _row, _m: tracker.render()) if show_progress else None
                     try:
-                        res = _worker_execute(assigned, cpu_threads, on_log=log_cb)
+                        res = worker_fn(prepared, cpu_threads, on_log=log_cb)  # type: ignore[arg-type]
                     except Exception as exc:
-                        res = {
-                            "name": task.name,
-                            "status": "failed",
-                            "output_dir": str(task.output_dir),
-                            "architecture": task.architecture,
-                            "error": {"type": type(exc).__name__, "message": str(exc)},
-                        }
+                        if retries.get(idx, 0) < self.max_retries:
+                            retries[idx] = retries.get(idx, 0) + 1
+                            tracker.mark_requeued([idx], reason=f"retry_{retries[idx]}")
+                            warnings.warn(
+                                f"Tarea {task.name!r} falló ({type(exc).__name__}: {exc}); "
+                                f"reencolando (reintento {retries[idx]}/{self.max_retries}).",
+                                RuntimeWarning,
+                                stacklevel=2,
+                            )
+                            continue
+                        res = self._build_failed_result(task, exc, adaptive=adaptive)
                     ordered[idx] = res
                     tracker.mark_finished(idx, res)
                     tracker.render(force=True)
                     if on_complete is not None:
                         on_complete(res)
-                break
+                pending = [idx for idx in range(len(tasks)) if idx not in ordered]
+                continue
 
             _ensure_spawn_pythonpath()
             ctx = multiprocessing.get_context("spawn")
             pool_broken = False
+            pool: ProcessPoolExecutor | None = None
             try:
-                with _worker_thread_env(cpu_threads), ProcessPoolExecutor(max_workers=workers, mp_context=ctx) as pool:
+                with _worker_thread_env(cpu_threads):
+                    pool = ProcessPoolExecutor(max_workers=workers, mp_context=ctx)
                     future_map = {}
                     for idx in pending:
                         task = tasks[idx]
-                        assigned = self._assign_task_device(task, idx)
-                        future = pool.submit(_worker_execute, assigned, cpu_threads)
+                        prepared = task if adaptive else self._assign_task_device(task, idx)  # type: ignore[arg-type]
+                        future = pool.submit(worker_fn, prepared, cpu_threads)  # type: ignore[arg-type]
                         future_map[future] = (idx, task)
                     unfinished = set(future_map)
                     while unfinished:
@@ -665,15 +802,19 @@ class ParallelRunner:
                                 res = future.result()
                             except BrokenProcessPool:
                                 pool_broken = True
-                                break
+                                continue
                             except Exception as exc:
-                                res = {
-                                    "name": task.name,
-                                    "status": "failed",
-                                    "output_dir": str(task.output_dir),
-                                    "architecture": task.architecture,
-                                    "error": {"type": type(exc).__name__, "message": str(exc)},
-                                }
+                                if retries.get(idx, 0) < self.max_retries:
+                                    retries[idx] = retries.get(idx, 0) + 1
+                                    tracker.mark_requeued([idx], reason=f"retry_{retries[idx]}")
+                                    warnings.warn(
+                                        f"Tarea {task.name!r} falló ({type(exc).__name__}: {exc}); "
+                                        f"reencolando (reintento {retries[idx]}/{self.max_retries}).",
+                                        RuntimeWarning,
+                                        stacklevel=2,
+                                    )
+                                    continue
+                                res = self._build_failed_result(task, exc, adaptive=adaptive)
                             ordered[idx] = res
                             tracker.mark_finished(idx, res)
                             if on_complete is not None:
@@ -683,12 +824,29 @@ class ParallelRunner:
                         tracker.render(force=bool(done_set))
             except BrokenProcessPool:
                 pool_broken = True
+            except BaseException:
+                if pool is not None:
+                    _terminate_pool_processes(pool)
+                raise
+            finally:
+                if pool is not None:
+                    if pool_broken:
+                        _terminate_pool_processes(pool)
+                    else:
+                        try:
+                            pool.shutdown(wait=True)
+                        except BrokenProcessPool:
+                            pool_broken = True
+                            _terminate_pool_processes(pool)
 
             pending = [idx for idx in range(len(tasks)) if idx not in ordered]
             if pending and pool_broken:
+                tracker.mark_requeued(pending, reason="requeued")
+                tracker.render(force=True)
                 next_workers = max(1, workers // 2)
+                pool_label = "El pool adaptativo" if adaptive else "El pool"
                 warnings.warn(
-                    f"El pool de {workers} procesos se interrumpió (BrokenProcessPool); "
+                    f"{pool_label} de {workers} procesos se interrumpió (BrokenProcessPool); "
                     f"reintentando {len(pending)} tarea(s) pendientes con {next_workers} trabajador(es).",
                     RuntimeWarning,
                     stacklevel=2,
@@ -696,6 +854,24 @@ class ParallelRunner:
                 workers = next_workers
         tracker.render(force=True)
         return [ordered[i] for i in range(len(tasks))]
+
+    def run(
+        self,
+        tasks: list[RunTask],
+        on_complete: Callable[[dict[str, Any]], None] | None = None,
+        show_progress: bool = False,
+        progress_title: str = "Avance de campaña",
+        progress_interval: float = 1.0,
+    ) -> list[dict[str, Any]]:
+        """Ejecuta todas las tareas y devuelve sus resúmenes en el mismo orden de entrada."""
+        return self._run_impl(
+            tasks,
+            adaptive=False,
+            on_complete=on_complete,
+            show_progress=show_progress,
+            progress_title=progress_title,
+            progress_interval=progress_interval,
+        )
 
     def run_adaptive(
         self,
@@ -706,100 +882,11 @@ class ParallelRunner:
         progress_interval: float = 1.0,
     ) -> list[dict[str, Any]]:
         """Ejecuta cadenas adaptativas ``adam_i -> lbfgs_j`` en paralelo con contexto ``spawn``."""
-        if not tasks:
-            return []
-        total_cpus = os.cpu_count() or 1
-        ordered: dict[int, dict[str, Any]] = {}
-        pending: list[int] = list(range(len(tasks)))
-        workers = min(self.max_workers, len(pending))
-        poll_s = max(0.2, float(progress_interval))
-        tracker = _LiveProgressDisplay(tasks, enabled=show_progress, title=progress_title, workers=workers)
-        tracker.render(force=True)
-
-        while pending:
-            workers = min(workers, len(pending))
-            tracker.set_workers(workers)
-            cpu_threads = max(1, total_cpus // workers)
-
-            if workers == 1:
-                for idx in pending:
-                    task = tasks[idx]
-                    log_cb = (lambda _row, _m: tracker.render()) if show_progress else None
-                    try:
-                        res = _adaptive_worker_execute(task, cpu_threads, on_log=log_cb)
-                    except Exception as exc:
-                        res = {
-                            "name": task.name,
-                            "case": task.case_id,
-                            "architecture": task.architecture,
-                            "seed": int(task.seed),
-                            "status": "failed",
-                            "relaxed_reached": False,
-                            "strict_converged": False,
-                            "stages": [],
-                            "error": {"type": type(exc).__name__, "message": str(exc)},
-                        }
-                    ordered[idx] = res
-                    tracker.mark_finished(idx, res)
-                    tracker.render(force=True)
-                    if on_complete is not None:
-                        on_complete(res)
-                break
-
-            _ensure_spawn_pythonpath()
-            ctx = multiprocessing.get_context("spawn")
-            pool_broken = False
-            try:
-                with _worker_thread_env(cpu_threads), ProcessPoolExecutor(max_workers=workers, mp_context=ctx) as pool:
-                    future_map = {
-                        pool.submit(_adaptive_worker_execute, tasks[idx], cpu_threads): (idx, tasks[idx])
-                        for idx in pending
-                    }
-                    unfinished = set(future_map)
-                    while unfinished:
-                        done_set, unfinished = wait(
-                            unfinished,
-                            timeout=poll_s if show_progress else None,
-                            return_when=FIRST_COMPLETED,
-                        )
-                        for future in done_set:
-                            idx, task = future_map[future]
-                            try:
-                                res = future.result()
-                            except BrokenProcessPool:
-                                pool_broken = True
-                                break
-                            except Exception as exc:
-                                res = {
-                                    "name": task.name,
-                                    "case": task.case_id,
-                                    "architecture": task.architecture,
-                                    "seed": int(task.seed),
-                                    "status": "failed",
-                                    "relaxed_reached": False,
-                                    "strict_converged": False,
-                                    "stages": [],
-                                    "error": {"type": type(exc).__name__, "message": str(exc)},
-                                }
-                            ordered[idx] = res
-                            tracker.mark_finished(idx, res)
-                            if on_complete is not None:
-                                on_complete(res)
-                        if pool_broken:
-                            break
-                        tracker.render(force=bool(done_set))
-            except BrokenProcessPool:
-                pool_broken = True
-
-            pending = [idx for idx in range(len(tasks)) if idx not in ordered]
-            if pending and pool_broken:
-                next_workers = max(1, workers // 2)
-                warnings.warn(
-                    f"El pool adaptativo de {workers} procesos se interrumpió (BrokenProcessPool); "
-                    f"reintentando {len(pending)} tarea(s) pendientes con {next_workers} trabajador(es).",
-                    RuntimeWarning,
-                    stacklevel=2,
-                )
-                workers = next_workers
-        tracker.render(force=True)
-        return [ordered[i] for i in range(len(tasks))]
+        return self._run_impl(
+            tasks,
+            adaptive=True,
+            on_complete=on_complete,
+            show_progress=show_progress,
+            progress_title=progress_title,
+            progress_interval=progress_interval,
+        )

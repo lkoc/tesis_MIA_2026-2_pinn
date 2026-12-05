@@ -109,6 +109,7 @@ class FBPINNPINN(BasePINNModel):
         self._region_windows: dict[int, list[_TileWindow]] = {}
         self._annulus_log_regions: set[int] = set()
         self._rect_tile_specs: dict[int, dict[str, list[float]]] = {}
+        self._rect_tensor_cache: dict[tuple[int, torch.device, torch.dtype], dict[str, torch.Tensor]] = {}
         self._subnet_keys: list[str] = []
 
         alpha = min(max(self.overlap, 1e-3), 0.5)
@@ -242,6 +243,20 @@ class FBPINNPINN(BasePINNModel):
         # Nota: para left=None queremos w=1, por lo que si xl_inv==0 usamos s=1.0; para right=None s=0.0
         return spec
 
+    def _rect_spec_tensors(self, region_id: int, ref: torch.Tensor) -> dict[str, torch.Tensor]:
+        """Cachea los tensores constantes de ventana rectangular por dispositivo y precisión."""
+        key = (region_id, ref.device, ref.dtype)
+        cached = self._rect_tensor_cache.get(key)
+        if cached is None:
+            spec = self._rect_tile_specs[region_id]
+            cached = {k: ref.new_tensor(v).unsqueeze(0) for k, v in spec.items()}
+            self._rect_tensor_cache[key] = cached
+        return cached
+
+    def supports_batched_field(self) -> bool:
+        """Habilita evaluación global en un único pase autograd desde ``PhysicsObjective``."""
+        return True
+
     @staticmethod
     def _smootherstep(s: torch.Tensor) -> torch.Tensor:
         """Polinomio C2 de Perlin (2002, DOI: 10.1145/566654.566636) monótono en [0, 1]."""
@@ -305,17 +320,17 @@ class FBPINNPINN(BasePINNModel):
             temp = self.problem.T_ref + self.problem.T_scale * self.offsets[region.id] + amplitude * total_raw
             return temp, None
 
-        spec = self._rect_tile_specs[region.id]
+        spec = self._rect_spec_tensors(region.id, xy)
         x = xy[:, 0:1]
         y = xy[:, 1:2]
-        xl_a = xy.new_tensor(spec["xl_a"]).unsqueeze(0)
-        xl_inv = xy.new_tensor(spec["xl_inv"]).unsqueeze(0)
-        xr_a = xy.new_tensor(spec["xr_a"]).unsqueeze(0)
-        xr_inv = xy.new_tensor(spec["xr_inv"]).unsqueeze(0)
-        yl_a = xy.new_tensor(spec["yl_a"]).unsqueeze(0)
-        yl_inv = xy.new_tensor(spec["yl_inv"]).unsqueeze(0)
-        yr_a = xy.new_tensor(spec["yr_a"]).unsqueeze(0)
-        yr_inv = xy.new_tensor(spec["yr_inv"]).unsqueeze(0)
+        xl_a = spec["xl_a"]
+        xl_inv = spec["xl_inv"]
+        xr_a = spec["xr_a"]
+        xr_inv = spec["xr_inv"]
+        yl_a = spec["yl_a"]
+        yl_inv = spec["yl_inv"]
+        yr_a = spec["yr_a"]
+        yr_inv = spec["yr_inv"]
 
         wx_l = torch.where(xl_inv > 0.0, self._smootherstep((x - xl_a) * xl_inv), 1.0)
         wx_r = 1.0 - self._smootherstep((x - xr_a) * xr_inv)
@@ -324,8 +339,8 @@ class FBPINNPINN(BasePINNModel):
         w_all = (wx_l * wx_r) * (wy_l * wy_r)
         w_norm = w_all / w_all.sum(dim=1, keepdim=True).clamp_min(1e-12)
 
-        tx_all = (x - xy.new_tensor(spec["x0"]).unsqueeze(0)) * xy.new_tensor(spec["inv_dx"]).unsqueeze(0) - 1.0
-        ty_all = (y - xy.new_tensor(spec["y0"]).unsqueeze(0)) * xy.new_tensor(spec["inv_dy"]).unsqueeze(0) - 1.0
+        tx_all = (x - spec["x0"]) * spec["inv_dx"] - 1.0
+        ty_all = (y - spec["y0"]) * spec["inv_dy"] - 1.0
         if self.input_normalization == "unit_box_v1":
             tx_all = (tx_all + 1.0) * 0.5
             ty_all = (ty_all + 1.0) * 0.5

@@ -44,7 +44,7 @@ La Figura~\ref{fig:sintesis-metodologica-dsr} muestra cómo los cuatro productos
 \subsection{ARTEFACTO PROPUESTO}
 \label{subsec:artefacto-corto}
 
-El artefacto propuesto es una biblioteca Python orientada a objetos basada en PyTorch. Recibe geometrías y propiedades de archivos JSON, construye modelos PINN, genera referencias FEniCSx/Gmsh bajo WSL y conserva configuraciones y resultados en artefactos reproducibles. Su arquitectura lógica separa especificación, representación física, solucionador, verificación, experimentación y trazabilidad.
+El artefacto propuesto es una biblioteca Python orientada a objetos basada en PyTorch \parencite{paszke2019pytorch}. Recibe geometrías y propiedades de archivos JSON, construye modelos PINN, genera referencias FEniCSx/Gmsh \parencites{baratta2023dolfinx}{geuzaine2009gmsh} bajo WSL y conserva configuraciones y resultados en artefactos reproducibles. Su arquitectura lógica separa especificación, representación física, solucionador, verificación, experimentación y trazabilidad.
 
 \begin{figure}[htbp]
 \centering
@@ -89,11 +89,11 @@ T_1=T_2,
 \caption{Condiciones de interfaz entre dos materiales. Fuente: Elaboración propia.}
 \end{formula}
 
-Estas restricciones se aplican en cable, suelo de relleno y suelo nativo \parencites{carslaw1959conduction,kakac2018heatConduction}{patankar1980numerical}[3]{xing2023}.
+Estas restricciones se aplican en cable, suelo de relleno y suelo nativo \parencites{carslaw1959conduction}{kakac2018heatConduction}{patankar1980numerical}[3]{xing2023}.
 
 \subsection{FUNCIÓN DE PÉRDIDA Y AMPACIDAD}
 
-La PINN minimiza la función de la Fórmula~\ref{for:loss}, que distribuye el peso entre PDE, contornos, interfaces y conservación:
+La PINN minimiza la función de la Fórmula~\ref{for:loss}, que distribuye el peso entre PDE, contornos, interfaces y conservación \parencites{raissi2019}{lawal2022}{pan2025}:
 
 \begin{formula}[htbp]
 \centering
@@ -104,7 +104,7 @@ La PINN minimiza la función de la Fórmula~\ref{for:loss}, que distribuye el pe
 \caption{Función de pérdida compuesta del artefacto PINN. Fuente: Elaboración propia.}
 \end{formula}
 
-donde $w_d=0$ para evitar entrenamiento con temperaturas de referencia. M2 añade $w_c$ por ser una formulación mixta que predice temperatura y flujo \parencites{raissi2019}{lawal2022}{pan2025}.
+donde $w_d=0$ para evitar entrenamiento con temperaturas de referencia. M2 añade $w_c$ por ser una formulación mixta que predice temperatura y flujo \parencite{gladstone2022fopinn}.
 
 La búsqueda de ampacidad sigue el procedimiento definido y usa la condición de la Fórmula~\ref{for:ampacidad} en la Sección~\ref{subsec:busqueda-ampacidad}:
 \label{subsec:busqueda-ampacidad}
@@ -155,7 +155,7 @@ Red & Tres capas de 32 neuronas por subred, $\tanh$, precisión de 64 bits. \\
 Escalamiento & Coordenadas normalizadas y temperatura adimensionalizada. \\
 Colocación & Puntos interiores por subdominio, interfaces y contorno externo. \\
 Pérdidas & Ponderaciones físicas normalizadas; $w_d=0$ en F2--F4. \\
-Optimización & Adam y L-BFGS con presupuestos y tolerancias registrados. \\
+Optimización & Adam \parencite{kingma2015adam} y L-BFGS \parencites{liu1989lbfgs}{byrd1995lbfgsb} con presupuestos y tolerancias registrados. \\
 Semillas & Desarrollo: 7, 11 y 23. Confirmación: 101, 211, 307, 401 y 503. \\
 Selección & Menor máximo de residuos físicos normalizados sobre casos y semillas; nunca por error FEM. \\
 Congelamiento & Arquitectura, pesos, escalas, muestreo y presupuestos antes de F2--F4. \\
@@ -164,7 +164,7 @@ Congelamiento & Arquitectura, pesos, escalas, muestreo y presupuestos antes de F
 \end{table}
 \endgroup
 
-Las arquitecturas se seleccionan con controles físicos independientes de referencias. Si ninguna cumple, se rediseña y repite el piloto antes de confirmar \parencites{jagtap2020cpinn}{gladstone2022fopinn}{tseng2023cusp}{hu2022dcsnn}{moseley2023fbpinn}{sukumar2022exact}.
+Las arquitecturas candidatas ---M0/M0R \parencite{raissi2019}, M1 \parencites{jagtap2020cpinn}{jagtap2020xpinn}, M2 \parencite{gladstone2022fopinn}, CUSP/CUSPR \parencite{tseng2023cusp}, DCSNN \parencite{hu2022dcsnn}, FBPINN \parencite{moseley2023fbpinn} y las variantes de contorno exacto M1\_EXACT/CUSP\_EXACT \parencite{sukumar2022exact}--- se seleccionan con controles físicos independientes de referencias. Si ninguna cumple, se rediseña y repite el piloto antes de confirmar.
 
 \subsection{POBLACIÓN, MUESTRA Y CASOS}
 
@@ -236,7 +236,7 @@ La conductividad homogénea principal será
  k_{eq}=\frac{\sum_m A_m k_m}{\sum_m A_m}.
 \]
 
-Este promedio proporciona una referencia reproducible. Sin embargo, no garantiza una resistencia térmica equivalente ni una cota conservadora. Las conclusiones dependerán del dominio y de la región elegida \parencites{farouki1981thermal,devries1966thermal}{enescu2021}{ieee442}.
+Este promedio proporciona una referencia reproducible. Sin embargo, no garantiza una resistencia térmica equivalente ni una cota conservadora. Las conclusiones dependerán del dominio y de la región elegida \parencites{farouki1981thermal}{devries1966thermal}{enescu2021}{ieee442}.
 
 \section{TÉCNICAS E INSTRUMENTOS DE DATOS}
 

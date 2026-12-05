@@ -85,7 +85,7 @@ La Figura~\ref{fig:cable-multicapa} representa la escala interna del cable y la 
 \rho_{th}=\frac{1}{k(x,y)},\qquad k(x,y)=\frac{1}{\rho_{th}(x,y)}.
 \end{equation}
 
-Las Figuras~\ref{fig:cable-multicapa} y \ref{fig:zanja-cable} representan las dos escalas que deben conservarse: el cable multicapa y el entorno enterrado. La heterogeneidad procede de humedad, densidad, composición y estratos. Estudios recientes muestran que el relleno mejorado y las zonas secas modifican temperatura y ampacidad \parencites{khumalo2025}{kim2025}{atoccsa2024}{ieee442}. Por ello, el punto caliente depende de la distribución espacial y el promedio global no constituye una descripción completa.
+Las Figuras~\ref{fig:cable-multicapa} y \ref{fig:zanja-cable} representan las dos escalas que deben conservarse: el cable multicapa y el entorno enterrado. La heterogeneidad procede de humedad, densidad, composición y estratos \parencite{ieee442}. Estudios recientes muestran que el relleno mejorado \parencites{atoccsa2024}{kim2025} y las zonas secas \parencite{khumalo2025} modifican temperatura y ampacidad. Por ello, el punto caliente depende de la distribución espacial y el promedio global no constituye una descripción completa.
 
 \subsection{MÉTODOS DE CÁLCULO TÉRMICO}
 
@@ -98,10 +98,10 @@ Las Figuras~\ref{fig:cable-multicapa} y \ref{fig:zanja-cable} representan las do
 \toprule
 \textbf{Método} & \textbf{Representación} & \textbf{Uso en el estudio} \\
 \midrule
-IEC 60287 & Resistencia térmica y pérdidas equivalentes. & Línea base normativa cuando coinciden supuestos. \\
+IEC 60287 \parencite{iec60287} & Resistencia térmica y pérdidas equivalentes. & Línea base normativa cuando coinciden supuestos. \\
 FEM & Discretización por elementos. & Referencia independiente convergente del campo térmico. \\
 FDM / FVM & Diferencias o balances por volumen. & Verificación complementaria y comparación numérica. \\
-PINN & Red neuronal más residuos de PDE y contornos. & Artefacto estudiado y alternativa sin etiquetas térmicas durante el entrenamiento. \\
+PINN \parencite{raissi2019} & Red neuronal más residuos de PDE y contornos. & Artefacto estudiado y alternativa sin etiquetas térmicas durante el entrenamiento. \\
 \bottomrule
 \end{tabularx}
 \end{table}
@@ -161,11 +161,11 @@ La Figura~\ref{fig:arquitectura-pinn-lawal} y la Figura~\ref{fig:esquema-pinn-ca
 \toprule
 \textbf{Familia} & \textbf{Arquitectura mínima} & \textbf{Base bibliográfica o adaptación} \\
 \midrule
-Global & M0: red única; M0R: amplitud regional. & Raissi et al. y escalamiento propio. \\
-Descompuesta & M1: subred por material; M2: temperatura y flujo de primer orden. & cPINN/XPINN y formulación FO-PINN \parencites{jagtap2020cpinn}{gladstone2022fopinn}. \\
-Interfaz enriquecida & CUSP: funciones cúspide; CUSPR: cúspide escalada. & CUSP-PINN de Tseng et al. \parencite{tseng2023cusp}. \\
-Captura de discontinuidad & DCSNN: indicador de región y funciones de nivel. & Hu, Lin y Lai \parencite{hu2022dcsnn}. \\
-Descomposición solapada & FBPINN: subdominios con partición suave. & Moseley, Markham y Nissen-Meyer \parencite{moseley2023fbpinn}. \\
+Global & M0: red única; M0R: amplitud regional. & \textcite{raissi2019} y escalamiento propio. \\
+Descompuesta & M1: subred por material; M2: temperatura y flujo de primer orden. & cPINN/XPINN \parencites{jagtap2020cpinn}{jagtap2020xpinn} y formulación FO-PINN \parencite{gladstone2022fopinn}. \\
+Interfaz enriquecida & CUSP: funciones cúspide; CUSPR: cúspide escalada. & CUSP-PINN de \textcite{tseng2023cusp}. \\
+Captura de discontinuidad & DCSNN: indicador de región y funciones de nivel. & Formulación DCSNN de \textcite{hu2022dcsnn}. \\
+Descomposición solapada & FBPINN: subdominios con partición suave. & Formulación FBPINN de \textcite{moseley2023fbpinn}. \\
 Condiciones exactas & M1\_EXACT y CUSP\_EXACT. & Funciones de distancia y correcciones de contorno \parencite{sukumar2022exact}. \\
 \bottomrule
 \end{tabularx}
@@ -176,7 +176,7 @@ Las variantes son candidatas distintas, no una configuración ganadora predeterm
 
 \section{CIENCIA DEL DISEÑO}
 
-La metodología adapta las seis actividades de Peffers: identificar, definir objetivos, diseñar, demostrar, evaluar y comunicar \parencite[54--56]{peffers2007}. La contribución se juzga por validez, utilidad, calidad y eficacia del artefacto \parencite[342--350]{gregor2013}. El proceso produce una especificación, un prototipo, referencias de verificación, principios de diseño y un procedimiento reproducible.
+La metodología adapta las seis actividades de \textcite[54--56]{peffers2007}: identificar, definir objetivos, diseñar, demostrar, evaluar y comunicar. La contribución se juzga por validez, utilidad, calidad y eficacia del artefacto \parencite[342--350]{gregor2013}. El proceso produce una especificación, un prototipo, referencias de verificación, principios de diseño y un procedimiento reproducible.
 
 \subsection{CONTRIBUCIÓN ESPERADA}
 
@@ -189,7 +189,7 @@ La contribución científica cuantificará cuándo y cuánto el contraste, el pa
 \item[Artefacto.] Prototipo diseñado para resolver un problema y producir conocimiento evaluable \parencites{peffers2007}{gregor2013}.
 \item[Caso de referencia.] Solución analítica, manufacturada, FEM convergente o caso publicado utilizado para verificar el modelo \parencites{cigre2025}{cigre2022}.
 \item[Campo de temperatura.] Función $T(x,y)$ utilizada para derivar $T_{\max}$ y $I_{\max}$.
-\item[Heterogeneidad térmica.] Variación espacial de conductividad caracterizada por contraste, patrón, extensión y proximidad \parencites{farouki1981thermal,devries1966thermal}{khumalo2025}{kim2025}.
+\item[Heterogeneidad térmica.] Variación espacial de conductividad caracterizada por contraste, patrón, extensión y proximidad \parencites{farouki1981thermal}{devries1966thermal}{khumalo2025}{kim2025}.
 \item[Interfaz térmica.] Frontera interna donde se conserva temperatura y flujo normal.
 \item[PINN.] Red neuronal que penaliza residuos de una PDE y condiciones auxiliares \parencites{raissi2019}{lawal2022}{pan2025}.
 \item[Verificación.] Evaluación de si el código y la formulación resuelven correctamente el problema especificado \parencites{cigre2025}{gregor2013}{delport2024}.

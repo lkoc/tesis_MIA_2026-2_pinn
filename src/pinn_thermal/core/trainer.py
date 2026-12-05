@@ -63,9 +63,15 @@ class TrainConfig:
     lbfgs_steps: int = 100
     lbfgs_iterations: int = 20
     lr: float = 2e-3
+    first_order_optimizer: str = "Adam"
+    lr_scheduler: str = "cosine"
+    weight_decay: float = 0.0
     width: int = 32
     depth: int = 3
     activation: str = "tanh"
+    fbpinn_grid_nx: int = 2
+    fbpinn_grid_ny: int = 2
+    fbpinn_overlap: float = 0.25
     weights: dict[str, float] = field(default_factory=dict)
     points: dict[str, int] = field(default_factory=lambda: dict(DEFAULT_POINTS))
     init_seed: int = 11
@@ -319,6 +325,88 @@ class DivergenceGuard:
         }
 
 
+class _MuonWithAdamWFallback(torch.optim.Optimizer):
+    """Muon para matrices 2D y AdamW para bias, offsets y otros parámetros 1D."""
+
+    def __init__(self, parameters: Any, lr: float, weight_decay: float) -> None:
+        params = [p for p in parameters if p.requires_grad]
+        super().__init__(params, {})
+        muon_params = [p for p in params if p.ndim == 2]
+        fallback_params = [p for p in params if p.ndim != 2]
+        self.muon = torch.optim.Muon(
+            muon_params,
+            lr=lr,
+            weight_decay=weight_decay,
+            adjust_lr_fn="match_rms_adamw",
+        ) if muon_params else None
+        self.adamw = torch.optim.AdamW(
+            fallback_params,
+            lr=lr,
+            weight_decay=weight_decay,
+        ) if fallback_params else None
+
+        groups: list[dict[str, Any]] = []
+        if self.muon is not None:
+            groups.extend(self.muon.param_groups)
+        if self.adamw is not None:
+            groups.extend(self.adamw.param_groups)
+        self.param_groups = groups
+
+    def zero_grad(self, set_to_none: bool = True) -> None:
+        if self.muon is not None:
+            self.muon.zero_grad(set_to_none=set_to_none)
+        if self.adamw is not None:
+            self.adamw.zero_grad(set_to_none=set_to_none)
+
+    def step(self, closure: Any | None = None) -> Any:
+        muon_loss = self.muon.step(closure) if self.muon is not None else None
+        adamw_loss = self.adamw.step(closure) if self.adamw is not None else None
+        return muon_loss if muon_loss is not None else adamw_loss
+
+    def state_dict(self) -> dict[str, Any]:
+        return {
+            "muon": self.muon.state_dict() if self.muon is not None else None,
+            "adamw": self.adamw.state_dict() if self.adamw is not None else None,
+        }
+
+    def load_state_dict(self, state: dict[str, Any]) -> None:
+        if self.muon is not None and state.get("muon") is not None:
+            self.muon.load_state_dict(state["muon"])
+        if self.adamw is not None and state.get("adamw") is not None:
+            self.adamw.load_state_dict(state["adamw"])
+
+
+def _build_first_order_optimizer(name: str, parameters: Any, lr: float, weight_decay: float) -> Any:
+    """Construye el optimizador de primer orden solicitado sin alterar la fase L-BFGS."""
+    key = str(name).strip().lower()
+    params = [p for p in parameters if p.requires_grad]
+    if key in ("adam", "adamw", "nadam", "muon"):
+        if key == "adam":
+            return torch.optim.Adam(params, lr=lr, weight_decay=weight_decay)
+        if key == "adamw":
+            return torch.optim.AdamW(params, lr=lr, weight_decay=weight_decay)
+        if key == "nadam":
+            return torch.optim.NAdam(params, lr=lr, weight_decay=weight_decay)
+        return _MuonWithAdamWFallback(params, lr=lr, weight_decay=weight_decay)
+    raise ValueError(
+        "first_order_optimizer debe ser uno de: Adam, AdamW, NAdam, Muon."
+    )
+
+
+def _build_lr_scheduler(name: str, optimizer: Any, adam_steps: int, lr: float) -> Any:
+    """Construye el plan de tasa constante o coseno para Adam y variantes."""
+    key = str(name).strip().lower()
+    if key in ("constant", "fixed", "none"):
+        return torch.optim.lr_scheduler.LambdaLR(optimizer, lr_lambda=lambda _step: 1.0)
+    if key in ("cosine", "cosineannealing"):
+        return torch.optim.lr_scheduler.CosineAnnealingLR(
+            optimizer,
+            T_max=max(int(adam_steps), 1),
+            eta_min=float(lr) * 1e-2,
+        )
+    raise ValueError("lr_scheduler debe ser 'constant' o 'cosine'.")
+
+
 def _to_json_safe(value: Any) -> Any:
     """Convierte recursivamente objetos ``Path`` y estructuras anidadas a tipos JSON."""
     if isinstance(value, Path):
@@ -396,9 +484,17 @@ class PINNTrainer:
             if np.isfinite(val) and val < best["total"]:
                 best.update(total=val, state=cpu_state(model.state_dict()), step=int(step))
 
-        optimizer = torch.optim.Adam([p for p in model.parameters() if p.requires_grad], lr=float(cfg.lr))
-        scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(
-            optimizer, T_max=max(int(cfg.adam_steps), 1), eta_min=float(cfg.lr) * 1e-2
+        optimizer = _build_first_order_optimizer(
+            cfg.first_order_optimizer,
+            model.parameters(),
+            lr=float(cfg.lr),
+            weight_decay=float(cfg.weight_decay),
+        )
+        scheduler = _build_lr_scheduler(
+            cfg.lr_scheduler,
+            optimizer,
+            adam_steps=int(cfg.adam_steps),
+            lr=float(cfg.lr),
         )
 
         def notify(row: dict[str, Any], opt: Any, sched: Any, phase: str, next_step: int) -> None:
@@ -434,6 +530,8 @@ class PINNTrainer:
                 optimizer.load_state_dict(resume_state["optimizer"])
                 if resume_state.get("scheduler"):
                     scheduler.load_state_dict(resume_state["scheduler"])
+                    if hasattr(scheduler, "T_max") and int(cfg.adam_steps) > int(getattr(scheduler, "T_max", 0)):
+                        scheduler.T_max = max(int(cfg.adam_steps), 1)
                 adam_start = int(resume_state["next_step"])
             else:
                 adam_start = int(cfg.adam_steps)
@@ -604,6 +702,9 @@ class PINNTrainer:
             depth=int(cfg.depth),
             activation=cfg.activation,
             input_normalization=cfg.input_normalization,
+            grid_nx=int(cfg.fbpinn_grid_nx),
+            grid_ny=int(cfg.fbpinn_grid_ny),
+            overlap=float(cfg.fbpinn_overlap),
             trace_parameterization=cfg.trace_parameterization,
             soil_envelope_gain=float(cfg.soil_envelope_gain),
         ).to(device=device, dtype=dtype)

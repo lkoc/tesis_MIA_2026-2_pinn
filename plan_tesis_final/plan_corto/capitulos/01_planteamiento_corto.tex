@@ -4,11 +4,9 @@
 \section{INTRODUCCIÓN}
 \label{sec:diagnostico}
 
-La máxima demanda del Sistema Eléctrico Interconectado Nacional (SEIN) pasó de \SI{4579}{\mega\watt} en 2010 a \SI{7942}{\mega\watt} en 2025. En el mismo periodo, la participación conjunta de la generación solar y eólica aumentó hasta 9,5\,\pct{}. Estas tendencias elevan la exigencia de transportar energía y aprovechar la capacidad disponible de las redes eléctricas \parencites{minem2025anuario2024}{minem2025indicadoresDiciembre}{coesMaximaDemanda}{iea2025transmissiongrid}.
+La máxima demanda del Sistema Eléctrico Interconectado Nacional (SEIN) pasó de \SI{4579}{\mega\watt} en 2010 a \SI{7942}{\mega\watt} en 2025 \parencite{coesMaximaDemanda}. En el mismo periodo, la participación conjunta de la generación solar y eólica aumentó hasta 9,5\,\pct{} \parencites[sec.~10.4]{minem2025anuario2024}[cuadro~4]{minem2025indicadoresDiciembre}. Estas tendencias elevan la exigencia de transportar energía y aprovechar la capacidad disponible de las redes eléctricas \parencite{iea2025transmissiongrid}.
 
-Los cables enterrados participan en redes colectoras renovables y enlaces urbanos. Su capacidad térmica depende del arreglo del cable, el lecho de asiento, el suelo de relleno y el suelo nativo. La ampacidad $I_{\max}$ es la corriente máxima que mantiene $T_{\max}$ por debajo del límite térmico admisible $T_{\mathrm{lim}}$ \parencites[cláusulas~4--5]{iec60287}[3--5]{enescu2020}. La conductividad térmica $k(x,y)$ varía con la humedad, los estratos y las interfaces. Al reducirla a un valor único, la representación homogénea omite zonas locales de baja disipación \parencite[1,6--7]{khumalo2025}.
-
-Los métodos FEM representan geometría y propiedades espaciales, pero requieren construir, mallar y verificar cada escenario. Las PINN ofrecen una formulación alternativa que incorpora la ecuación gobernante en el entrenamiento mediante residuos físicos \parencite{raissi2019}. Este estudio evalúa si una PINN aproxima el campo térmico en dominios multimateriales sin usar temperaturas FEM como etiquetas de entrenamiento.
+Los cables enterrados participan en redes colectoras de energía de plantas de generación renovables y en enlaces urbanos. Su capacidad térmica depende del arreglo geométrico de los cables, de las características del lecho de asiento, del suelo de relleno y del suelo nativo. A su vez, la ampacidad $I_{\max}$ es la corriente máxima que mantiene a la temperatura $T_{\max}$ por debajo del límite térmico admisible $T_{\mathrm{lim}}$ del cable \parencites[cláusulas~4--5]{iec60287}[3--5]{enescu2020}. La conductividad térmica $k(x,y)$, que es la caraceritica fundamental que define el comportamient térmico de los materiales, varía con la humedad, los estratos y las interfaces. Al reducirla a un valor único mediante una  representación homogénea simplificada, se omite zonas locales de baja disipación térmica \parencite[1,6--7]{khumalo2025}.
 
 \begin{figure}[htbp]
 \centering
@@ -58,13 +56,17 @@ Los métodos FEM representan geometría y propiedades espaciales, pero requieren
 \label{fig:demanda-expansion-red-peru}
 \end{figure}
 
-La Figura~\ref{fig:demanda-expansion-red-peru} permite comparar el crecimiento paralelo de la demanda y la longitud troncal; el contraste sostiene que la expansión de infraestructura no ha seguido exactamente el ritmo de carga. La generación renovable también modifica la ubicación de la carga. En 2025, la participación solar y eólica alcanzó 9,5\,\pct{}, frente a un valor cercano a cero en 2010 \parencite[cuadro~4]{minem2025indicadoresDiciembre}. Las plantas requieren redes colectoras enterradas y los enlaces urbanos incorporan circuitos subterráneos. La Central Punta Lomitas ilustra la escala de los colectores, mientras proyectos urbanos como Chavarría--Santa Rosa--Carapongo muestran que el problema no se limita a la generación renovable \parencite{coes2021puntaLomitasEO}{coes2022planTransmision20232032}. La Figura~\ref{fig:participacion-renovable-peru} conserva esta evolución.
+Los métodos basados en elementos finitos (FEM) representan la geometría y las propiedades espaciales, pero requieren construir, mallar y verificar cada escenario. Las redes neuronales informadas por física (PINN) que se proponen en este trabajo, en cambio, ofrecen una formulación alternativa que incorpora la ecuación diferencial gobernante de la tranferencia de calor y las condiciones de frontera en el entrenamiento mediante la función de pérdida de la red neuronal \parencite{raissi2019}. Este estudio evalúa si una red PINN aproxima el campo térmico en dominios heterogéneos y multimateriales sin usar temperaturas FEM como etiquetas de entrenamiento, lo que permitiría reducir significativamente el tiempo y los recursos necesarios para el análisis térmico de cables enterrados en diferentes condiciones de suelo.
+
+La Figura~\ref{fig:demanda-expansion-red-peru} permite comparar el crecimiento paralelo de la demanda y la longitud de las lineas d etransmisión troncales en el Perú; el gráfico muestra que la expansión de infraestructura no ha seguido el mismo ritmo que el crecimineto de la demanda. En 2025, la participación solar y eólica alcanzó 9,5\,\pct{}, frente a un valor cercano a cero en 2010 \parencite[cuadro~4]{minem2025indicadoresDiciembre}, la Figura~\ref{fig:participacion-renovable-peru} muestra esta evolución. Estas plantas requieren redes colectoras enterradas y los enlaces urbanos incorporan circuitos subterráneos. La Central Punta Lomitas; por ejemplo,  que utilizó mas de 230 km de cables ilustra la escala de la longitud de las redes colectoras formadas por redes enterrados en las centrales de generación renovables \parencite{coes2021puntaLomitasEO}.
+
+Además, proyectos urbanos como Chavarría--Santa Rosa--Carapongo muestran que el problema no se limita a la generación renovable \parencite{coes2022planTransmision20232032}.
 
 \begin{figure}[htbp]
 \centering
 \begin{tikzpicture}
 \begin{axis}[name=variacion,width=0.88\textwidth,height=0.48\textwidth,ylabel={Variación interanual (\pct{})},xmin=2009.5,xmax=2025.5,ymin=-0.5,ymax=3.1,ybar,bar width=7pt,axis y line*=right,axis x line=none,xtick=\empty,label style={font=\footnotesize},tick label style={font=\footnotesize}]\addplot[fill=lightblue,draw=darkblue!60] coordinates {(2011,0)(2012,0.135)(2014,0.546)(2016,0.813)(2018,1.513)(2020,0.670)(2022,0.038)(2024,2.788)(2025,1.386)};\end{axis}
-\begin{axis}[at={(variacion.south west)},anchor=south west,width=0.88\textwidth,height=0.48\textwidth,ylabel={Participación solar y eólica (\pct{})},xlabel={Año},xmin=2009.5,xmax=2025.5,xtick={2010,2012,2014,2016,2018,2020,2022,2024,2025},xticklabel style={rotate=45,anchor=east,font=\footnotesize},ymin=0,ymax=11,grid=major,grid style={gray!25},legend style={font=\footnotesize,at={(0.02,0.98)},anchor=north west,draw=none,fill=white}]\addplot[color=darkblue,mark=*,mark size=1.8pt,very thick] coordinates {(2010,0.003)(2012,0.138)(2014,1.003)(2016,2.524)(2018,4.095)(2020,4.915)(2022,4.610)(2024,8.124)(2025,9.510)};\addlegendentry{Participación solar + eólica}\end{axis}
+\begin{axis}[at={(variacion.south west)},anchor=south west,width=0.88\textwidth,height=0.48\textwidth,ylabel={Participación solar y eólica (\pct{})},xlabel={Año},xmin=2009.5,xmax=2025.5,xtick={2010,2012,2014,2016,2018,2020,2022,2024,2025},scaled x ticks=false,xticklabel={\pgfmathprintnumber[1000 sep={}]{\tick}},xticklabel style={rotate=45,anchor=east,font=\footnotesize},ymin=0,ymax=11,grid=major,grid style={gray!25},legend style={font=\footnotesize,at={(0.02,0.98)},anchor=north west,draw=none,fill=white}]\addplot[color=darkblue,mark=*,mark size=1.8pt,very thick] coordinates {(2010,0.003)(2012,0.138)(2014,1.003)(2016,2.524)(2018,4.095)(2020,4.915)(2022,4.610)(2024,8.124)(2025,9.510)};\addlegendentry{Participación solar + eólica}\end{axis}
 \end{tikzpicture}
 \caption[Participación renovable]{Participación conjunta de la generación solar y eólica en el Perú y variación interanual, 2010--2025. Fuente: Elaboración propia con datos del Ministerio de Energía y Minas \parencites[sec.~10.4]{minem2025anuario2024}[cuadro~4]{minem2025indicadoresDiciembre}.}
 \label{fig:participacion-renovable-peru}
@@ -72,20 +74,65 @@ La Figura~\ref{fig:demanda-expansion-red-peru} permite comparar el crecimiento p
 
 \subsection{PROBLEMÁTICA}
 
-Las propiedades térmicas del suelo influyen directamente en la ampacidad. Estudios publicados muestran reducciones relevantes al aumentar la resistividad o al retirar el relleno mejorado. Por ejemplo, Khumalo y colaboradores reportaron una reducción de \SI{518}{\ampere} a \SI{224}{\ampere}; Arias Velásquez encontró diferencias por resistividad y temperatura del sitio; Atoccsa reportó una sensibilidad menor en relleno mejorado; y Kim mostró que el hormigón PAC aumentó ampacidad y redujo temperatura máxima \parencites[5--6]{khumalo2025}[7--8]{ariasVelasquez2023}[15--16]{atoccsa2024}[12--16]{kim2025}. La Figura~\ref{fig:resistividad-ampacidad-casos} sintetiza estas evidencias.
+Las propiedades térmicas del suelo influyen directamente en la ampacidad. Estudios publicados muestran reducciones relevantes al aumentar la resistividad o al retirar el relleno mejorado. Por ejemplo, \textcite[5--6]{khumalo2025} reportaron una reducción de \SI{518}{\ampere} a \SI{224}{\ampere}; \textcite[7--8]{ariasVelasquez2023} encontraron diferencias por resistividad y temperatura del sitio; \textcite[15--16]{atoccsa2024} reportaron una sensibilidad menor en relleno mejorado; y \textcite[12--16]{kim2025} mostraron que el hormigón PAC aumentó la ampacidad y redujo la temperatura máxima. La Figura~\ref{fig:resistividad-ampacidad-casos} sintetiza estas evidencias.
 
 \begin{figure}[htbp]
 \centering
 \begin{tikzpicture}
-\begin{groupplot}[group style={group size=4 by 1,horizontal sep=0.25cm},width=0.28\textwidth,height=0.42\textwidth,ymin=0,ymax=1600,xmin=0.05,xmax=0.95,xtick=\empty,ytick={0,400,800,1200,1600},grid=major,grid style={gray!25},tick label style={font=\scriptsize},label style={font=\scriptsize},xlabel style={font=\tiny,align=center},clip=false]
-\nextgroupplot[ylabel={Ampacidad (A)},xlabel={\shortstack{Khumalo et al.\\MT; tripolar\\Cu}}]\addplot[ybar,bar width=16pt,fill=darkblue!35,draw=darkblue] coordinates {(0.32,518)};\addplot[ybar,bar width=16pt,fill=darkblue!85,draw=darkblue] coordinates {(0.68,224)};
-\node[font=\scriptsize,align=center] at (axis cs:0.50,570) {$\rho_{th}=0.6$; 518 A\\$\rho_{th}=3.7$; 224 A};
-\nextgroupplot[yticklabels=\empty,xlabel={\shortstack{Arias Velásquez\\33 kV; trébol}}]\addplot[ybar,bar width=16pt,fill=unired!30,draw=unired] coordinates {(0.32,563)};\addplot[ybar,bar width=16pt,fill=unired!80,draw=unired] coordinates {(0.68,350)};
-\nextgroupplot[yticklabels=\empty,xlabel={\shortstack{Atoccsa et al.\\220 kV; plana}}]\addplot[ybar,bar width=16pt,fill=teal!30,draw=teal!80!black] coordinates {(0.32,1157)};\addplot[ybar,bar width=16pt,fill=teal!80,draw=teal!80!black] coordinates {(0.68,1064)};
-\nextgroupplot[yticklabels=\empty,xlabel={\shortstack{Kim et al.\\154 kV; PAC}}]\addplot[ybar,bar width=16pt,fill=violet!30,draw=violet!80!black] coordinates {(0.32,988)};\addplot[ybar,bar width=16pt,fill=violet!80,draw=violet!80!black] coordinates {(0.68,941)};
+\begin{groupplot}[
+  group style={group size=4 by 1,horizontal sep=0.25cm},
+  width=0.28\textwidth,
+  height=0.52\textwidth,
+  ymin=0, ymax=1750,
+  xmin=0.05, xmax=0.95,
+  xtick=\empty,
+  ytick={0,200,400,600,800,1000,1200},
+  grid=major,
+  grid style={gray!25},
+  axis line style={black!70},
+  tick label style={font=\scriptsize},
+  label style={font=\scriptsize},
+  xlabel style={font=\tiny,align=center},
+  clip=false
+]
+\nextgroupplot[
+  ylabel={Ampacidad (\si{\ampere})},
+  xlabel={\shortstack{Khumalo et al.\\MT; $1\times3\times\SI{185}{\milli\metre\squared}$\\Cu; tripolar\\entierro directo}}
+]
+\addplot[ybar,bar width=16pt,fill=darkblue!35,draw=darkblue] coordinates {(0.32,518)};
+\addplot[ybar,bar width=16pt,fill=darkblue!85,draw=darkblue] coordinates {(0.68,224)};
+\node[font=\scriptsize,align=center,anchor=north,inner sep=1pt] at (axis cs:0.50,1730) {\textcolor{darkblue!55}{\rule{1.1ex}{1.1ex}} $\rhoth=0{,}6$\\$k=1{,}7$; 518 A};
+\node[font=\scriptsize,align=center,anchor=north,inner sep=1pt] at (axis cs:0.50,1510) {\textcolor{darkblue!90}{\rule{1.1ex}{1.1ex}} $\rhoth=3{,}7$\\$k=0{,}3$; 224 A\\$-57$\,\pct{} $I_{\max}$};
+
+\nextgroupplot[
+  yticklabels=\empty,
+  xlabel={\shortstack{Arias Velásquez et al.\\\SI{33}{\kilo\volt}; $3\times\SI{630}{\milli\metre\squared}$\\Al; unipolares\\trébol}}
+]
+\addplot[ybar,bar width=16pt,fill=unired!30,draw=unired] coordinates {(0.32,563)};
+\addplot[ybar,bar width=16pt,fill=unired!80,draw=unired] coordinates {(0.68,350)};
+\node[font=\scriptsize,align=center,anchor=north,inner sep=1pt] at (axis cs:0.50,1730) {\textcolor{unired!45}{\rule{1.1ex}{1.1ex}} $\rhoth=1{,}5$\\$k=0{,}7$; 563 A};
+\node[font=\scriptsize,align=center,anchor=north,inner sep=1pt] at (axis cs:0.50,1510) {\textcolor{unired!90}{\rule{1.1ex}{1.1ex}} $\rhoth=4{,}9$\\$k=0{,}2$; 350 A\\$-38$\,\pct{} $I_{\max}$};
+
+\nextgroupplot[
+  yticklabels=\empty,
+  xlabel={\shortstack{Atoccsa et al.\\\SI{220}{\kilo\volt}; $3\times\SI{2000}{\milli\metre\squared}$\\Cu; unipolares\\plana}}
+]
+\addplot[ybar,bar width=16pt,fill=teal!30,draw=teal!80!black] coordinates {(0.32,1157)};
+\addplot[ybar,bar width=16pt,fill=teal!80,draw=teal!80!black] coordinates {(0.68,1064)};
+\node[font=\scriptsize,align=center,anchor=north,inner sep=1pt] at (axis cs:0.50,1730) {\textcolor{teal!45}{\rule{1.1ex}{1.1ex}} $\rhoth=2{,}5$\\$k=0{,}4$; 1157 A};
+\node[font=\scriptsize,align=center,anchor=north,inner sep=1pt] at (axis cs:0.50,1510) {\textcolor{teal!90!black}{\rule{1.1ex}{1.1ex}} $\rhoth=3{,}0$\\$k=0{,}3$; 1064 A$^{*}$\\$-8$\,\pct{} $I_{\max}$};
+
+\nextgroupplot[
+  yticklabels=\empty,
+  xlabel={\shortstack{Kim et al.\\\SI{154}{\kilo\volt}; $6\times\SI{1200}{\milli\metre\squared}$\\Cu; unipolares\\2 filas planas}}
+]
+\addplot[ybar,bar width=16pt,fill=violet!30,draw=violet!80!black] coordinates {(0.32,988)};
+\addplot[ybar,bar width=16pt,fill=violet!80,draw=violet!80!black] coordinates {(0.68,941)};
+\node[font=\scriptsize,align=center,anchor=north,inner sep=1pt] at (axis cs:0.50,1730) {\textcolor{violet!45}{\rule{1.1ex}{1.1ex}} $\rhoth=0{,}48$\\$k=2{,}1$; 988 A};
+\node[font=\scriptsize,align=center,anchor=north,inner sep=1pt] at (axis cs:0.50,1510) {\textcolor{violet!90!black}{\rule{1.1ex}{1.1ex}} $\rhoth=0{,}73$\\$k=1{,}4$; 941 A$^{\dagger}$\\$-5$\,\pct{} $I_{\max}$};
 \end{groupplot}
 \end{tikzpicture}
-\caption[Casos publicados de ampacidad]{Evidencia comparativa de cuatro estudios sobre conductividad, resistividad térmica y ampacidad. Fuente: Elaboración propia con datos de las fuentes citadas.}
+\caption[Casos publicados de ampacidad]{Evidencia comparativa de cuatro estudios sobre resistividad térmica, conductividad ($k=1/\rhoth$) y ampacidad. Nota: $\rhoth$ en \si{\kelvin\metre\per\watt} y $k$ en \si{\watt\per\metre\per\kelvin}; $^{*}$aproximación local de sensibilidad; $^{\dagger}$valor leído de la Fig.~15 de la fuente (septiembre, \SI{21}{\celsius}). Fuente: Elaboración propia con datos de \textcite[5--6, tabs.~2--3]{khumalo2025}, \textcite[7--8]{ariasVelasquez2023}, \textcite[15--16]{atoccsa2024} y \textcite[4,12--13, fig.~15]{kim2025}.}
 \label{fig:resistividad-ampacidad-casos}
 \end{figure}
 
@@ -120,7 +167,7 @@ El objeto de estudio es el arreglo cables--entorno térmico. La unidad de análi
 \subsection{ANTECEDENTES BIBLIOGRÁFICOS}
 \label{sec:antecedentes}
 
-Las bases históricas incluyen los métodos clásicos de resistencia térmica y las normas IEC \parencites{neher1957}{anders2005}{iec60287}{iec6050222014}{thue1999electrical}. Los estudios de Aras, Oclón, Arias Velásquez, Atoccsa, Khumalo, Kim y otros muestran el efecto del entorno sobre ampacidad \parencites{aras2005}{oclon2015}{ariasVelasquez2023}{atoccsa2024}{khumalo2025}{kim2025}. Las revisiones de Enescu y Mobius ordenan métodos analíticos, dinámicos y de campo, mientras CIGRÉ exige verificación independiente \parencites{enescu2020}{enescu2021}{mobius2025}{cigre2025}{cigre2022}. En PINN, Raissi estableció la formulación física general; Lawal y Ren revisaron sus dificultades de entrenamiento; Xing, Pan y Shukla mostraron aplicaciones térmicas y descomposición \parencites{raissi2019}{lawal2022}{ren2025}{xing2023}{pan2025}{shukla2021}.
+Las bases históricas incluyen los métodos clásicos de resistencia térmica \parencites{neher1957}{anders2005}{thue1999electrical} y las normas IEC \parencites{iec60287}{iec6050222014}. Los estudios de \textcite{aras2005}, \textcite{oclon2015}, \textcite{ariasVelasquez2023}, \textcite{atoccsa2024}, \textcite{khumalo2025} y \textcite{kim2025} muestran el efecto del entorno sobre la ampacidad. Las revisiones de \textcite{enescu2020,enescu2021} y \textcite{mobius2025} ordenan métodos analíticos, dinámicos y de campo, mientras que \textcite{cigre2022,cigre2025} exigen verificación independiente. En PINN, \textcite{raissi2019} establecieron la formulación física general; \textcite{lawal2022} y \textcite{ren2025} revisaron sus dificultades de entrenamiento; y \textcite{xing2023}, \textcite{pan2025} y \textcite{shukla2021} mostraron aplicaciones térmicas y descomposición de dominios.
 
 \begingroup\footnotesize\setlength{\tabcolsep}{3pt}
 \begin{longtable}{L{1.0cm}L{3.0cm}L{7.6cm}L{2.8cm}}
@@ -167,7 +214,7 @@ Revisiones PINN y DSR \parencites{lawal2022}{ren2025}{gregor2013} & Síntesis de
 
 \subsubsection{UBICACIÓN DEL PROYECTO}
 
-El proyecto se ubica en la intersección del cálculo térmico de cables, las PINN y la ciencia del diseño. Respecto del cálculo térmico utiliza la IEC 60287 y referencias FEM; respecto de la inteligencia artificial compara arquitecturas implementadas; respecto de DSR entrega un artefacto, evidencia y principios de diseño. Los proyectos urbanos y renovables aportan contexto regional: Punta Lomitas, Palián, el plan de transmisión, el diagnóstico COES, Osinergmin y la generación renovable descrita por el MINEM y OLADE \parencites{coes2021puntaLomitasEO}{coes2022planTransmision20232032}{coes2022puntaLomitasExpansion}{coes2023diagnostico20252034}{osinergmin2024puntaLomitas}{engie2023puntaLomitas}{proinversion2026palian}{minem2024nuevasRER}{minem2025nuevasCentrales}{olade2025generacionALC2024}. Los casos regionales identifican el campo de aplicación; las decisiones técnicas se sustentan en datos físicos y referencias verificables.
+El proyecto se ubica en la intersección del cálculo térmico de cables, las PINN y la ciencia del diseño. Respecto del cálculo térmico utiliza la IEC 60287 \parencite{iec60287} y referencias FEM; respecto de la inteligencia artificial compara arquitecturas implementadas; respecto de DSR entrega un artefacto, evidencia y principios de diseño \parencites{peffers2007}{gregor2013}. Los proyectos urbanos y renovables aportan contexto regional: Punta Lomitas \parencites{coes2021puntaLomitasEO}{coes2022puntaLomitasExpansion}{engie2023puntaLomitas}{osinergmin2024puntaLomitas}, Palián \parencite{proinversion2026palian}, el plan de transmisión y el diagnóstico operativo del COES \parencites{coes2022planTransmision20232032}{coes2023diagnostico20252034}, y la generación renovable descrita por el MINEM \parencites{minem2024nuevasRER}{minem2025nuevasCentrales} y la OLADE \parencite{olade2025generacionALC2024}. Los casos regionales identifican el campo de aplicación; las decisiones técnicas se sustentan en datos físicos y referencias verificables.
 
 \subsection{FORMULACIÓN DEL PROBLEMA}
 
@@ -208,7 +255,7 @@ La Figura~\ref{fig:articulacion-problemas-especificos} hace visible cómo PE1--P
 
 \subsubsection{JUSTIFICACIÓN}
 
-La justificación práctica es reducir decisiones térmicamente inseguras o excesivamente conservadoras. La justificación tecnológica es incorporar una formulación física que pueda evaluar dominios heterogéneos sin usar el campo FEM como etiqueta. La justificación metodológica es aplicar DSR para construir, demostrar y evaluar el artefacto. La justificación científica es determinar cuándo y cuánto la heterogeneidad modifica temperatura y ampacidad \parencites{peffers2007}{gregor2013}{cigre2025}.
+La justificación práctica es reducir decisiones térmicamente inseguras o excesivamente conservadoras. La justificación tecnológica es incorporar una formulación física que pueda evaluar dominios heterogéneos sin usar el campo FEM como etiqueta. La justificación metodológica es aplicar DSR para construir, demostrar y evaluar el artefacto \parencites{peffers2007}{gregor2013}. La justificación científica es determinar cuándo y cuánto la heterogeneidad modifica temperatura y ampacidad \parencite{cigre2025}.
 
 \subsubsection{ALCANCES Y LIMITACIONES}
 
