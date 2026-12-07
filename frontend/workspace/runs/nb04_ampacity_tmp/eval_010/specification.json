@@ -1,7 +1,7 @@
 {
   "compatibility_profile": {
     "activation": "tanh",
-    "architecture": "M1",
+    "architecture": "FBPINN",
     "depth": 2,
     "domain_shape": "rectangle",
     "exact_boundary": false,
@@ -9,7 +9,7 @@
     "formulation": "strong",
     "input_normalization": "region_coordinates",
     "mixed": false,
-    "model_kind": "baseline_subdomain",
+    "model_kind": "fbpinn",
     "partition": "region",
     "region_kinds": {
       "cable_0_layer_0": "conductor",
@@ -28,6 +28,114 @@
       "cable_0_layer_3"
     ],
     "subnets": {
+      "fbpinn:soil_lower:tile_0_0": {
+        "in_features": 3,
+        "out_features": 1,
+        "shape_signature": [
+          [
+            3,
+            20
+          ],
+          [
+            20,
+            20
+          ],
+          [
+            20,
+            1
+          ]
+        ]
+      },
+      "fbpinn:soil_lower:tile_0_1": {
+        "in_features": 3,
+        "out_features": 1,
+        "shape_signature": [
+          [
+            3,
+            20
+          ],
+          [
+            20,
+            20
+          ],
+          [
+            20,
+            1
+          ]
+        ]
+      },
+      "fbpinn:soil_lower:tile_1_0": {
+        "in_features": 3,
+        "out_features": 1,
+        "shape_signature": [
+          [
+            3,
+            20
+          ],
+          [
+            20,
+            20
+          ],
+          [
+            20,
+            1
+          ]
+        ]
+      },
+      "fbpinn:soil_lower:tile_1_1": {
+        "in_features": 3,
+        "out_features": 1,
+        "shape_signature": [
+          [
+            3,
+            20
+          ],
+          [
+            20,
+            20
+          ],
+          [
+            20,
+            1
+          ]
+        ]
+      },
+      "fbpinn:soil_upper:tile_0_0": {
+        "in_features": 3,
+        "out_features": 1,
+        "shape_signature": [
+          [
+            3,
+            20
+          ],
+          [
+            20,
+            20
+          ],
+          [
+            20,
+            1
+          ]
+        ]
+      },
+      "fbpinn:soil_upper:tile_1_0": {
+        "in_features": 3,
+        "out_features": 1,
+        "shape_signature": [
+          [
+            3,
+            20
+          ],
+          [
+            20,
+            20
+          ],
+          [
+            20,
+            1
+          ]
+        ]
+      },
       "region:cable_0_layer_0": {
         "in_features": 2,
         "out_features": 1,
@@ -99,42 +207,6 @@
             1
           ]
         ]
-      },
-      "region:soil_lower": {
-        "in_features": 3,
-        "out_features": 1,
-        "shape_signature": [
-          [
-            3,
-            20
-          ],
-          [
-            20,
-            20
-          ],
-          [
-            20,
-            1
-          ]
-        ]
-      },
-      "region:soil_upper": {
-        "in_features": 3,
-        "out_features": 1,
-        "shape_signature": [
-          [
-            3,
-            20
-          ],
-          [
-            20,
-            20
-          ],
-          [
-            20,
-            1
-          ]
-        ]
       }
     },
     "width": 20
@@ -142,16 +214,27 @@
   "config": {
     "accuracy_stop": null,
     "activation": "tanh",
+    "adam_early_switch": null,
     "adam_steps": 0,
-    "architecture": "M1",
+    "architecture": "FBPINN",
     "attention": null,
-    "base_architecture": "M1",
+    "base_architecture": "FBPINN",
     "chain_from": null,
     "chain_mode": "residual",
+    "compile_model": "auto",
     "depth": 2,
     "device": "cpu",
+    "divergence_stop": {
+      "check_every_adam": 50,
+      "check_every_lbfgs": null,
+      "patience": 3
+    },
     "dtype": "float32",
     "exact_energy": false,
+    "fbpinn_grid_nx": 2,
+    "fbpinn_grid_ny": 2,
+    "fbpinn_overlap": 0.25,
+    "first_order_optimizer": "Adam",
     "focus_criterion": "residual",
     "focus_surfaces": true,
     "focused": false,
@@ -164,17 +247,19 @@
       "stencil_size": 16
     },
     "input_normalization": "region_coordinates",
+    "intra_case_workers": "auto",
     "lbfgs_iterations": 5,
     "lbfgs_steps": 5,
-    "log_every": 100,
+    "log_every": 20,
     "lr": 0.002,
+    "lr_scheduler": "cosine",
     "point_schedule_stages": 0,
     "point_schedule_start": 0.5,
     "points": {
-      "n_boundary": 128,
-      "n_face": 128,
-      "n_interior": 512,
-      "n_layer": 256
+      "n_boundary": 256,
+      "n_face": 256,
+      "n_interior": 1024,
+      "n_layer": 512
     },
     "resample_every": 0,
     "resume_from": null,
@@ -185,12 +270,15 @@
     "trace_parameterization": "standard",
     "transfer_mode": "auto",
     "transfer_steps": 150,
+    "use_cuda_streams": true,
     "validation_every": 250,
-    "warm_start_from": "C:\\usr\\ths_mia_fiis\\tesis_MIA_lk\\tesis_MIA_2026-2_pinn\\frontend\\workspace\\runs\\nb04_ampacity_tmp\\eval_009",
+    "warm_start_from": "C:\\usr\\ths_mia_fiis\\tesis_MIA_2026-2_pinn\\frontend\\workspace\\runs\\nb04_ampacity_tmp\\eval_009",
+    "weight_decay": 0.0,
     "weights": {
-      "constitutive": 1.0,
+      "constitutive": 15.0,
       "dirichlet": 100.0,
       "energy": 0.0,
+      "interface_flux": 100.0,
       "interface_temperature": 100.0,
       "neumann": 10.0,
       "pde": 1.0,
@@ -200,7 +288,7 @@
   },
   "flux_convention": "q = -k * grad(T); normal exterior",
   "format": "pinn-v4-artifact-1",
-  "physics_sha256": "ed05bec603970b6f8d27e5c610a3d3e4b7867f718b13f062ce5fb275e755fcc4",
+  "physics_sha256": "b1abec844d9ec4c3d359a5f47d050fcf7b24992f18c5e3c946868ee5bb5109e6",
   "problem": {
     "annotations": [
       {
@@ -344,7 +432,7 @@
           "radius_m": 0.0055,
           "type": "disk"
         },
-        "source": 1871153.610984948
+        "source": 1353207.8463777963
       },
       {
         "conductivity": 0.286,

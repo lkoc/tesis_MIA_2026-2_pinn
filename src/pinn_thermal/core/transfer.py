@@ -514,6 +514,8 @@ class ChainedPINN(BasePINNModel):
         target_model: BasePINNModel,
         chain_mode: str = "residual",
         freeze_source: bool = True,
+        warm_init_target: bool = True,
+        residual_scale: float = 0.05,
     ) -> None:
         if chain_mode not in ("residual", "feature"):
             raise ValueError("chain_mode debe ser 'residual' o 'feature'.")
@@ -548,38 +550,73 @@ class ChainedPINN(BasePINNModel):
             with torch.no_grad():
                 self.feature_gate.weight.copy_(torch.tensor([[1.0, 1.0]], dtype=ref.dtype, device=ref.device))
                 self.feature_gate.bias.zero_()
+        if warm_init_target and residual_scale > 0.0:
+            with torch.no_grad():
+                if CompatibilityChecker.check(source_artifact, self.target_model).compatible:
+                    WeightTransfer.apply(source_artifact, self.target_model)
+                scale = float(residual_scale)
+                for mod in self.target_model.subnetwork_map().values():
+                    last = mod[-1] if hasattr(mod, "__getitem__") else None
+                    if isinstance(last, nn.Linear):
+                        last.weight.mul_(scale)
+                        if last.bias is not None:
+                            last.bias.mul_(scale)
+                offs = getattr(self.target_model, "offsets", None)
+                if isinstance(offs, nn.ParameterList):
+                    for off in offs:
+                        off.mul_(scale)
 
-    def _source_field(self, region: RegionSpec, xy: torch.Tensor) -> torch.Tensor:
-        """Evalúa la temperatura previa en los puntos físicos ``xy`` manejando diferencias de regiones."""
+    def _source_fields(self, region: RegionSpec, xy: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor | None]:
+        """Evalúa temperatura (y flujo si existe) del modelo origen en ``xy``."""
         src_prob = self.source_model.problem
         # Mapeo directo por nombre si existe; si no, por región propietaria geométrica en el origen
         if region.name in src_prob.region_by_name and len(src_prob.regions) == len(self.problem.regions):
             src_region = src_prob.region_by_name[region.name]
-            t_prev, _ = self.source_model.field(src_region, xy)
-            return t_prev
+            return self.source_model.field(src_region, xy)
         xy_np = xy.detach().cpu().numpy()
         labels_np = src_prob.owner_index(xy_np)
-        out = torch.empty((len(xy), 1), dtype=xy.dtype, device=xy.device)
+        out_t = torch.empty((len(xy), 1), dtype=xy.dtype, device=xy.device)
+        need_q = bool(getattr(self.source_model, "mixed", False))
+        out_q = torch.empty((len(xy), 2), dtype=xy.dtype, device=xy.device) if need_q else None
         for src_reg in src_prob.regions:
             mask = labels_np == src_reg.id
             if np.any(mask):
-                out[mask] = self.source_model.field(src_reg, xy[mask])[0]
+                t_p, q_p = self.source_model.field(src_reg, xy[mask])
+                out_t[mask] = t_p
+                if out_q is not None and q_p is not None:
+                    out_q[mask] = q_p
         if np.any(labels_np < 0):
             # Puntos fuera del dominio origen (si el nuevo dominio fue ampliado): usan región de fondo 0
-            out[labels_np < 0] = self.source_model.field(src_prob.regions[0], xy[labels_np < 0])[0]
-        return out
+            t_p, q_p = self.source_model.field(src_prob.regions[0], xy[labels_np < 0])
+            out_t[labels_np < 0] = t_p
+            if out_q is not None and q_p is not None:
+                out_q[labels_np < 0] = q_p
+        return out_t, out_q
+
+    def _source_field(self, region: RegionSpec, xy: torch.Tensor) -> torch.Tensor:
+        """Evalúa la temperatura previa en los puntos físicos ``xy`` manejando diferencias de regiones."""
+        return self._source_fields(region, xy)[0]
 
     def field(self, region: RegionSpec, xy: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor | None]:
-        t_prev = self._source_field(region, xy)
+        t_prev, q_prev = self._source_fields(region, xy)
         t_tgt, q_tgt = self.target_model.field(region, xy)
+        if q_tgt is not None and q_prev is None and xy.requires_grad:
+            q_prev = -self.problem.conductivity(region, xy) * gradients(t_prev, xy)
         delta_t = t_tgt - self.problem.T_ref
         if self.chain_mode == "residual":
             t_total = t_prev + self.correction_gain * delta_t
-            return t_total, q_tgt
+            q_total = (q_prev + self.correction_gain * q_tgt) if (q_tgt is not None and q_prev is not None) else q_tgt
+            return t_total, q_total
         t_prev_norm = (t_prev - self.problem.T_ref) / max(self.problem.T_scale, 1e-12)
         t_tgt_norm = delta_t / max(self.problem.T_scale, 1e-12)
         combined = self.feature_gate(torch.cat([t_prev_norm, t_tgt_norm], dim=1))
-        return self.problem.T_ref + self.problem.T_scale * combined, q_tgt
+        t_total = self.problem.T_ref + self.problem.T_scale * combined
+        if q_tgt is not None and q_prev is not None:
+            w = self.feature_gate.weight[0]
+            q_total = w[0] * q_prev + w[1] * q_tgt
+        else:
+            q_total = q_tgt
+        return t_total, q_total
 
     def subnetwork_map(self) -> dict[str, nn.Module]:
         return self.target_model.subnetwork_map()

@@ -36,8 +36,24 @@ Cuando cambian la arquitectura, las dimensiones (`width`/`depth`) o la estructur
 Con `transfer_mode="auto"`, el entrenador intenta transferencia directa de pesos si son compatibles y recurre automáticamente a transferencia funcional si no lo son.
 
 ### D. Encadenamiento Activo (`ChainedPINN`)
-Usa la salida diferenciable $T_{\text{prev}}(\mathbf{x})$ de una solución PINN previa como campo base sobre el cual un nuevo modelo aprende la corrección o refinamiento:
-- `chain_mode="residual"`: $T(\mathbf{x}) = T_{\text{prev}}(\mathbf{x}) + \alpha\,\bigl(T_{\text{nuevo}}(\mathbf{x}) - T_{\text{ref}}\bigr)$.
-- `chain_mode="feature"`: combina $T_{\text{prev}}$ normalizado y la red destino mediante una compuerta lineal entrenable.
 
-Las derivadas respecto de $(x, y)$ se propagan íntegramente por `autograd` sobre el campo total para que todas las pérdidas físicas PDE actúen sobre la temperatura física real.
+[`ChainedPINN`](../src/pinn_thermal/core/transfer.py) es un **módulo compuesto (`nn.Module`) que encapsula ambas redes dentro del mismo artefacto (`model.pt`)**:
+
+1. **`self.source_model`**: la red original ya entrenada (por defecto **congelada**, `freeze_source=True`), encargada de proveer el campo base $(T_{\text{prev}}, \mathbf{q}_{\text{prev}})$ mediante mapeo directo por nombre de región o por propietario geométrico.
+2. **`self.target_model`**: una segunda subred entrenable dedicada exclusivamente a aprender la corrección ante la nueva física/fuente. Por defecto utiliza inicialización residual escalada (`warm_init_target=True`, `residual_scale=0.05`: hereda pesos compatibles si la arquitectura coincide y atenúa su capa de salida al $5\,\%$ para evitar picos iniciales de pérdida).
+
+Operación matemática en cada punto $(x, y)$:
+- **`chain_mode="residual"` (predeterminado)**:
+  $$T_{\text{total}}(\mathbf{x}) = T_{\text{prev}}(\mathbf{x}) + g\,\bigl(T_{\text{tgt}}(\mathbf{x}) - T_{\text{ref}}\bigr), \qquad \mathbf{q}_{\text{total}}(\mathbf{x}) = \mathbf{q}_{\text{prev}}(\mathbf{x}) + g\,\mathbf{q}_{\text{tgt}}(\mathbf{x})$$
+  donde $g$ (`correction_gain`) es un escalar aprendible y el término de flujo $\mathbf{q}_{\text{total}}$ se propaga también en formulaciones mixtas de primer orden como `M2` (o mediante $-k\nabla T_{\text{prev}}$ cuando se encadena un origen fuerte con un destino mixto).
+- **`chain_mode="feature"`**: combina $(T_{\text{prev}} - T_{\text{ref}})/T_{\text{scale}}$ y $(T_{\text{tgt}} - T_{\text{ref}})/T_{\text{scale}}$ (y sus flujos respectivos en formulaciones mixtas) mediante una compuerta lineal entrenable (`feature_gate`).
+
+Las derivadas respecto de $(x, y)$ se propagan íntegramente por `autograd` sobre el campo total para que todas las pérdidas físicas PDE y constitutivas actúen sobre la temperatura y flujo reales.
+
+#### Comparativa práctica entre estrategias de continuación
+
+| Estrategia | Redes almacenadas en `model.pt` | Ventaja principal | Costo / Compromiso |
+| :--- | :--- | :--- | :--- |
+| **`WeightTransfer` (*Warm-Start*)** | **1 sola red** (la red destino) | Misma velocidad de inferencia que entrenar desde cero; excelente ahorro al variar fuentes o conductividades con geometría compatible | Requiere compatibilidad estructural (`CompatibilityChecker`); reajusta los pesos previos |
+| **`FunctionalTransfer`** | **1 sola red** (de **otra** arquitectura o desde FEM/RBF) | Permite cambiar libremente de arquitectura (p. ej. `M1 -> CUSPR`, `CUSPR -> FBPINN`, `FEM -> PINN`) | Requiere breve preentrenamiento supervisado (`functional_pretrain`) o proyección `readout` |
+| **`ChainedPINN` (`residual` / `feature`)** | **2 redes completas** (`source_model` + `target_model`) | Conserva íntegro el campo base $T_{\text{prev}}$ sin olvido catastrófico; permite encadenar incluso cambios fuertes de fuente o dominio | Cada evaluación ejecutada durante entrenamiento/inferencia atraviesa ambas redes y ocupa el tamaño combinado de ambas |

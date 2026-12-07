@@ -27,8 +27,16 @@ import math
 
 import torch
 from torch import nn
+import torch.nn.functional as F
 
-from pinn_thermal.core.base_model import BasePINNModel, ModelMetadata, ModelRegistry, build_mlp
+from pinn_thermal.core.base_model import (
+    BasePINNModel,
+    ModelMetadata,
+    ModelRegistry,
+    batched_mlp_forward,
+    build_mlp,
+    can_batch_mlps,
+)
 from pinn_thermal.core.problem import RegionSpec, ThermalProblem2D
 from pinn_thermal.core.shapes import ANNULUS_LOG_RATIO_THRESHOLD
 
@@ -70,6 +78,60 @@ class _OffsetMLPModel(BasePINNModel):
     ) -> torch.Tensor:
         raw = network(features)[:, channel:channel + 1]
         return self.problem.T_ref + self.problem.T_scale * offset + float(amplitude) * raw
+
+    def _batched_raw_by_slice(
+        self,
+        xy: torch.Tensor,
+        region_slices: tuple[tuple[RegionSpec, int, int], ...] | None,
+    ) -> list[tuple[RegionSpec, int, int, torch.Tensor]] | None:
+        """Evalúa subredes homogéneas por lotes ``torch.bmm`` sobre segmentos contiguos."""
+        if region_slices is None or len(xy) == 0:
+            return None
+        cursor = 0
+        non_empty: list[tuple[int, RegionSpec, int, int, torch.Tensor]] = []
+        for region, start, end in region_slices:
+            if start != cursor:
+                return None
+            cursor = end
+            if end > start:
+                feats = self.input_coordinates(region, xy[start:end])
+                non_empty.append((len(non_empty), region, start, end, feats))
+        if cursor != len(xy) or not non_empty:
+            return None
+
+        groups: dict[tuple[int, int], list[tuple[int, RegionSpec, torch.Tensor]]] = {}
+        for pos, region, _s, _e, feats in non_empty:
+            net = self.networks[region.id]
+            last_lin = [m for m in net.modules() if isinstance(m, nn.Linear)][-1]
+            key = (int(feats.shape[1]), int(last_lin.out_features))
+            groups.setdefault(key, []).append((pos, region, feats))
+
+        raw_outputs: list[torch.Tensor | None] = [None] * len(non_empty)
+        for _key, items in groups.items():
+            nets = [self.networks[region.id] for _, region, _ in items]
+            lengths = [int(feats.shape[0]) for _, _, feats in items]
+            min_len, max_len = min(lengths), max(lengths)
+            if len(items) >= 2 and can_batch_mlps(nets) and max_len <= 2 * max(min_len, 1):
+                if min_len == max_len:
+                    x_b = torch.stack([feats for _, _, feats in items], dim=0)
+                else:
+                    x_b = torch.stack(
+                        [F.pad(feats, (0, 0, 0, max_len - feats.shape[0])) for _, _, feats in items],
+                        dim=0,
+                    )
+                raw_b = batched_mlp_forward(nets, x_b, self.activation)  # type: ignore[arg-type]
+                for g_idx, (pos, _region, feats) in enumerate(items):
+                    raw_outputs[pos] = raw_b[g_idx, : len(feats)]
+            else:
+                for pos, region, feats in items:
+                    raw_outputs[pos] = self.networks[region.id](feats)
+
+        result: list[tuple[RegionSpec, int, int, torch.Tensor]] = []
+        for pos, region, start, end, _feats in non_empty:
+            raw_t = raw_outputs[pos]
+            assert raw_t is not None
+            result.append((region, start, end, raw_t))
+        return result
 
 
 @ModelRegistry.register(
@@ -203,6 +265,21 @@ class M1SubdomainPINN(_OffsetMLPModel):
     def supports_batched_field(self) -> bool:
         return True
 
+    def field_batched(
+        self,
+        xy: torch.Tensor,
+        region_ids: torch.Tensor,
+        region_slices: tuple[tuple[RegionSpec, int, int], ...] | None = None,
+    ) -> tuple[torch.Tensor, torch.Tensor | None]:
+        batched = self._batched_raw_by_slice(xy, region_slices)
+        if batched is None:
+            return super().field_batched(xy, region_ids, region_slices=region_slices)
+        t_parts: list[torch.Tensor] = []
+        for region, _start, _end, raw in batched:
+            amplitude = self.problem.amplitude(region, "region")
+            t_parts.append(self.problem.T_ref + self.problem.T_scale * self.offsets[region.id] + float(amplitude) * raw[:, 0:1])
+        return torch.cat(t_parts, dim=0), None
+
 
 @ModelRegistry.register(
     "M2",
@@ -329,3 +406,41 @@ class M2MixedFluxPINN(_OffsetMLPModel):
 
     def supports_batched_field(self) -> bool:
         return True
+
+    def field_batched(
+        self,
+        xy: torch.Tensor,
+        region_ids: torch.Tensor,
+        region_slices: tuple[tuple[RegionSpec, int, int], ...] | None = None,
+    ) -> tuple[torch.Tensor, torch.Tensor | None]:
+        batched = self._batched_raw_by_slice(xy, region_slices)
+        if batched is None:
+            return super().field_batched(xy, region_ids, region_slices=region_slices)
+        t_parts: list[torch.Tensor] = []
+        q_parts: list[torch.Tensor] = []
+        centers_cache: torch.Tensor | None = None
+        radii_cache: torch.Tensor | None = None
+        q_cab_cache: torch.Tensor | None = None
+        for region, start, end, raw in batched:
+            amplitude, flux_scale = self._region_scales[region.id]
+            t_seg = self.problem.T_ref + self.problem.T_scale * self.offsets[region.id] + amplitude * raw[:, 0:1]
+            flux = flux_scale * raw[:, 1:3]
+            xy_seg = xy[start:end]
+            if region.id in self._annulus_l_eff:
+                center, l_eff = self._annulus_l_eff[region.id]
+                c_t = xy.new_tensor(center)
+                r = torch.linalg.vector_norm(xy_seg[:, :2] - c_t, dim=1, keepdim=True).clamp_min(1e-12)
+                flux = flux * (l_eff / r)
+            elif self._cab_centers and region.shape.shape_type in ("rectangle", "polygon"):
+                if centers_cache is None:
+                    centers_cache = xy.new_tensor(self._cab_centers).unsqueeze(0)
+                    radii_cache = xy.new_tensor(self._cab_radii).view(1, -1, 1)
+                    q_cab_cache = xy.new_tensor(self._cab_q).view(1, -1, 1)
+                assert radii_cache is not None and q_cab_cache is not None
+                diff = xy_seg[:, None, :2] - centers_cache
+                r2 = (diff * diff).sum(dim=2, keepdim=True)
+                basis = (radii_cache / (r2 + radii_cache * radii_cache)) * diff
+                flux = flux + (raw[:, 3:].unsqueeze(2) * q_cab_cache * basis).sum(dim=1)
+            t_parts.append(t_seg)
+            q_parts.append(flux)
+        return torch.cat(t_parts, dim=0), torch.cat(q_parts, dim=0)

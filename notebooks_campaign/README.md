@@ -30,13 +30,16 @@ Cada cuaderno declara al inicio la variable `RUN_MODE`:
 | Bloques Adaptativos (Etapa 4A) | `ADAM=(60, 60)`, `LBFGS=(10, 10)` | `ADAM=(500, 500, 500)`, `LBFGS=(50, 50, 50, 50)` |
 | Corrida Larga Profunda (Etapa 4B) | `120 Adam + 15 L-BFGS` | `8000 Adam + 20 L-BFGS` con `AccuracyStop` |
 
-## Paralelismo y Selección de Dispositivo (`USE_PARALLEL`)
+## Paralelismo y Selección de Dispositivo (`USE_PARALLEL`) y Controles de Celda 1
 
-Los cuadernos de entrenamiento (`01` a `04`) incorporan las banderas `USE_PARALLEL`, `MAX_WORKERS` y `DEVICE`:
+Los cuadernos de entrenamiento (`01` a `04`) centralizan y documentan sus parámetros clave en la **Celda 1** (pasos `Adam`/`L-BFGS`, `USE_PARALLEL`, `MAX_WORKERS`, `DEVICE`, `OVERWRITE`, `RETRY_DIVERGED`, `DIVERGENCE_PATIENCE`, `DIVERGENCE_CHECK_EVERY_ADAM`, `DIVERGENCE_CHECK_EVERY_LBFGS` y `ADAM_EARLY_SWITCH_*`):
 
-- **`USE_PARALLEL = True` (predeterminado)**: fija automáticamente `DEVICE = "cpu"` y ejecuta las corridas en paralelo con `ParallelRunner` (contexto `spawn`, reparto automático de hilos CPU por proceso).
-- **`USE_PARALLEL = False`**: fija `DEVICE = "auto"` y ejecuta secuencialmente en el acelerador detectado (p. ej. Intel XPU con parche nativo de `aten::dot` en `DeviceManager.patch_xpu_ops()`, sin fallbacks a CPU).
+- **`USE_PARALLEL = True` (predeterminado)**: fija automáticamente `DEVICE = "cpu"` y ejecuta las corridas en paralelo con `ParallelRunner` (contexto `spawn`, reparto `cpu_threads = max(1, cpus // workers)`, reintento `max_retries=1` y recuperación `BrokenProcessPool`). Para evitar sobre-suscripción, desactiva automáticamente el **Nivel 1** (`intra_case_workers = 1`) mientras `workers > 1` (reactivándolo si solo queda 1 tarea), mientras mantiene **100 % activos** el **Nivel 2** (`_surf_slices` preordenado + `torch.bmm` en `FBPINN`/`M1`/`M2`), el **Nivel 3** (en GPU) y `DivergenceGuard` sin cuellos de botella.
+- **`USE_PARALLEL = False`**: fija `DEVICE = "auto"` y ejecuta secuencialmente en el acelerador detectado (GPU CUDA con dual *streams* / `torch.compile` selectivo, Intel XPU con parche nativo `patch_xpu_ops()`, o CPU activando los **3 niveles intra-caso**: `torch.set_num_threads(1)` + `ThreadPoolExecutor` en Adam/L-BFGS/resample + `_surf_slices` + `torch.bmm`).
+- **Tolerancia, reintento y transición condicional Adam → L-BFGS**: `DIVERGENCE_PATIENCE = 3`, `DIVERGENCE_CHECK_EVERY_ADAM = "auto"` (`50` en CPU, `None` en GPU), `DIVERGENCE_CHECK_EVERY_LBFGS = None`, `RETRY_DIVERGED = True`, y `ADAM_EARLY_SWITCH_*` (`AdamStagnationSwitch`, `patience=5`, `min_rel_improve=1e-3`) como criterio adicional e independiente de `RELAXED_CRITERIA` para pasar de inmediato a L-BFGS si Adam se estanca.
 - **Avance en vivo (`show_progress = True`)**: `ParallelRunner` muestra en los cuadernos un panel HTML actualizado en sitio (o resumen en consola) con barra global por pasos ejecutados, porcentaje, fase (`adam` / `lbfgs`), `loss` actual, tiempo transcurrido y ETA estimada leyendo `progress.json` de cada trabajador.
+
+> **Detalle arquitectónico y benchmarks:** consulte [`../docs/estrategia_paralelizacion.md`](../docs/estrategia_paralelizacion.md).
 
 ## Criterios Oficiales de Calificación
 

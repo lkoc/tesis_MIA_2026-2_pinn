@@ -339,6 +339,9 @@ class SolutionArtifact:
                     depth=int(src_cfg["depth"]),
                     activation=src_cfg.get("activation", "tanh"),
                     input_normalization=src_cfg.get("input_normalization"),
+                    grid_nx=int(src_cfg.get("fbpinn_grid_nx", 2)),
+                    grid_ny=int(src_cfg.get("fbpinn_grid_ny", 2)),
+                    overlap=float(src_cfg.get("fbpinn_overlap", 0.25)),
                     trace_parameterization=src_cfg.get("trace_parameterization", "standard"),
                     soil_envelope_gain=float(src_cfg.get("soil_envelope_gain", 1.0)),
                 ).to(device=dev, dtype=dtype)
@@ -350,6 +353,9 @@ class SolutionArtifact:
                     depth=int(config["depth"]),
                     activation=config.get("activation", "tanh"),
                     input_normalization=config.get("input_normalization"),
+                    grid_nx=int(config.get("fbpinn_grid_nx", 2)),
+                    grid_ny=int(config.get("fbpinn_grid_ny", 2)),
+                    overlap=float(config.get("fbpinn_overlap", 0.25)),
                     trace_parameterization=config.get("trace_parameterization", "standard"),
                     soil_envelope_gain=float(config.get("soil_envelope_gain", 1.0)),
                 ).to(device=dev, dtype=dtype)
@@ -358,6 +364,7 @@ class SolutionArtifact:
                     target_model=tgt_base,
                     chain_mode=chain_cfg["chain_mode"],
                     freeze_source=bool(chain_cfg.get("freeze_source", True)),
+                    warm_init_target=False,
                 ).to(device=dev, dtype=dtype)
             else:
                 model = ModelRegistry.build(
@@ -367,6 +374,9 @@ class SolutionArtifact:
                     depth=int(config["depth"]),
                     activation=config.get("activation", "tanh"),
                     input_normalization=config.get("input_normalization"),
+                    grid_nx=int(config.get("fbpinn_grid_nx", 2)),
+                    grid_ny=int(config.get("fbpinn_grid_ny", 2)),
+                    overlap=float(config.get("fbpinn_overlap", 0.25)),
                     trace_parameterization=config.get("trace_parameterization", "standard"),
                     soil_envelope_gain=float(config.get("soil_envelope_gain", 1.0)),
                 ).to(device=dev, dtype=dtype)

@@ -26,14 +26,18 @@ Referencias académicas (trazabilidad R4):
 
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager, nullcontext
 import copy
 from dataclasses import asdict, dataclass, field
+import importlib.util
 import numbers
+import os
 from pathlib import Path
 import sys
 import time
 import traceback
-from typing import Any, Callable
+from typing import Any, Callable, Iterator
 
 import numpy as np
 import torch
@@ -44,7 +48,7 @@ from pinn_thermal.core.artifact import (
     build_specification,
     cpu_state,
 )
-from pinn_thermal.core.base_model import BasePINNModel, ModelRegistry
+from pinn_thermal.core.base_model import BasePINNModel, ModelRegistry, compiled_bmm_scope
 from pinn_thermal.core.device import DeviceManager
 from pinn_thermal.core.evaluation import CRITERIA_STANDARD, evaluate_model
 from pinn_thermal.core.manifest import atomic_replace, build_manifest, replace_json_atomic, write_json_atomic, write_manifest
@@ -105,7 +109,66 @@ class TrainConfig:
     freeze_chain_source: bool = True
     accuracy_stop: dict[str, Any] | None = None
     divergence_stop: dict[str, Any] | None = None
+    adam_early_switch: dict[str, Any] | None = None
     study: str | None = None
+    intra_case_workers: int | str = "auto"
+    use_cuda_streams: bool = True
+    compile_model: bool | str = "auto"
+
+
+def _resolve_intra_case_workers(
+    setting: int | str,
+    device: torch.device,
+    problem: ThermalProblem2D,
+    n_int_pts: int,
+) -> int:
+    """Resuelve el número de hilos intra-caso para CPU sin sobre-suscripción."""
+    if setting == "auto":
+        if device.type != "cpu":
+            return 1
+        if n_int_pts < 256 and len(problem.regions) < 2:
+            return 1
+        return min(6, max(1, (os.cpu_count() or 2) // 2))
+    if isinstance(setting, bool) or not isinstance(setting, (int, np.integer)) or int(setting) < 0:
+        raise ValueError(f"intra_case_workers debe ser 'auto' o entero >= 0; recibido {setting!r}.")
+    if device.type != "cpu":
+        return 1
+    return max(1, int(setting))
+
+
+def _resolve_compile_model(setting: bool | str, device: torch.device, adam_steps: int) -> bool:
+    """Activa ``torch.compile`` sobre ``_bmm_mlp_core`` solo cuando hay backend Triton viable."""
+    if isinstance(setting, bool):
+        return bool(setting and device.type == "cuda")
+    if setting == "auto":
+        return (
+            device.type == "cuda"
+            and sys.platform != "win32"
+            and int(adam_steps) >= 500
+            and importlib.util.find_spec("triton") is not None
+        )
+    raise ValueError(f"compile_model debe ser 'auto' o bool; recibido {setting!r}.")
+
+
+@contextmanager
+def _cpu_thread_scope(
+    device: torch.device,
+    n_intra: int,
+    width: int,
+    auto_mode: bool,
+) -> Iterator[None]:
+    """Fija ``torch.set_num_threads(1)`` en CPU para MLPs pequeños/paralelismo intra-caso."""
+    if device.type != "cpu":
+        yield
+        return
+    prev = torch.get_num_threads()
+    if n_intra > 1 or (auto_mode and width <= 64 and prev > 2):
+        torch.set_num_threads(1)
+    try:
+        yield
+    finally:
+        if torch.get_num_threads() != prev:
+            torch.set_num_threads(prev)
 
 
 class AccuracyStop:
@@ -170,23 +233,69 @@ class DivergenceGuard:
     """Detector temprano de divergencia y estancamiento para abortar corridas inestables."""
 
     DEFAULTS: dict[str, Any] = {
+        "patience": 3,
         "max_loss": 1e12,
+        "patience_max_loss": None,
         "explosion_factor": 1e4,
-        "patience_explosion": 3,
+        "patience_explosion": None,
         "growth_patience": 6,
         "min_growth_ratio": 1.05,
         "warmup_steps": 150,
         "lbfgs_explosion_factor": 100.0,
+        "lbfgs_explosion_patience": None,
         "lbfgs_stagnation_checks": 8,
         "lbfgs_min_rel_improve": 1e-6,
         "check_nonfinite_grads": True,
+        "check_every": None,
+        "check_every_adam": "auto",
+        "check_every_lbfgs": None,
     }
 
     def __init__(self, settings: dict[str, Any]) -> None:
         unknown = set(settings) - set(self.DEFAULTS)
         if unknown:
             raise ValueError(f"Claves desconocidas en divergence_stop: {sorted(unknown)}.")
-        self.settings = dict(self.DEFAULTS, **settings)
+        merged = dict(self.DEFAULTS, **settings)
+        base_patience = int(merged["patience"])
+        if base_patience < 1:
+            raise ValueError("patience en divergence_stop debe ser >= 1.")
+        merged["patience"] = base_patience
+        merged["patience_max_loss"] = (
+            base_patience if merged["patience_max_loss"] is None else int(merged["patience_max_loss"])
+        )
+        merged["patience_explosion"] = (
+            base_patience if merged["patience_explosion"] is None else int(merged["patience_explosion"])
+        )
+        merged["lbfgs_explosion_patience"] = (
+            base_patience
+            if merged["lbfgs_explosion_patience"] is None
+            else int(merged["lbfgs_explosion_patience"])
+        )
+        if "growth_patience" not in settings:
+            merged["growth_patience"] = max(int(self.DEFAULTS["growth_patience"]), base_patience)
+        else:
+            merged["growth_patience"] = int(merged["growth_patience"])
+        for key in ("patience_max_loss", "patience_explosion", "lbfgs_explosion_patience", "growth_patience"):
+            if merged[key] < 1:
+                raise ValueError(f"{key} en divergence_stop debe ser >= 1.")
+        if merged["check_every"] is not None:
+            raw_ce = merged["check_every"]
+            if isinstance(raw_ce, bool) or not isinstance(raw_ce, (int, np.integer)):
+                raise ValueError("check_every en divergence_stop debe ser None o un entero >= 1.")
+            merged["check_every"] = int(raw_ce)
+            if merged["check_every"] < 1:
+                raise ValueError("check_every en divergence_stop debe ser >= 1.")
+        for key in ("check_every_adam", "check_every_lbfgs"):
+            val = merged[key]
+            if val is None or val == "auto":
+                continue
+            if isinstance(val, bool) or not isinstance(val, (int, np.integer)):
+                raise ValueError(f"{key} en divergence_stop debe ser 'auto', None o un entero >= 1.")
+            merged[key] = int(val)
+            if merged[key] < 1:
+                raise ValueError(f"{key} en divergence_stop debe ser >= 1.")
+
+        self.settings = merged
         self.triggered: bool = False
         self.reason: str | None = None
         self.message: str | None = None
@@ -194,6 +303,8 @@ class DivergenceGuard:
         self.phase: str | None = None
         self.best_loss: float = float("inf")
         self.prev_loss: float | None = None
+        self.max_loss_streak: int = 0
+        self._last_max_loss_key: tuple[str, int] | None = None
         self.explosion_streak: int = 0
         self.growth_streak: int = 0
         self.lbfgs_best_loss: float = float("inf")
@@ -214,8 +325,29 @@ class DivergenceGuard:
         self.prev_loss = None
         self.growth_streak = 0
 
+    def resolve_check_every(self, device_type: str) -> tuple[int | None, int | None]:
+        """Resuelve ``(check_every_adam, check_every_lbfgs)`` según el dispositivo.
+
+        Por defecto (``'auto'``): Adam usa ``50`` en CPU y ``None`` en GPU;
+        L-BFGS usa ``None`` en ambos.
+        """
+        is_cpu = str(device_type).lower().startswith("cpu")
+        raw_adam = self.settings.get("check_every_adam", "auto")
+        if raw_adam == "auto":
+            legacy = self.settings.get("check_every")
+            adam_every: int | None = int(legacy) if legacy is not None else (50 if is_cpu else None)
+        else:
+            adam_every = int(raw_adam) if raw_adam is not None else None
+
+        raw_lbfgs = self.settings.get("check_every_lbfgs")
+        if raw_lbfgs in (None, "auto"):
+            lbfgs_every: int | None = None
+        else:
+            lbfgs_every = int(raw_lbfgs)
+        return adam_every, lbfgs_every
+
     def check_step(self, step: int, phase: str, loss_val: float) -> bool:
-        """Comprueba por paso si la pérdida es no finita o supera ``max_loss``."""
+        """Comprueba por paso si la pérdida es no finita o supera ``max_loss`` con paciencia."""
         if self.triggered:
             return True
         if not np.isfinite(loss_val):
@@ -227,20 +359,35 @@ class DivergenceGuard:
             )
         max_loss = float(self.settings["max_loss"])
         if loss_val > max_loss:
-            return self._trip(
-                "loss_exceeded_max_loss",
-                f"Pérdida ({loss_val:.3e}) superó max_loss ({max_loss:.3e}) en {phase} paso {step}.",
-                step,
-                phase,
-            )
+            step_key = (phase, int(step))
+            if self._last_max_loss_key != step_key:
+                self.max_loss_streak += 1
+                self._last_max_loss_key = step_key
+            patience_max_loss = int(self.settings["patience_max_loss"])
+            if self.max_loss_streak >= patience_max_loss:
+                return self._trip(
+                    "loss_exceeded_max_loss",
+                    (
+                        f"Pérdida ({loss_val:.3e}) superó max_loss ({max_loss:.3e}) durante "
+                        f"{self.max_loss_streak} pasos consecutivos (paciencia={patience_max_loss}) "
+                        f"en {phase} paso {step}."
+                    ),
+                    step,
+                    phase,
+                )
+        else:
+            self.max_loss_streak = 0
+            self._last_max_loss_key = None
         return False
 
     def check_gradients(self, step: int, phase: str, model: BasePINNModel) -> bool:
-        """Comprueba gradientes NaN/Inf tras ``backward()`` antes de actualizar pesos."""
+        """Comprueba gradientes NaN/Inf tras ``backward()`` con una sola reducción en dispositivo."""
         if self.triggered or not self.settings["check_nonfinite_grads"]:
             return self.triggered
-        for p in model.parameters():
-            if p.grad is not None and not bool(torch.isfinite(p.grad).all()):
+        grads = [p.grad for p in model.parameters() if p.grad is not None]
+        if grads:
+            all_finite = torch.stack([torch.isfinite(g).all() for g in grads]).all()
+            if not bool(all_finite.item()):
                 return self._trip(
                     "non_finite_gradient",
                     f"Gradiente no finito detectado en {phase} paso {step}.",
@@ -295,7 +442,7 @@ class DivergenceGuard:
             baseline = loss_val
         if loss_val > float(self.settings["lbfgs_explosion_factor"]) * max(baseline, 1e-12):
             self.lbfgs_explosion_streak += 1
-            if self.lbfgs_explosion_streak >= 2:
+            if self.lbfgs_explosion_streak >= int(self.settings["lbfgs_explosion_patience"]):
                 self.lbfgs_early_stop = {"reason": "lbfgs_loss_explosion", "step": int(g_step), "loss": float(loss_val)}
                 return "plateau"
         else:
@@ -322,6 +469,113 @@ class DivergenceGuard:
             "phase": self.phase,
             "best_loss": self.best_loss if np.isfinite(self.best_loss) else None,
             "lbfgs_early_stop": self.lbfgs_early_stop,
+        }
+
+
+class AdamStagnationSwitch:
+    """Transición condicional Adam -> L-BFGS cuando Adam se estanca sin mejora relativa.
+
+    Es un criterio adicional e independiente de ``DivergenceGuard`` y de ``RELAXED_CRITERIA``:
+    solo finaliza anticipadamente el bucle de Adam (conservando ``status="completed"``)
+    para pasar de inmediato a la etapa L-BFGS. Se evalúa exclusivamente en pasos ``is_log_step``
+    donde el escalar ya reside en CPU, sin introducir sincronizaciones GPU↔CPU.
+    """
+
+    DEFAULTS: dict[str, Any] = {
+        "enabled": True,
+        "patience": 5,
+        "min_rel_improve": 1e-3,
+        "min_steps": 200,
+        "max_loss": None,
+    }
+
+    def __init__(self, settings: dict[str, Any]) -> None:
+        unknown = set(settings) - set(self.DEFAULTS)
+        if unknown:
+            raise ValueError(f"Claves desconocidas en adam_early_switch: {sorted(unknown)}.")
+        merged = dict(self.DEFAULTS, **settings)
+        merged["enabled"] = bool(merged["enabled"])
+        patience = merged["patience"]
+        if isinstance(patience, bool) or not isinstance(patience, (int, np.integer)) or int(patience) < 1:
+            raise ValueError("patience en adam_early_switch debe ser un entero >= 1.")
+        merged["patience"] = int(patience)
+        min_rel = float(merged["min_rel_improve"])
+        if not np.isfinite(min_rel) or min_rel < 0.0:
+            raise ValueError("min_rel_improve en adam_early_switch debe ser finito y >= 0.")
+        merged["min_rel_improve"] = min_rel
+        min_steps = merged["min_steps"]
+        if isinstance(min_steps, bool) or not isinstance(min_steps, (int, np.integer)) or int(min_steps) < 0:
+            raise ValueError("min_steps en adam_early_switch debe ser un entero >= 0.")
+        merged["min_steps"] = int(min_steps)
+        if merged["max_loss"] is not None:
+            max_loss = float(merged["max_loss"])
+            if not np.isfinite(max_loss) or max_loss <= 0.0:
+                raise ValueError("max_loss en adam_early_switch debe ser None o un número finito > 0.")
+            merged["max_loss"] = max_loss
+
+        self.settings = merged
+        self.triggered: bool = False
+        self.reason: str | None = None
+        self.message: str | None = None
+        self.step: int | None = None
+        self.best_loss: float = float("inf")
+        self.last_loss: float | None = None
+        self.stagnation_streak: int = 0
+
+    def notify_resample(self) -> None:
+        """Reinicia la racha de estancamiento tras remuestreo adaptativo."""
+        self.stagnation_streak = 0
+
+    def check_adam_log(self, step: int, loss_val: float) -> bool:
+        """Evalúa en un paso registrado si Adam se estancó durante ``patience`` logs."""
+        if not self.settings["enabled"] or self.triggered or not np.isfinite(loss_val):
+            return False
+
+        loss_f = float(loss_val)
+        min_rel = float(self.settings["min_rel_improve"])
+        improved = (not np.isfinite(self.best_loss)) or (
+            (self.best_loss - loss_f) >= min_rel * max(abs(self.best_loss), 1e-12)
+        )
+
+        if int(step) < int(self.settings["min_steps"]):
+            if loss_f < self.best_loss:
+                self.best_loss = loss_f
+            self.stagnation_streak = 0
+            return False
+
+        if improved:
+            self.best_loss = loss_f
+            self.stagnation_streak = 0
+            return False
+
+        self.stagnation_streak += 1
+        if self.stagnation_streak >= int(self.settings["patience"]):
+            max_loss = self.settings["max_loss"]
+            if max_loss is not None and self.best_loss > float(max_loss):
+                return False
+            self.triggered = True
+            self.step = int(step)
+            self.last_loss = loss_f
+            self.reason = "adam_stagnation_to_lbfgs"
+            self.message = (
+                f"Adam estancado durante {self.stagnation_streak} evaluaciones consecutivas "
+                f"(mejora < {min_rel:.1e}, best_loss={self.best_loss:.4e}, actual={loss_f:.4e}) "
+                f"en paso {step}; transición condicional a L-BFGS."
+            )
+            return True
+        return False
+
+    def summary(self) -> dict[str, Any]:
+        return {
+            "enabled": bool(self.settings["enabled"]),
+            "settings": dict(self.settings),
+            "triggered": self.triggered,
+            "reason": self.reason,
+            "message": self.message,
+            "step": self.step,
+            "best_loss": self.best_loss if np.isfinite(self.best_loss) else None,
+            "last_loss": self.last_loss,
+            "stagnation_streak": self.stagnation_streak,
         }
 
 
@@ -469,6 +723,7 @@ class PINNTrainer:
         resume_state: dict[str, Any] | None = None,
         accuracy_stop: AccuracyStop | None = None,
         divergence_guard: DivergenceGuard | None = None,
+        adam_switch: AdamStagnationSwitch | None = None,
     ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
         history: list[dict[str, Any]] = copy.deepcopy(resume_state["history"]) if resume_state else []
         best: dict[str, Any] = (
@@ -479,8 +734,8 @@ class PINNTrainer:
         stopped = False
         diverged = False
 
-        def keep(total: torch.Tensor, step: int) -> None:
-            val = float(total.detach())
+        def keep(total: torch.Tensor | float, step: int) -> None:
+            val = float(total.detach()) if isinstance(total, torch.Tensor) else float(total)
             if np.isfinite(val) and val < best["total"]:
                 best.update(total=val, state=cpu_state(model.state_dict()), step=int(step))
 
@@ -544,111 +799,177 @@ class PINNTrainer:
         active_stage = None
         stages = int(cfg.point_schedule_stages)
         stage_interval = max((int(cfg.adam_steps) + stages - 1) // stages, 1) if stages else 1
+        check_every_adam, check_every_lbfgs = (
+            divergence_guard.resolve_check_every(device.type)
+            if divergence_guard is not None
+            else (None, None)
+        )
+        log_every = max(int(cfg.log_every), 1)
+        last_adam_step = int(cfg.adam_steps) - 1
+        n_intra = _resolve_intra_case_workers(
+            cfg.intra_case_workers, device, objective.problem, len(objective._int_xy)
+        )
+        use_compiled = _resolve_compile_model(cfg.compile_model, device, int(cfg.adam_steps))
+        pool_cm = (
+            ThreadPoolExecutor(max_workers=n_intra + 1)
+            if n_intra > 1
+            else nullcontext(None)
+        )
 
-        for step in range(adam_start, int(cfg.adam_steps)):
-            if cfg.resample_every and step > 0 and step % int(cfg.resample_every) == 0:
-                objective.resample()
-                best.update(total=float("inf"), state=None, step=-1)
-                if divergence_guard is not None:
-                    divergence_guard.notify_resample()
-            if stages:
-                p_stage = min(step // stage_interval, stages - 1)
-                if p_stage != active_stage:
-                    frac = cfg.point_schedule_start + (1.0 - cfg.point_schedule_start) * p_stage / (stages - 1)
-                    objective.set_point_fraction(frac)
-                    active_stage = p_stage
-            optimizer.zero_grad(set_to_none=True)
-            total, parts, _ = objective()
-            if divergence_guard is not None:
-                total_val = float(total.detach())
-                if divergence_guard.check_step(step, "adam", total_val):
-                    if np.isfinite(total_val):
-                        row = self._row(step, "adam", total, parts, optimizer.param_groups[0]["lr"])
-                        history.append(row)
-                        notify(row, optimizer, scheduler, "adam", step + 1)
-                    diverged = True
-                    break
-            elif not torch.isfinite(total):
-                raise FloatingPointError(f"La pérdida de Adam divergió en el paso {step}.")
-            total.backward()
-            if divergence_guard is not None and divergence_guard.check_gradients(step, "adam", model):
-                diverged = True
-                break
-            optimizer.step()
-            scheduler.step()
-            objective.update_attention()
-
-            if step % int(cfg.log_every) == 0 or step == int(cfg.adam_steps) - 1:
-                total_e, parts_e, _ = objective()
-                keep(total_e, step)
-                row = self._row(step, "adam", total_e, parts_e, optimizer.param_groups[0]["lr"])
-                history.append(row)
-                notify(row, optimizer, scheduler, "adam", step + 1)
-                if divergence_guard is not None and divergence_guard.check_adam_log(step, float(total_e.detach())):
-                    diverged = True
-                    break
-                if accuracy_stop is not None and accuracy_stop.triggered:
-                    best["stopped_state"] = cpu_state(model.state_dict())
-                    best["stopped_step"] = step
-                    stopped = True
-                    break
-
-        DeviceManager.synchronize(device)
-        elapsed_phases["adam"] = time.perf_counter() - t0
-
-        if int(cfg.lbfgs_steps) > 0 and not stopped and not diverged and cfg.attention is None:
-            DeviceManager.synchronize(device)
-            t1 = time.perf_counter()
-            objective.set_point_fraction(1.0)
-            continuing_lbfgs = resume_state is not None and resume_state["phase"] == "lbfgs"
-            if best["state"] is not None and not continuing_lbfgs:
-                model.load_state_dict(best["state"])
-            trainable_params = [p for p in model.parameters() if p.requires_grad]
-            lbfgs = torch.optim.LBFGS(
-                trainable_params,
-                lr=1.0,
-                max_iter=int(cfg.lbfgs_iterations),
-                history_size=50,
-                line_search_fn="strong_wolfe",
-            )
-            lbfgs_start = int(resume_state["next_step"]) if continuing_lbfgs and resume_state else 0
-
-            def closure() -> torch.Tensor:
-                lbfgs.zero_grad()
-                tot, _, _ = objective()
-                tot.backward()
-                return tot
-
-            for step in range(lbfgs_start, int(cfg.lbfgs_steps)):
-                try:
-                    lbfgs.step(closure)
-                except (FloatingPointError, RuntimeError):
-                    break
-                total_e, parts_e, _ = objective()
-                if not torch.isfinite(total_e):
-                    if divergence_guard is not None:
-                        divergence_guard.check_step(int(cfg.adam_steps) + step, "lbfgs", float(total_e.detach()))
-                        diverged = True
-                    break
-                if step % max(int(cfg.log_every) // 20, 1) == 0 or step == int(cfg.lbfgs_steps) - 1:
-                    g_step = int(cfg.adam_steps) + step
-                    keep(total_e, g_step)
-                    row = self._row(g_step, "lbfgs", total_e, parts_e, 1.0)
-                    history.append(row)
-                    notify(row, lbfgs, None, "lbfgs", step + 1)
-                    if divergence_guard is not None:
-                        action = divergence_guard.check_lbfgs_log(g_step, float(total_e.detach()))
-                        if action == "diverged":
+        with _cpu_thread_scope(
+            device, n_intra, model.width, cfg.intra_case_workers == "auto"
+        ), compiled_bmm_scope(use_compiled), pool_cm as intra_executor:
+            objective._parallel_executor = intra_executor
+            try:
+                for step in range(adam_start, int(cfg.adam_steps)):
+                    if cfg.resample_every and step > 0 and step % int(cfg.resample_every) == 0:
+                        objective.resample()
+                        best.update(total=float("inf"), state=None, step=-1)
+                        if divergence_guard is not None:
+                            divergence_guard.notify_resample()
+                        if adam_switch is not None:
+                            adam_switch.notify_resample()
+                    if stages:
+                        p_stage = min(step // stage_interval, stages - 1)
+                        if p_stage != active_stage:
+                            frac = cfg.point_schedule_start + (1.0 - cfg.point_schedule_start) * p_stage / (stages - 1)
+                            objective.set_point_fraction(frac)
+                            active_stage = p_stage
+                    is_log_step = (step % log_every == 0) or (step == last_adam_step)
+                    is_extra_check = (
+                        divergence_guard is not None
+                        and check_every_adam is not None
+                        and not is_log_step
+                        and (step % check_every_adam == 0)
+                    )
+                    optimizer.zero_grad(set_to_none=True)
+                    if intra_executor is not None:
+                        total, parts, _ = objective.compute_and_backward_parallel(intra_executor, n_intra)
+                    else:
+                        total, parts, _ = objective()
+                    if is_extra_check and divergence_guard is not None:
+                        total_val = float(total.detach())
+                        if divergence_guard.check_step(step, "adam", total_val):
+                            if np.isfinite(total_val):
+                                row = self._row(step, "adam", total, parts, optimizer.param_groups[0]["lr"])
+                                history.append(row)
+                                notify(row, optimizer, scheduler, "adam", step + 1)
                             diverged = True
                             break
-                        if action == "plateau":
+                    if intra_executor is None:
+                        total.backward()
+                    if divergence_guard is not None and (is_log_step or is_extra_check):
+                        if divergence_guard.check_gradients(step, "adam", model):
+                            diverged = True
                             break
-                    if accuracy_stop is not None and accuracy_stop.triggered:
-                        best["stopped_state"] = cpu_state(model.state_dict())
-                        best["stopped_step"] = g_step
-                        break
-            DeviceManager.synchronize(device)
-            elapsed_phases["lbfgs"] = time.perf_counter() - t1
+                    optimizer.step()
+                    scheduler.step()
+                    objective.update_attention()
+
+                    if is_log_step:
+                        total_e, parts_e, _ = objective()
+                        row = self._row(step, "adam", total_e, parts_e, optimizer.param_groups[0]["lr"])
+                        total_e_val = row["total"]
+                        if not np.isfinite(total_e_val):
+                            if divergence_guard is not None:
+                                divergence_guard.check_step(step, "adam", total_e_val)
+                                diverged = True
+                                break
+                            raise FloatingPointError(f"La pérdida de Adam divergió en el paso {step}.")
+                        keep(total_e_val, step)
+                        history.append(row)
+                        notify(row, optimizer, scheduler, "adam", step + 1)
+                        if divergence_guard is not None and divergence_guard.check_adam_log(step, total_e_val):
+                            diverged = True
+                            break
+                        if accuracy_stop is not None and accuracy_stop.triggered:
+                            best["stopped_state"] = cpu_state(model.state_dict())
+                            best["stopped_step"] = step
+                            stopped = True
+                            break
+                        if (
+                            adam_switch is not None
+                            and cfg.attention is None
+                            and step < last_adam_step
+                            and adam_switch.check_adam_log(step, total_e_val)
+                        ):
+                            break
+
+                DeviceManager.synchronize(device)
+                elapsed_phases["adam"] = time.perf_counter() - t0
+
+                if int(cfg.lbfgs_steps) > 0 and not stopped and not diverged and cfg.attention is None:
+                    DeviceManager.synchronize(device)
+                    t1 = time.perf_counter()
+                    objective.set_point_fraction(1.0)
+                    continuing_lbfgs = resume_state is not None and resume_state["phase"] == "lbfgs"
+                    if best["state"] is not None and not continuing_lbfgs:
+                        model.load_state_dict(best["state"])
+                    trainable_params = [p for p in model.parameters() if p.requires_grad]
+                    lbfgs = torch.optim.LBFGS(
+                        trainable_params,
+                        lr=1.0,
+                        max_iter=int(cfg.lbfgs_iterations),
+                        history_size=50,
+                        line_search_fn="strong_wolfe",
+                    )
+                    lbfgs_start = int(resume_state["next_step"]) if continuing_lbfgs and resume_state else 0
+
+                    def closure() -> torch.Tensor:
+                        lbfgs.zero_grad()
+                        if intra_executor is not None:
+                            tot, _, _ = objective.compute_and_backward_parallel(intra_executor, n_intra)
+                        else:
+                            tot, _, _ = objective()
+                            tot.backward()
+                        return tot
+
+                    lbfgs_log_every = max(int(cfg.log_every) // 20, 1)
+                    last_lbfgs_step = int(cfg.lbfgs_steps) - 1
+                    for step in range(lbfgs_start, int(cfg.lbfgs_steps)):
+                        try:
+                            lbfgs.step(closure)
+                        except (FloatingPointError, RuntimeError):
+                            break
+                        is_lbfgs_log = (step % lbfgs_log_every == 0) or (step == last_lbfgs_step)
+                        is_lbfgs_extra_check = (
+                            divergence_guard is not None
+                            and check_every_lbfgs is not None
+                            and not is_lbfgs_log
+                            and (step % check_every_lbfgs == 0)
+                        )
+                        if is_lbfgs_log or is_lbfgs_extra_check:
+                            total_e, parts_e, _ = objective()
+                            g_step = int(cfg.adam_steps) + step
+                            total_e_val = float(total_e.detach())
+                            if not np.isfinite(total_e_val):
+                                if divergence_guard is not None:
+                                    divergence_guard.check_step(g_step, "lbfgs", total_e_val)
+                                    diverged = True
+                                break
+                            if is_lbfgs_log:
+                                keep(total_e_val, g_step)
+                                row = self._row(g_step, "lbfgs", total_e, parts_e, 1.0)
+                                history.append(row)
+                                notify(row, lbfgs, None, "lbfgs", step + 1)
+                                if divergence_guard is not None:
+                                    action = divergence_guard.check_lbfgs_log(g_step, total_e_val)
+                                    if action == "diverged":
+                                        diverged = True
+                                        break
+                                    if action == "plateau":
+                                        break
+                                if accuracy_stop is not None and accuracy_stop.triggered:
+                                    best["stopped_state"] = cpu_state(model.state_dict())
+                                    best["stopped_step"] = g_step
+                                    break
+                            elif divergence_guard is not None and divergence_guard.check_step(g_step, "lbfgs", total_e_val):
+                                diverged = True
+                                break
+                    DeviceManager.synchronize(device)
+                    elapsed_phases["lbfgs"] = time.perf_counter() - t1
+            finally:
+                objective._parallel_executor = None
 
         if "stopped_state" in best:
             model.load_state_dict(best["stopped_state"])
@@ -808,9 +1129,17 @@ class PINNTrainer:
             focused=cfg.focused,
             focus_criterion=cfg.focus_criterion,
             focus_surfaces=cfg.focus_surfaces,
+            use_cuda_streams=bool(cfg.use_cuda_streams),
             **points,
         )
-        val_objective = PhysicsObjective(model=model, seed=val_seed, weights=eff_weights, exact_energy=cfg.exact_energy, **points)
+        val_objective = PhysicsObjective(
+            model=model,
+            seed=val_seed,
+            weights=eff_weights,
+            exact_energy=cfg.exact_energy,
+            use_cuda_streams=bool(cfg.use_cuda_streams),
+            **points,
+        )
 
         # Ruta 4: Inicialización discreta RBF-FD o FEM previa al entrenamiento
         init_report: dict[str, Any] | None = None
@@ -835,6 +1164,11 @@ class PINNTrainer:
         _save_collocation(out / "collocation.npz", objective)
         monitor = AccuracyStop(cfg.accuracy_stop, reference, reference_label) if cfg.accuracy_stop else None
         div_guard = DivergenceGuard(cfg.divergence_stop) if cfg.divergence_stop else None
+        adam_switch = (
+            AdamStagnationSwitch(cfg.adam_early_switch)
+            if (cfg.adam_early_switch and cfg.attention is None)
+            else None
+        )
 
         total_planned_steps = max(int(cfg.adam_steps) + (int(cfg.lbfgs_steps) if cfg.attention is None else 0), 1)
         replace_json_atomic(
@@ -902,6 +1236,7 @@ class PINNTrainer:
                 resume_state=resume_state,
                 accuracy_stop=monitor,
                 divergence_guard=div_guard,
+                adam_switch=adam_switch,
             )
             if best.get("diverged") and div_guard is not None and div_guard.triggered:
                 status = "diverged"
@@ -974,6 +1309,8 @@ class PINNTrainer:
             result["accuracy_stop"] = monitor.summary()
         if div_guard is not None:
             result["divergence_stop"] = div_guard.summary()
+        if adam_switch is not None:
+            result["adam_early_switch"] = adam_switch.summary()
 
         artifact = SolutionArtifact(
             kind="pinn",

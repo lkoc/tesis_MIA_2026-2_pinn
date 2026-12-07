@@ -24,7 +24,14 @@ from dataclasses import dataclass
 import torch
 from torch import nn
 
-from pinn_thermal.core.base_model import BasePINNModel, ModelMetadata, ModelRegistry, build_mlp
+from pinn_thermal.core.base_model import (
+    BasePINNModel,
+    ModelMetadata,
+    ModelRegistry,
+    batched_mlp_forward,
+    build_mlp,
+    can_batch_mlps,
+)
 from pinn_thermal.core.problem import RegionSpec, ThermalProblem2D
 from pinn_thermal.core.shapes import ANNULUS_LOG_RATIO_THRESHOLD
 
@@ -308,15 +315,35 @@ class FBPINNPINN(BasePINNModel):
             ws = [self._axis_window(rho_win, win.x_left, win.x_right) for win in windows]
             w_sum = sum(ws).clamp_min(1e-12)
             ang_tail = base_features[:, 1:]
-            total_raw = xy.new_zeros((len(xy), 1))
-            for win, w in zip(windows, ws):
-                assert win.box is not None
-                r0, r1 = win.box[0], win.box[1]
-                local_r = 2.0 * (rho_win - r0) / max(r1 - r0, 1e-12) - 1.0
-                if self.input_normalization == "unit_box_v1":
-                    local_r = (local_r + 1.0) * 0.5
-                tile_feats = torch.cat([local_r, ang_tail], dim=1) if ang_tail.shape[1] > 0 else local_r
-                total_raw = total_raw + (w / w_sum) * self.networks[win.net_idx](tile_feats)
+            tile_nets = [self.networks[win.net_idx] for win in windows]
+            if len(windows) >= 2 and can_batch_mlps(tile_nets):
+                local_rs: list[torch.Tensor] = []
+                for win in windows:
+                    assert win.box is not None
+                    r0, r1 = win.box[0], win.box[1]
+                    local_r = 2.0 * (rho_win - r0) / max(r1 - r0, 1e-12) - 1.0
+                    if self.input_normalization == "unit_box_v1":
+                        local_r = (local_r + 1.0) * 0.5
+                    local_rs.append(local_r)
+                r_b = torch.stack(local_rs, dim=0)
+                if ang_tail.shape[1] > 0:
+                    tail_b = ang_tail.unsqueeze(0).expand(len(windows), -1, -1)
+                    x_b = torch.cat([r_b, tail_b], dim=2)
+                else:
+                    x_b = r_b
+                raw_all = batched_mlp_forward(tile_nets, x_b, self.activation)  # type: ignore[arg-type]
+                w_norm = torch.stack([w / w_sum for w in ws], dim=0)
+                total_raw = (w_norm * raw_all).sum(dim=0)
+            else:
+                total_raw = xy.new_zeros((len(xy), 1))
+                for win, w in zip(windows, ws):
+                    assert win.box is not None
+                    r0, r1 = win.box[0], win.box[1]
+                    local_r = 2.0 * (rho_win - r0) / max(r1 - r0, 1e-12) - 1.0
+                    if self.input_normalization == "unit_box_v1":
+                        local_r = (local_r + 1.0) * 0.5
+                    tile_feats = torch.cat([local_r, ang_tail], dim=1) if ang_tail.shape[1] > 0 else local_r
+                    total_raw = total_raw + (w / w_sum) * self.networks[win.net_idx](tile_feats)
             temp = self.problem.T_ref + self.problem.T_scale * self.offsets[region.id] + amplitude * total_raw
             return temp, None
 
@@ -347,11 +374,23 @@ class FBPINNPINN(BasePINNModel):
 
         extra_tail = base_features[:, 2:]
         has_tail = extra_tail.shape[1] > 0
-        total_raw = xy.new_zeros((len(xy), 1))
-        for idx, win in enumerate(windows):
-            local = torch.cat([tx_all[:, idx:idx + 1], ty_all[:, idx:idx + 1]], dim=1)
-            tile_feats = torch.cat([local, extra_tail], dim=1) if has_tail else local
-            total_raw = total_raw + w_norm[:, idx:idx + 1] * self.networks[win.net_idx](tile_feats)
+        tile_nets = [self.networks[win.net_idx] for win in windows]
+        if len(windows) >= 2 and can_batch_mlps(tile_nets):
+            tx_b = tx_all.transpose(0, 1).unsqueeze(2)
+            ty_b = ty_all.transpose(0, 1).unsqueeze(2)
+            if has_tail:
+                tail_b = extra_tail.unsqueeze(0).expand(len(windows), -1, -1)
+                x_b = torch.cat([tx_b, ty_b, tail_b], dim=2)
+            else:
+                x_b = torch.cat([tx_b, ty_b], dim=2)
+            raw_all = batched_mlp_forward(tile_nets, x_b, self.activation)  # type: ignore[arg-type]
+            total_raw = (w_norm.transpose(0, 1).unsqueeze(2) * raw_all).sum(dim=0)
+        else:
+            total_raw = xy.new_zeros((len(xy), 1))
+            for idx, win in enumerate(windows):
+                local = torch.cat([tx_all[:, idx:idx + 1], ty_all[:, idx:idx + 1]], dim=1)
+                tile_feats = torch.cat([local, extra_tail], dim=1) if has_tail else local
+                total_raw = total_raw + w_norm[:, idx:idx + 1] * self.networks[win.net_idx](tile_feats)
 
         temp = self.problem.T_ref + self.problem.T_scale * self.offsets[region.id] + amplitude * total_raw
         return temp, None

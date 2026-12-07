@@ -34,12 +34,14 @@ Referencias académicas (trazabilidad R4):
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
+from contextlib import contextmanager
 from dataclasses import dataclass, field
-from typing import Any, Callable
+from typing import Any, Callable, Iterator
 
 import numpy as np
 import torch
 from torch import nn
+import torch.nn.functional as F
 
 from pinn_thermal.core.physics import derived_flux
 from pinn_thermal.core.problem import RegionSpec, ThermalProblem2D
@@ -93,6 +95,99 @@ def build_mlp(
     nn.init.zeros_(last.bias)
     layers.append(last)
     return nn.Sequential(*layers)
+
+
+_ACTIVATION_FUNCS: dict[str, Callable[[torch.Tensor], torch.Tensor]] = {
+    "tanh": torch.tanh,
+    "silu": F.silu,
+    "gelu": F.gelu,
+    "sin": torch.sin,
+}
+
+
+def can_batch_mlps(nets: list[nn.Module]) -> bool:
+    """Comprueba si una lista de subredes MLP homogéneas es apta para despacho ``torch.bmm``."""
+    if len(nets) < 2:
+        return False
+    first = nets[0]
+    if not isinstance(first, nn.Sequential) or len(first) == 0 or len(first) % 2 == 0:
+        return False
+    ref_len = len(first)
+    ref_shapes: list[tuple[int, int]] = []
+    ref_act_type: type[nn.Module] | None = None
+    for idx, layer in enumerate(first):
+        if idx % 2 == 0:
+            if not isinstance(layer, nn.Linear):
+                return False
+            ref_shapes.append((int(layer.in_features), int(layer.out_features)))
+        else:
+            if ref_act_type is None:
+                ref_act_type = type(layer)
+            elif type(layer) is not ref_act_type:
+                return False
+    for net in nets[1:]:
+        if not isinstance(net, nn.Sequential) or len(net) != ref_len:
+            return False
+        for idx, layer in enumerate(net):
+            if idx % 2 == 0:
+                if not isinstance(layer, nn.Linear):
+                    return False
+                if (int(layer.in_features), int(layer.out_features)) != ref_shapes[idx // 2]:
+                    return False
+            elif type(layer) is not ref_act_type:
+                return False
+    return True
+
+
+def _bmm_mlp_core(
+    x_batched: torch.Tensor,
+    weights: tuple[torch.Tensor, ...],
+    biases: tuple[torch.Tensor, ...],
+    act_key: str,
+) -> torch.Tensor:
+    """Evaluación batcheada ``(B, N, D_in)`` de ``B`` MLPs homogéneos sin alterar ``state_dict``."""
+    act_fn = _ACTIVATION_FUNCS[act_key]
+    h = x_batched
+    last = len(weights) - 1
+    for idx, (w, b) in enumerate(zip(weights, biases)):
+        h = torch.bmm(h, w.transpose(1, 2)) + b
+        if idx < last:
+            h = act_fn(h)
+    return h
+
+
+_ACTIVE_BMM_CORE: Callable[..., torch.Tensor] = _bmm_mlp_core
+
+
+@contextmanager
+def compiled_bmm_scope(enabled: bool) -> Iterator[None]:
+    """Activa temporalmente ``torch.compile`` sobre ``_bmm_mlp_core`` preservando claves de modelo."""
+    global _ACTIVE_BMM_CORE
+    prev = _ACTIVE_BMM_CORE
+    if enabled and hasattr(torch, "compile"):
+        try:
+            _ACTIVE_BMM_CORE = torch.compile(_bmm_mlp_core, mode="default")
+        except Exception:
+            _ACTIVE_BMM_CORE = _bmm_mlp_core
+    try:
+        yield
+    finally:
+        _ACTIVE_BMM_CORE = prev
+
+
+def batched_mlp_forward(
+    nets: list[nn.Sequential],
+    x_batched: torch.Tensor,
+    activation: str,
+) -> torch.Tensor:
+    """Despacha ``B`` subredes homogéneas en una sola cascada ``torch.bmm``."""
+    act_key = activation.lower()
+    if act_key not in _ACTIVATION_FUNCS:
+        raise ValueError(f"Activación no soportada para bmm: {activation!r}.")
+    n_layers = (len(nets[0]) + 1) // 2
+    weights = tuple(torch.stack([net[2 * i].weight for net in nets], dim=0) for i in range(n_layers))  # type: ignore[arg-type]
+    biases = tuple(torch.stack([net[2 * i].bias for net in nets], dim=0).unsqueeze(1) for i in range(n_layers))  # type: ignore[arg-type]
+    return _ACTIVE_BMM_CORE(x_batched, weights, biases, act_key)
 
 
 @dataclass(frozen=True)

@@ -98,6 +98,58 @@ def test_ampacity_solver_pinn(tmp_path: Path, cable_problem: ThermalProblem2D) -
     assert len(res.trace) >= 1
 
 
+def test_ampacity_newton_fd_math_and_pinn(tmp_path: Path, cable_problem: ThermalProblem2D) -> None:
+    """Verifica Newton-Raphson con diferencias finitas de 1.er orden vs bisección y con PINN real."""
+    lin_solver = lambda q: (20.0 + 1.25 * q, 18.0 + 1.15 * q)
+    res_bis = AmpacitySolver(R20_ohm_m=3.0e-5, T_limit_C=90.0, T_ref_C=20.0, method="bisection").find_ampacity(
+        initial_upper_A=500.0, field_solver=lin_solver
+    )
+    res_new = AmpacitySolver(
+        R20_ohm_m=3.0e-5,
+        T_limit_C=90.0,
+        T_ref_C=20.0,
+        method="newton",
+        fd_rel_step=0.02,
+        max_iters=8,
+        temp_tol_K=0.05,
+    ).find_ampacity(initial_upper_A=900.0, field_solver=lin_solver)
+    assert res_new.converged is True
+    assert res_new.method == "newton"
+    assert res_new.bisection_steps <= 6
+    assert abs(res_new.Tmax_at_mid_C - 90.0) <= 0.05
+    assert res_bis.I_lower_A <= res_new.I_mid_A <= res_bis.I_upper_A
+    assert any(math.isfinite(tr.get("dT_dI_K_A", float("nan"))) and tr["dT_dI_K_A"] > 0.0 for tr in res_new.trace)
+
+    cfg = TrainConfig(
+        adam_steps=0,
+        lbfgs_steps=5,
+        lbfgs_iterations=5,
+        width=16,
+        depth=2,
+        device="cpu",
+        initializer="rbf_readout",
+        initializer_settings={"n_per_region": 80, "stencil_size": 15},
+        points={"n_interior": 48, "n_layer": 32, "n_face": 16, "n_boundary": 16},
+    )
+    res_pinn = AmpacitySolver(
+        R20_ohm_m=1.0e-4,
+        target_temp_C=55.0,
+        relaxation=0.8,
+        max_iters=6,
+        coupling_tol_K=1.0,
+        source_tol_rel=0.05,
+        max_coupling_iters=25,
+        method="newton",
+        fd_rel_step=0.02,
+        temp_tol_K=0.5,
+    ).solve_with_pinn(
+        cable_problem, architecture="M1", config=cfg, work_dir=tmp_path / "amp_newton", initial_upper_A=350.0
+    )
+    assert res_pinn.converged is True
+    assert res_pinn.method == "newton"
+    assert abs(res_pinn.Tmax_at_mid_C - 55.0) <= 0.5
+
+
 def test_interface_flux_continuity_enforced_in_objective(cable_problem: ThermalProblem2D) -> None:
     """Verifica que interface_flux está activo por defecto (incluso en M1_EXACT) y penaliza saltos [q·n]."""
     import torch

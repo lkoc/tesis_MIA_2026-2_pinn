@@ -15,7 +15,9 @@ from typing import Any
 
 import matplotlib
 
-matplotlib.use("Agg")
+_backend = str(matplotlib.get_backend() or "").lower()
+if not any(tok in _backend for tok in ("inline", "ipympl", "widget", "nbagg")):
+    matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 from matplotlib.patches import Circle, Polygon, Rectangle  # noqa: E402
 import numpy as np  # noqa: E402

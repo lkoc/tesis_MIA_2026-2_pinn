@@ -492,6 +492,8 @@ def _adaptive_worker_execute(
     prev_ckpt: Path | None = Path(task.initial_checkpoint) if task.initial_checkpoint is not None else None
     relaxed_hit = bool(task.initial_relaxed_reached) or (task.reference is None)
     strict_hit = False
+    adam_early_switched = False
+    adam_switch_info: dict[str, Any] | None = None
     diverged_info: dict[str, Any] | None = None
     diverged_error: dict[str, Any] | None = None
 
@@ -551,7 +553,18 @@ def _adaptive_worker_execute(
             adam_done = cum_adam
             prev_ckpt = s_dir / "model.pt"
             m = _extract_stage_metrics(art.result)
-            stages.append({"name": stage_name, "steps": int(b_steps), "metrics": m, "status": art.result.get("status")})
+            adam_sw = art.result.get("adam_early_switch") or {}
+            stage_rec_adam: dict[str, Any] = {
+                "name": stage_name,
+                "steps": int(b_steps),
+                "metrics": m,
+                "status": art.result.get("status"),
+            }
+            if adam_sw.get("triggered"):
+                stage_rec_adam["adam_early_switch"] = adam_sw
+                adam_early_switched = True
+                adam_switch_info = adam_sw
+            stages.append(stage_rec_adam)
             if art.result.get("status") == "diverged":
                 diverged_info = art.result.get("divergence_stop")
                 diverged_error = art.result.get("error")
@@ -562,6 +575,8 @@ def _adaptive_worker_execute(
                 break
             if task.reference is not None and _passes_criteria(m, task.relaxed_criteria):
                 relaxed_hit = True
+                break
+            if adam_early_switched:
                 break
 
         cum_lbfgs = 0
@@ -637,6 +652,8 @@ def _adaptive_worker_execute(
         "status": final_status,
         "relaxed_reached": relaxed_hit,
         "strict_converged": strict_hit,
+        "adam_early_switched": adam_early_switched,
+        "adam_early_switch": adam_switch_info,
         "divergence_stop": diverged_info,
         "error": diverged_error,
         "elapsed_s": float(task.initial_elapsed_s) + (time.perf_counter() - started),
@@ -668,6 +685,51 @@ class ParallelRunner:
                 kwargs["device"] = f"cuda:{worker_index % info['cuda']['count']}"
             elif info["xpu"]["available"] and info["xpu"]["count"] > 1:
                 kwargs["device"] = f"xpu:{worker_index % info['xpu']['count']}"
+        return RunTask(
+            name=task.name,
+            problem_source=task.problem_source,
+            architecture=task.architecture,
+            output_dir=task.output_dir,
+            config_kwargs=kwargs,
+            reference=task.reference,
+            reference_label=task.reference_label,
+            overwrite=task.overwrite,
+        )
+
+    @staticmethod
+    def _disable_intra_case_if_unset(
+        task: RunTask | AdaptiveRunTask,
+        *,
+        adaptive: bool,
+    ) -> RunTask | AdaptiveRunTask:
+        """Evita hilos intra-caso anidados cuando ya hay múltiples procesos activos."""
+        if adaptive:
+            assert isinstance(task, AdaptiveRunTask)
+            kwargs = dict(task.base_config_kwargs)
+            kwargs.setdefault("intra_case_workers", 1)
+            return AdaptiveRunTask(
+                name=task.name,
+                case_id=task.case_id,
+                problem_source=task.problem_source,
+                architecture=task.architecture,
+                seed=task.seed,
+                run_root=task.run_root,
+                adam_blocks=task.adam_blocks,
+                lbfgs_blocks=task.lbfgs_blocks,
+                relaxed_criteria=task.relaxed_criteria,
+                strict_criteria=task.strict_criteria,
+                base_config_kwargs=kwargs,
+                reference=task.reference,
+                reference_label=task.reference_label,
+                overwrite=task.overwrite,
+                initial_checkpoint=task.initial_checkpoint,
+                initial_stages=task.initial_stages,
+                initial_relaxed_reached=task.initial_relaxed_reached,
+                initial_elapsed_s=task.initial_elapsed_s,
+            )
+        assert isinstance(task, RunTask)
+        kwargs = dict(task.config_kwargs)
+        kwargs.setdefault("intra_case_workers", 1)
         return RunTask(
             name=task.name,
             problem_source=task.problem_source,
@@ -787,6 +849,7 @@ class ParallelRunner:
                     for idx in pending:
                         task = tasks[idx]
                         prepared = task if adaptive else self._assign_task_device(task, idx)  # type: ignore[arg-type]
+                        prepared = self._disable_intra_case_if_unset(prepared, adaptive=adaptive)
                         future = pool.submit(worker_fn, prepared, cpu_threads)  # type: ignore[arg-type]
                         future_map[future] = (idx, task)
                     unfinished = set(future_map)

@@ -41,6 +41,7 @@ class AmpacityResult:
     reason: str
     trace: list[dict[str, float]]
     power_W_m: float = 0.0
+    method: str = "bisection"
 
     @property
     def peak_temperature_C(self) -> float:
@@ -70,7 +71,15 @@ class AmpacitySolver:
         bisection_temp_tol_K: float = 0.05,
         target_temp_C: float | None = None,
         max_iters: int | None = None,
+        method: str = "bisection",
+        fd_rel_step: float = 0.02,
+        newton_max_step_ratio: float = 0.5,
+        temp_tol_K: float | None = None,
+        rel_tol: float | None = None,
     ) -> None:
+        method_norm = str(method).strip().lower()
+        if method_norm not in ("bisection", "newton"):
+            raise ValueError(f"method debe ser 'bisection' o 'newton'; recibido {method!r}.")
         self.R20 = float(R20_ohm_m)
         self.alpha20 = float(alpha20_1_K)
         self.T_limit = float(target_temp_C) if target_temp_C is not None else float(T_limit_C)
@@ -81,8 +90,11 @@ class AmpacitySolver:
         self.max_coupling_iters = int(max_coupling_iters)
         self.max_bracket_doublings = int(max_bracket_doublings)
         self.max_bisection_steps = int(max_iters) if max_iters is not None else int(max_bisection_steps)
-        self.bisection_rel_tol = float(bisection_rel_tol)
-        self.bisection_temp_tol_K = float(bisection_temp_tol_K)
+        self.bisection_rel_tol = float(rel_tol) if rel_tol is not None else float(bisection_rel_tol)
+        self.bisection_temp_tol_K = float(temp_tol_K) if temp_tol_K is not None else float(bisection_temp_tol_K)
+        self.method = method_norm
+        self.fd_rel_step = max(float(fd_rel_step), 1e-4)
+        self.newton_max_step_ratio = min(max(float(newton_max_step_ratio), 0.05), 2.0)
 
     def effective_power_W_m(self, current_A: float, T_mean_C: float) -> float:
         """Calcula las pérdidas Joule lineales [W/m] a temperatura media del conductor."""
@@ -129,12 +141,121 @@ class AmpacitySolver:
             "power_W_m": float(q_prev),
         }
 
+    def _find_ampacity_newton(
+        self,
+        initial_current_A: float,
+        field_solver: Callable[[float], tuple[float, float]],
+    ) -> AmpacityResult:
+        """Calcula ampacidad mediante Newton-Raphson con derivada por diferencias finitas de 1.er orden."""
+        if initial_current_A <= 0.0:
+            raise ValueError("initial_current_A debe ser positivo.")
+
+        trace: list[dict[str, float]] = []
+        solves = 0
+        best_I_L: float | None = None
+        best_I_U: float | None = None
+
+        def eval_current(curr: float, init_T: float | None = None) -> tuple[float, float, float]:
+            nonlocal solves, best_I_L, best_I_U
+            solves += 1
+            res = self.solve_coupled_temperature(curr, field_solver, initial_T_C=init_T)
+            if not res["converged"]:
+                raise RuntimeError(f"El acoplamiento electrotérmico no convergió para I={curr:.2f} A.")
+            t_max = float(res["Tmax_C"])
+            t_mean = float(res["Tmean_C"])
+            p_wm = float(res["power_W_m"])
+            if t_max <= self.T_limit:
+                best_I_L = float(curr) if best_I_L is None else max(best_I_L, float(curr))
+            else:
+                best_I_U = float(curr) if best_I_U is None else min(best_I_U, float(curr))
+            trace.append(
+                {
+                    "current_A": float(curr),
+                    "Tmax_C": t_max,
+                    "Tmean_C": t_mean,
+                    "power_W_m": p_wm,
+                    "dT_dI_K_A": float("nan"),
+                    "delta_I_A": float("nan"),
+                }
+            )
+            return t_max, t_mean, p_wm
+
+        def bracket_bounds(curr: float) -> tuple[float, float]:
+            lo = best_I_L if best_I_L is not None else float(curr)
+            hi = best_I_U if best_I_U is not None else float(curr)
+            return lo, hi
+
+        I_prev = max(float(initial_current_A), 1.0)
+        T_prev, Tmean_prev, P_prev = eval_current(I_prev)
+        if abs(T_prev - self.T_limit) <= self.bisection_temp_tol_K:
+            lo, hi = bracket_bounds(I_prev)
+            return AmpacityResult(
+                True, lo, hi, I_prev, T_prev, self.T_limit, 0, solves,
+                "converged_newton_fd", trace, P_prev, method="newton",
+            )
+
+        I_cur = I_prev + max(self.fd_rel_step * I_prev, 1.0)
+        T_cur, Tmean_cur, P_cur = eval_current(I_cur, init_T=Tmean_prev)
+        if abs(T_cur - self.T_limit) <= self.bisection_temp_tol_K:
+            lo, hi = bracket_bounds(I_cur)
+            return AmpacityResult(
+                True, lo, hi, I_cur, T_cur, self.T_limit, 0, solves,
+                "converged_newton_fd", trace, P_cur, method="newton",
+            )
+
+        for step in range(1, self.max_bisection_steps + 1):
+            dI_fd = I_cur - I_prev
+            dT_dI = (T_cur - T_prev) / dI_fd if abs(dI_fd) > 1e-9 else float("nan")
+            has_bracket = best_I_L is not None and best_I_U is not None and best_I_L < best_I_U
+
+            if math.isfinite(dT_dI) and dT_dI > 1e-9:
+                delta_I = -(T_cur - self.T_limit) / dT_dI
+                trace[-1]["dT_dI_K_A"] = float(dT_dI)
+                trace[-1]["delta_I_A"] = float(delta_I)
+                max_step = self.newton_max_step_ratio * max(I_cur, 10.0)
+                delta_clamped = max(-max_step, min(max_step, delta_I))
+                I_next = max(1.0, 0.25 * I_cur, I_cur + delta_clamped)
+                if has_bracket and (I_next <= best_I_L or I_next >= best_I_U):
+                    I_next = 0.5 * (best_I_L + best_I_U)
+            elif has_bracket:
+                I_next = 0.5 * (best_I_L + best_I_U)
+            else:
+                I_next = I_cur * (0.85 if T_cur > self.T_limit else 1.15)
+
+            T_next, Tmean_next, P_next = eval_current(I_next, init_T=Tmean_cur)
+            lo, hi = bracket_bounds(I_next)
+            temp_err = abs(T_next - self.T_limit)
+            rel_step = abs(I_next - I_cur) / max(I_next, 1e-12)
+            if temp_err <= self.bisection_temp_tol_K or (
+                rel_step <= self.bisection_rel_tol and temp_err <= max(self.bisection_temp_tol_K, 0.5)
+            ):
+                return AmpacityResult(
+                    True, lo, hi, I_next, T_next, self.T_limit, step, solves,
+                    "converged_newton_fd", trace, P_next, method="newton",
+                )
+
+            I_prev, T_prev = I_cur, T_cur
+            I_cur, T_cur, Tmean_cur, P_cur = I_next, T_next, Tmean_next, P_next
+
+        lo, hi = bracket_bounds(I_cur)
+        return AmpacityResult(
+            False, lo, hi, I_cur, T_cur, self.T_limit, self.max_bisection_steps, solves,
+            "Se alcanzó el máximo de iteraciones Newton-Raphson sin cumplir la tolerancia.",
+            trace, P_cur, method="newton",
+        )
+
     def find_ampacity(
         self,
         initial_upper_A: float,
         field_solver: Callable[[float], tuple[float, float]],
+        method: str | None = None,
     ) -> AmpacityResult:
-        """Encierra el intervalo ``[I_L, I_U]`` y aplica bisección acotada hasta tolerancia."""
+        """Encierra el intervalo ``[I_L, I_U]`` y resuelve ampacidad por bisección o Newton-Raphson FD."""
+        chosen = self.method if method is None else str(method).strip().lower()
+        if chosen == "newton":
+            return self._find_ampacity_newton(initial_upper_A, field_solver)
+        if chosen != "bisection":
+            raise ValueError(f"method debe ser 'bisection' o 'newton'; recibido {chosen!r}.")
         if initial_upper_A <= 0.0:
             raise ValueError("initial_upper_A debe ser positivo.")
 

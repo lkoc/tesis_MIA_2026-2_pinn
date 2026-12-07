@@ -48,6 +48,7 @@ Referencias académicas (trazabilidad R4):
 
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from typing import Any
 
@@ -124,6 +125,7 @@ class PhysicsObjective:
         focus_criterion: str = "residual",
         focus_surfaces: bool = True,
         initial_fraction: float | None = None,
+        use_cuda_streams: bool = True,
     ) -> None:
         self.model = model
         self.problem = problem = model.problem
@@ -216,9 +218,46 @@ class PhysicsObjective:
         self._all_const_k_interior: bool = all(self._region_is_const_k)
         self._skip_pieces: bool = bool(self.exact_constraints and not self.exact_energy)
         self._global_batch_mode: str | None = self._resolve_global_batch_mode()
+        self.use_cuda_streams: bool = bool(use_cuda_streams)
+        self._stream_int: Any = None
+        self._stream_surf: Any = None
+        self._parallel_executor: ThreadPoolExecutor | None = None
+        self._disjoint_region_params: bool = self._check_disjoint_region_params()
 
         self._rebuild_interior_cache()
         self._rebuild_surface_cache()
+
+    def _check_disjoint_region_params(self) -> bool:
+        """Verifica si cada región posee subredes y sesgos disjuntos para ``backward()`` paralelo."""
+        model = self.model
+        if (
+            getattr(model, "partition", "") != "region"
+            or getattr(model, "exact_constraints", False)
+            or type(model).__name__ == "ChainedPINN"
+            or len(self.problem.regions) < 2
+        ):
+            return False
+        nets = getattr(model, "networks", None)
+        offs = getattr(model, "offsets", None)
+        if not isinstance(nets, torch.nn.ModuleList) or not isinstance(offs, torch.nn.ParameterList):
+            return False
+        if len(offs) != len(self.problem.regions):
+            return False
+        covered = sum(p.numel() for p in nets.parameters()) + sum(p.numel() for p in offs)
+        total_p = sum(p.numel() for p in model.parameters())
+        if covered != total_p:
+            return False
+        reg_windows = getattr(model, "_region_windows", None)
+        if isinstance(reg_windows, dict):
+            seen: set[int] = set()
+            for r in self.problem.regions:
+                for win in reg_windows.get(r.id, ()):
+                    idx = int(win.net_idx)
+                    if idx in seen:
+                        return False
+                    seen.add(idx)
+            return True
+        return len(nets) == len(self.problem.regions)
 
     def _resolve_global_batch_mode(self) -> str | None:
         """Determina el despacho vectorizado seguro para modelos globales (Hu et al., 2022; Tseng et al., 2023)."""
@@ -535,10 +574,32 @@ class PhysicsObjective:
             self._surf_xy = torch.cat(all_surf_xy, dim=0).detach().clone().requires_grad_(True)
             self._surf_k = torch.cat([*fl_k_parts, *fr_k_parts, *p_k_parts], dim=0).detach()
             self._surf_rids = torch.cat([*fl_rid_parts, *fr_rid_parts, *p_rid_parts], dim=0)
+            sort_perm = torch.argsort(self._surf_rids, stable=True)
+            inv_perm = torch.empty_like(sort_perm)
+            inv_perm[sort_perm] = torch.arange(len(sort_perm), device=device, dtype=torch.long)
+            self._surf_xy_sorted = self._surf_xy.detach().index_select(0, sort_perm).clone().requires_grad_(True)
+            self._surf_rids_sorted = self._surf_rids.index_select(0, sort_perm)
+            self._surf_inv_perm = inv_perm
+            rids_cpu = self._surf_rids_sorted.detach().cpu().tolist()
+            surf_slices: list[tuple[RegionSpec, int, int]] = []
+            i_s = 0
+            n_surf_tot = len(rids_cpu)
+            while i_s < n_surf_tot:
+                rid_val = int(rids_cpu[i_s])
+                j_s = i_s + 1
+                while j_s < n_surf_tot and int(rids_cpu[j_s]) == rid_val:
+                    j_s += 1
+                surf_slices.append((problem.regions[rid_val], i_s, j_s))
+                i_s = j_s
+            self._surf_slices: tuple[tuple[RegionSpec, int, int], ...] = tuple(surf_slices)
         else:
             self._surf_xy = torch.empty((0, 2), dtype=dtype, device=device, requires_grad=True)
             self._surf_k = torch.empty((0, 1), dtype=dtype, device=device)
             self._surf_rids = torch.empty((0,), dtype=torch.long, device=device)
+            self._surf_xy_sorted = torch.empty((0, 2), dtype=dtype, device=device, requires_grad=True)
+            self._surf_rids_sorted = torch.empty((0,), dtype=torch.long, device=device)
+            self._surf_inv_perm = torch.empty((0,), dtype=torch.long, device=device)
+            self._surf_slices = ()
 
     @staticmethod
     def _right_xy(face: InterfaceCloud) -> np.ndarray:
@@ -617,9 +678,22 @@ class PhysicsObjective:
         frac = self.point_fraction
         resolved_seed = self.seed + (self.resampling_count + 1) * 1_000_003 if seed is None else int(seed)
         if self.focused:
-            self.interior = {
-                r.id: self.tensor(self._focused_points(r, resolved_seed + 7919 * r.id)) for r in self.problem.regions
-            }
+            if (
+                self._parallel_executor is not None
+                and len(self.problem.regions) >= 2
+                and self._int_xy.device.type == "cpu"
+            ):
+                sampled = list(
+                    self._parallel_executor.map(
+                        lambda r: (r.id, self._focused_points(r, resolved_seed + 7919 * r.id)),
+                        self.problem.regions,
+                    )
+                )
+                self.interior = {rid: self.tensor(pts) for rid, pts in sampled}
+            else:
+                self.interior = {
+                    r.id: self.tensor(self._focused_points(r, resolved_seed + 7919 * r.id)) for r in self.problem.regions
+                }
         else:
             self.interior = {
                 r.id: self.tensor(self.problem.sample_interior(r, self.counts[r.id], resolved_seed + 7919 * r.id, self.sampling))
@@ -823,16 +897,16 @@ class PhysicsObjective:
     def _accumulate_surfaces(
         self,
         t_surf: torch.Tensor,
+        grad_surf: torch.Tensor,
         q_pred_surf: torch.Tensor | None,
         parts: dict[str, torch.Tensor],
         constitutive: torch.Tensor,
         balance_vec: torch.Tensor,
     ) -> tuple[torch.Tensor, torch.Tensor]:
-        """Evalúa interfaces y fronteras externas en un único pase vectorizado sobre ``self._surf_xy``."""
-        if len(self._surf_xy) == 0:
+        """Evalúa interfaces y fronteras externas sobre tensores en orden canónico."""
+        if len(t_surf) == 0:
             return constitutive, balance_vec
 
-        grad_surf = gradients(t_surf, self._surf_xy)[:, :2]
         derived_surf = -self._surf_k * grad_surf
         q_surf = derived_surf if q_pred_surf is None else q_pred_surf
         n_f = self._n_face_pts
@@ -895,14 +969,74 @@ class PhysicsObjective:
 
         return constitutive, balance_vec
 
-    def __call__(self) -> tuple[torch.Tensor, dict[str, torch.Tensor], dict[str, torch.Tensor]]:
-        model, problem = self.model, self.problem
-        zero = next(model.parameters()).new_zeros(())
-        parts: dict[str, torch.Tensor] = {name: zero for name in LOSS_TERMS}
-        region_pde: dict[str, torch.Tensor] = {}
-        weighted_pde = zero
-        constitutive = zero
+    def _eval_surface_branch(
+        self,
+        zero: torch.Tensor,
+    ) -> tuple[dict[str, torch.Tensor], torch.Tensor, torch.Tensor]:
+        """Evalúa interfaces, fronteras y energía usando ``_surf_xy_sorted`` y ``_surf_slices``."""
+        surf_parts: dict[str, torch.Tensor] = {
+            "interface_temperature": zero,
+            "interface_flux": zero,
+            "dirichlet": zero,
+            "neumann": zero,
+            "robin": zero,
+            "energy": zero,
+        }
+        surf_const = zero
         balance_vec = self._init_balance_vec
+
+        if len(self._surf_xy_sorted) > 0:
+            if self._global_batch_mode is not None:
+                t_sorted, q_sorted = self._eval_batched_global(
+                    self._surf_xy_sorted, self._surf_rids_sorted, self._surf_slices
+                )
+            else:
+                t_sorted, q_sorted = self.model.field_batched(
+                    self._surf_xy_sorted, self._surf_rids_sorted, region_slices=self._surf_slices
+                )
+            grad_sorted = gradients(t_sorted, self._surf_xy_sorted)[:, :2]
+            t_surf = t_sorted.index_select(0, self._surf_inv_perm)
+            grad_surf = grad_sorted.index_select(0, self._surf_inv_perm)
+            q_pred_surf = None if q_sorted is None else q_sorted.index_select(0, self._surf_inv_perm)
+            surf_const, balance_vec = self._accumulate_surfaces(
+                t_surf, grad_surf, q_pred_surf, surf_parts, surf_const, balance_vec
+            )
+
+        if self._skip_pieces:
+            surf_parts["energy"] = zero
+            surf_total_weighted = (
+                self.weights["constitutive"] * surf_const
+                + self.weights["interface_temperature"] * surf_parts["interface_temperature"]
+                + self.weights["interface_flux"] * surf_parts["interface_flux"]
+            )
+        else:
+            surf_parts["energy"] = ((balance_vec / self.problem.power_scale) ** 2).sum()
+            if self.exact_constraints:
+                surf_total_weighted = (
+                    self.weights["energy"] * surf_parts["energy"]
+                    + self.weights["constitutive"] * surf_const
+                    + self.weights["interface_temperature"] * surf_parts["interface_temperature"]
+                    + self.weights["interface_flux"] * surf_parts["interface_flux"]
+                )
+            else:
+                surf_total_weighted = self.weights["constitutive"] * surf_const + sum(
+                    self.weights[name] * surf_parts[name]
+                    for name in ("energy", "interface_temperature", "interface_flux", "dirichlet", "neumann", "robin")
+                )
+        return surf_parts, surf_const, surf_total_weighted
+
+    def _eval_interior_branch(
+        self,
+        zero: torch.Tensor,
+    ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, dict[str, torch.Tensor], dict[str, torch.Tensor]]:
+        """Evalúa el residuo PDE interior y la ley constitutiva sobre las regiones del problema."""
+        model, problem = self.model, self.problem
+        pde_sum = zero
+        weighted_pde = zero
+        int_const = zero
+        region_pde: dict[str, torch.Tensor] = {}
+        residuals_out: dict[str, torch.Tensor] = {}
+        has_att = self.attention is not None
 
         if self._global_batch_mode is not None:
             if len(self._int_xy) > 0:
@@ -920,41 +1054,34 @@ class PhysicsObjective:
                     if pred_int is None:
                         raise ValueError(f"El modelo mixto {model.architecture!r} devolvió flujo None.")
                     residual_all, law_all = mixed_residual(T_int, pred_int, self._int_xy, k_int, self._int_src)
-                    constitutive = constitutive + 0.5 * (
+                    int_const = int_const + 0.5 * (
                         ((law_all * self._int_inv_flux) ** 2) * self._int_inv_counts  # type: ignore[operator]
                     ).sum()
                 else:
                     residual_all = heat_residual(T_int, self._int_xy, k_int, self._int_src)
 
                 r2_all = (residual_all * self._int_inv_div) ** 2
-                has_att = self.attention is not None
                 for region, start, end in self._int_slices:
                     r2_reg = r2_all[start:end]
                     reg_mean = zero if r2_reg.numel() == 0 else torch.mean(r2_reg)
                     region_pde[region.name] = reg_mean
-                    parts["pde"] = parts["pde"] + reg_mean
+                    pde_sum = pde_sum + reg_mean
                     if has_att:
-                        self.residuals[region.name] = r2_reg.detach()
+                        residuals_out[region.name] = r2_reg.detach()
                         if r2_reg.numel() > 0:
                             weighted_pde = weighted_pde + torch.mean(self.attention.weight(region.name) * r2_reg)  # type: ignore[union-attr]
             else:
                 for region in problem.regions:
                     region_pde[region.name] = zero
-                    if self.attention is not None:
-                        self.residuals[region.name] = self._int_xy.new_zeros((0, 1))
-
-            if len(self._surf_xy) > 0:
-                t_surf, q_pred_surf = self._eval_batched_global(self._surf_xy, self._surf_rids)
-                constitutive, balance_vec = self._accumulate_surfaces(
-                    t_surf, q_pred_surf, parts, constitutive, balance_vec
-                )
+                    if has_att:
+                        residuals_out[region.name] = self._int_xy.new_zeros((0, 1))
         else:
             for region in problem.regions:
                 xy = self.interior[region.id]
                 if len(xy) == 0:
                     region_pde[region.name] = zero
-                    if self.attention is not None:
-                        self.residuals[region.name] = xy.new_zeros((0, 1))
+                    if has_att:
+                        residuals_out[region.name] = xy.new_zeros((0, 1))
                     continue
                 T, predicted = model.field(region, xy)
                 k = self._int_const_k_dict.get(region.id)
@@ -966,41 +1093,60 @@ class PhysicsObjective:
                         raise ValueError(f"El modelo mixto {model.architecture!r} devolvió flujo None.")
                     residual, law = mixed_residual(T, predicted, xy, k, self.sources[region.id])
                     if law.numel() > 0:
-                        constitutive = constitutive + torch.mean((law / scales["flux"]) ** 2)
+                        int_const = int_const + torch.mean((law / scales["flux"]) ** 2)
                 else:
                     residual = heat_residual(T, xy, k, self.sources[region.id])
                 r2 = (residual / scales["divergence"]) ** 2
                 reg_mean = zero if r2.numel() == 0 else torch.mean(r2)
                 region_pde[region.name] = reg_mean
-                parts["pde"] = parts["pde"] + reg_mean
-                if self.attention is not None:
-                    self.residuals[region.name] = r2.detach()
+                pde_sum = pde_sum + reg_mean
+                if has_att:
+                    residuals_out[region.name] = r2.detach()
                     if r2.numel() > 0:
-                        weighted_pde = weighted_pde + torch.mean(self.attention.weight(region.name) * r2)
+                        weighted_pde = weighted_pde + torch.mean(self.attention.weight(region.name) * r2)  # type: ignore[union-attr]
 
-            if len(self._surf_xy) > 0:
-                t_surf, q_pred_surf = model.field_batched(self._surf_xy, self._surf_rids)
-                constitutive, balance_vec = self._accumulate_surfaces(
-                    t_surf, q_pred_surf, parts, constitutive, balance_vec
-                )
+        return pde_sum, weighted_pde, int_const, region_pde, residuals_out
 
-        parts["constitutive"] = constitutive
-        if self._skip_pieces:
-            parts["energy"] = zero
-            total = sum(
-                self.weights[name] * parts[name]
-                for name in ("pde", "constitutive", "interface_temperature", "interface_flux")
-            )
+    def __call__(self) -> tuple[torch.Tensor, dict[str, torch.Tensor], dict[str, torch.Tensor]]:
+        zero = next(self.model.parameters()).new_zeros(())
+        dev = self._int_xy.device
+        use_streams = (
+            dev.type == "cuda"
+            and self.use_cuda_streams
+            and len(self._int_xy) > 0
+            and len(self._surf_xy_sorted) > 0
+        )
+
+        if use_streams:
+            if self._stream_int is None or self._stream_int.device != dev:
+                self._stream_int = torch.cuda.Stream(device=dev)
+                self._stream_surf = torch.cuda.Stream(device=dev)
+            cur = torch.cuda.current_stream(dev)
+            self._stream_int.wait_stream(cur)
+            self._stream_surf.wait_stream(cur)
+            with torch.cuda.stream(self._stream_int):
+                pde_sum, weighted_pde, int_const, region_pde, residuals_out = self._eval_interior_branch(zero)
+            with torch.cuda.stream(self._stream_surf):
+                surf_parts, surf_const, surf_total_weighted = self._eval_surface_branch(zero)
+            cur.wait_stream(self._stream_int)
+            cur.wait_stream(self._stream_surf)
+            for t in (pde_sum, weighted_pde, int_const, *region_pde.values(), *residuals_out.values()):
+                t.record_stream(cur)
+            for t in (surf_const, surf_total_weighted, *surf_parts.values()):
+                t.record_stream(cur)
         else:
-            parts["energy"] = ((balance_vec / problem.power_scale) ** 2).sum()
-            if self.exact_constraints:
-                total = sum(
-                    self.weights[name] * parts[name]
-                    for name in ("pde", "energy", "constitutive", "interface_temperature", "interface_flux")
-                )
-            else:
-                total = sum(self.weights[name] * value for name, value in parts.items())
+            pde_sum, weighted_pde, int_const, region_pde, residuals_out = self._eval_interior_branch(zero)
+            surf_parts, surf_const, surf_total_weighted = self._eval_surface_branch(zero)
 
+        if self.attention is not None:
+            self.residuals.update(residuals_out)
+
+        parts: dict[str, torch.Tensor] = {
+            "pde": pde_sum,
+            "constitutive": int_const + surf_const,
+            **surf_parts,
+        }
+        total = self.weights["pde"] * pde_sum + self.weights["constitutive"] * int_const + surf_total_weighted
         if self.attention is not None:
             # Conserva el valor escalar comparable de PDE, aplicando gradiente ponderado por atención
             total = total + self.weights["pde"] * (
@@ -1008,3 +1154,241 @@ class PhysicsObjective:
             )
         self.optimized_pde = (weighted_pde if self.attention is not None else parts["pde"]).detach()
         return total, parts, region_pde
+
+    def _partition_regions_lpt(self, n_workers: int) -> list[list[RegionSpec]]:
+        """Reparte regiones no vacías en ``k`` cubetas balanceadas por tamaño de nube (LPT)."""
+        non_empty = [r for r in self.problem.regions if len(self.interior[r.id]) > 0]
+        if not non_empty:
+            return []
+        non_empty.sort(key=lambda r: len(self.interior[r.id]), reverse=True)
+        k = min(max(int(n_workers), 1), len(non_empty))
+        bins: list[list[RegionSpec]] = [[] for _ in range(k)]
+        loads = [0] * k
+        for reg in non_empty:
+            idx = min(range(k), key=loads.__getitem__)
+            bins[idx].append(reg)
+            loads[idx] += len(self.interior[reg.id])
+        return [b for b in bins if b]
+
+    def _eval_region_chunk(
+        self,
+        regions_chunk: list[RegionSpec],
+        zero: torch.Tensor,
+    ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, dict[str, torch.Tensor]]:
+        """Evalúa PDE + ley constitutiva de un subconjunto de regiones con igual ponderación que ``__call__``."""
+        model, problem = self.model, self.problem
+        pde_sum = zero
+        int_const = zero
+        reg_pde: dict[str, torch.Tensor] = {}
+        for region in regions_chunk:
+            xy = self.interior[region.id]
+            T, predicted = model.field(region, xy)
+            k = self._int_const_k_dict.get(region.id)
+            if k is None:
+                k = problem.conductivity(region, xy)
+            scales = self._region_scales[region.id]
+            if model.mixed:
+                if predicted is None:
+                    raise ValueError(f"El modelo mixto {model.architecture!r} devolvió flujo None.")
+                residual, law = mixed_residual(T, predicted, xy, k, self.sources[region.id])
+                if law.numel() > 0:
+                    int_const = int_const + torch.mean((law / scales["flux"]) ** 2)
+            else:
+                residual = heat_residual(T, xy, k, self.sources[region.id])
+            r2 = (residual / scales["divergence"]) ** 2
+            reg_mean = torch.mean(r2)
+            reg_pde[region.name] = reg_mean.detach()
+            pde_sum = pde_sum + reg_mean
+        weighted = self.weights["pde"] * pde_sum + self.weights["constitutive"] * int_const
+        return weighted, pde_sum.detach(), int_const.detach(), reg_pde
+
+    def _eval_single_region_slice(
+        self,
+        region: RegionSpec,
+        start: int,
+        end: int,
+        total_pts: int,
+        zero: torch.Tensor,
+    ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+        """Evalúa una fracción contigua de una única región conservando la media exacta."""
+        xy = self.interior[region.id][start:end].detach().clone().requires_grad_(True)
+        src = self.sources[region.id][start:end]
+        model, problem = self.model, self.problem
+        T, predicted = model.field(region, xy)
+        k = self._int_const_k_dict.get(region.id)
+        if k is not None:
+            k = k[start:end]
+        else:
+            k = problem.conductivity(region, xy)
+        scales = self._region_scales[region.id]
+        inv_n = 1.0 / max(total_pts, 1)
+        int_const = zero
+        if model.mixed:
+            if predicted is None:
+                raise ValueError(f"El modelo mixto {model.architecture!r} devolvió flujo None.")
+            residual, law = mixed_residual(T, predicted, xy, k, src)
+            if law.numel() > 0:
+                n_comp = max(int(law.shape[1]), 1)
+                int_const = (inv_n / n_comp) * torch.sum((law / scales["flux"]) ** 2)
+        else:
+            residual = heat_residual(T, xy, k, src)
+        r2 = (residual / scales["divergence"]) ** 2
+        pde_part = torch.sum(r2) * inv_n
+        weighted = self.weights["pde"] * pde_part + self.weights["constitutive"] * int_const
+        return weighted, pde_part.detach(), int_const.detach()
+
+    def compute_and_backward_parallel(
+        self,
+        executor: ThreadPoolExecutor,
+        n_workers: int,
+    ) -> tuple[torch.Tensor, dict[str, torch.Tensor], dict[str, torch.Tensor]]:
+        """Evalúa y retropropaga en paralelo por subregiones/chunks en CPU con equivalencia exacta."""
+        if (
+            n_workers <= 1
+            or self.attention is not None
+            or self._int_xy.device.type != "cpu"
+            or len(self._int_xy) < 256
+        ):
+            total, parts, region_pde = self()
+            total.backward()
+            return total, parts, region_pde
+
+        zero = next(self.model.parameters()).new_zeros(())
+        non_empty = [r for r in self.problem.regions if len(self.interior[r.id]) > 0]
+        region_pde: dict[str, torch.Tensor] = {
+            r.name: zero for r in self.problem.regions if len(self.interior[r.id]) == 0
+        }
+
+        if self._disjoint_region_params and len(non_empty) >= 2:
+            bins = self._partition_regions_lpt(n_workers)
+
+            def _worker_disjoint(chunk: list[RegionSpec]) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, dict[str, torch.Tensor]]:
+                weighted, pde_d, const_d, rp = self._eval_region_chunk(chunk, zero)
+                if weighted.requires_grad:
+                    weighted.backward()
+                return weighted.detach(), pde_d, const_d, rp
+
+            fut_surf = executor.submit(self._eval_surface_branch, zero)
+            futs_int = [executor.submit(_worker_disjoint, ch) for ch in bins]
+            int_results = [f.result() for f in futs_int]
+            surf_parts, surf_const, surf_total_weighted = fut_surf.result()
+            if surf_total_weighted.requires_grad:
+                surf_total_weighted.backward()
+
+            pde_sum = zero
+            int_const = zero
+            total_acc = surf_total_weighted.detach()
+            for w_d, pde_d, const_d, rp in int_results:
+                total_acc = total_acc + w_d
+                pde_sum = pde_sum + pde_d
+                int_const = int_const + const_d
+                region_pde.update(rp)
+
+            parts = {
+                "pde": pde_sum,
+                "constitutive": int_const + surf_const.detach(),
+                **{k: v.detach() for k, v in surf_parts.items()},
+            }
+            self.optimized_pde = pde_sum.detach()
+            return total_acc.detach(), parts, region_pde
+
+        trainable_params = tuple(p for p in self.model.parameters() if p.requires_grad)
+
+        def _worker_surf_grads() -> tuple[dict[str, torch.Tensor], torch.Tensor, torch.Tensor, tuple[torch.Tensor | None, ...] | None]:
+            surf_parts, surf_const, surf_total_weighted = self._eval_surface_branch(zero)
+            s_grads = (
+                torch.autograd.grad(surf_total_weighted, trainable_params, allow_unused=True)
+                if surf_total_weighted.requires_grad and trainable_params
+                else None
+            )
+            return (
+                {k: v.detach() for k, v in surf_parts.items()},
+                surf_const.detach(),
+                surf_total_weighted.detach(),
+                s_grads,
+            )
+
+        fut_surf = executor.submit(_worker_surf_grads)
+
+        grad_batches: list[tuple[torch.Tensor | None, ...] | None] = []
+        pde_sum = zero
+        int_const = zero
+        total_acc = zero
+
+        if len(non_empty) >= 2:
+            bins = self._partition_regions_lpt(n_workers)
+
+            def _worker_shared_regions(
+                chunk: list[RegionSpec],
+            ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, dict[str, torch.Tensor], tuple[torch.Tensor | None, ...] | None]:
+                weighted, pde_d, const_d, rp = self._eval_region_chunk(chunk, zero)
+                grads = (
+                    torch.autograd.grad(weighted, trainable_params, allow_unused=True)
+                    if weighted.requires_grad and trainable_params
+                    else None
+                )
+                return weighted.detach(), pde_d, const_d, rp, grads
+
+            futs_int = [executor.submit(_worker_shared_regions, ch) for ch in bins]
+            for f in futs_int:
+                w_d, pde_d, const_d, rp, g = f.result()
+                total_acc = total_acc + w_d
+                pde_sum = pde_sum + pde_d
+                int_const = int_const + const_d
+                region_pde.update(rp)
+                if g is not None:
+                    grad_batches.append(g)
+        elif len(non_empty) == 1:
+            only_reg = non_empty[0]
+            n_pts = len(self.interior[only_reg.id])
+            n_slices = min(n_workers, max(1, n_pts // 128))
+            edges = np.linspace(0, n_pts, n_slices + 1, dtype=int)
+            slice_ranges = [(int(edges[i]), int(edges[i + 1])) for i in range(n_slices) if edges[i + 1] > edges[i]]
+
+            def _worker_slice(
+                bounds: tuple[int, int],
+            ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, tuple[torch.Tensor | None, ...] | None]:
+                weighted, pde_d, const_d = self._eval_single_region_slice(only_reg, bounds[0], bounds[1], n_pts, zero)
+                grads = (
+                    torch.autograd.grad(weighted, trainable_params, allow_unused=True)
+                    if weighted.requires_grad and trainable_params
+                    else None
+                )
+                return weighted.detach(), pde_d, const_d, grads
+
+            futs_int = [executor.submit(_worker_slice, b) for b in slice_ranges]
+            reg_acc = zero
+            for f in futs_int:
+                w_d, pde_d, const_d, g = f.result()
+                total_acc = total_acc + w_d
+                reg_acc = reg_acc + pde_d
+                int_const = int_const + const_d
+                if g is not None:
+                    grad_batches.append(g)
+            pde_sum = pde_sum + reg_acc
+            region_pde[only_reg.name] = reg_acc
+
+        surf_parts_d, surf_const_d, surf_w_d, s_grads = fut_surf.result()
+        total_acc = total_acc + surf_w_d
+        if s_grads is not None:
+            grad_batches.append(s_grads)
+
+        for idx, param in enumerate(trainable_params):
+            acc_g: torch.Tensor | None = None
+            for batch in grad_batches:
+                g_i = batch[idx]
+                if g_i is not None:
+                    acc_g = g_i if acc_g is None else (acc_g + g_i)
+            if acc_g is not None:
+                if param.grad is None:
+                    param.grad = acc_g.clone()
+                else:
+                    param.grad.add_(acc_g)
+
+        parts = {
+            "pde": pde_sum,
+            "constitutive": int_const + surf_const_d,
+            **surf_parts_d,
+        }
+        self.optimized_pde = pde_sum.detach()
+        return total_acc.detach(), parts, region_pde

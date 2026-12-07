@@ -1,0 +1,407 @@
+{
+  "architecture": "FBPINN",
+  "best_loss": 2.346400260925293,
+  "best_step": 4,
+  "best_validation": {
+    "loss": 9.31207275390625,
+    "step": 0
+  },
+  "case": "xlpe_discrete_layers_amp_58",
+  "config": {
+    "accuracy_stop": null,
+    "activation": "tanh",
+    "adam_early_switch": null,
+    "adam_steps": 0,
+    "architecture": "FBPINN",
+    "attention": null,
+    "base_architecture": "FBPINN",
+    "chain_from": null,
+    "chain_mode": "residual",
+    "compile_model": "auto",
+    "depth": 2,
+    "device": "cpu",
+    "divergence_stop": {
+      "check_every_adam": 50,
+      "check_every_lbfgs": null,
+      "patience": 3
+    },
+    "dtype": "float32",
+    "exact_energy": false,
+    "fbpinn_grid_nx": 2,
+    "fbpinn_grid_ny": 2,
+    "fbpinn_overlap": 0.25,
+    "first_order_optimizer": "Adam",
+    "focus_criterion": "residual",
+    "focus_surfaces": true,
+    "focused": false,
+    "freeze_chain_source": true,
+    "full_audit": true,
+    "init_seed": 11,
+    "initializer": "rbf_readout",
+    "initializer_settings": {
+      "n_per_region": 120,
+      "stencil_size": 16
+    },
+    "input_normalization": "region_coordinates",
+    "intra_case_workers": "auto",
+    "lbfgs_iterations": 5,
+    "lbfgs_steps": 5,
+    "log_every": 20,
+    "lr": 0.002,
+    "lr_scheduler": "cosine",
+    "point_schedule_stages": 0,
+    "point_schedule_start": 0.5,
+    "points": {
+      "n_boundary": 256,
+      "n_face": 256,
+      "n_interior": 1024,
+      "n_layer": 512
+    },
+    "resample_every": 0,
+    "resume_from": null,
+    "sampling": "mixed",
+    "sampling_seed": 101,
+    "soil_envelope_gain": 1.0,
+    "study": null,
+    "trace_parameterization": "standard",
+    "transfer_mode": "auto",
+    "transfer_steps": 150,
+    "use_cuda_streams": true,
+    "validation_every": 250,
+    "warm_start_from": "C:\\usr\\ths_mia_fiis\\tesis_MIA_2026-2_pinn\\frontend\\workspace\\runs\\nb04_ampacity_tmp\\eval_057",
+    "weight_decay": 0.0,
+    "weights": {
+      "constitutive": 15.0,
+      "dirichlet": 100.0,
+      "energy": 0.0,
+      "interface_flux": 100.0,
+      "interface_temperature": 100.0,
+      "neumann": 10.0,
+      "pde": 1.0,
+      "robin": 10.0
+    },
+    "width": 20
+  },
+  "device": "cpu",
+  "divergence_stop": {
+    "best_loss": null,
+    "enabled": true,
+    "lbfgs_early_stop": null,
+    "message": null,
+    "phase": null,
+    "reason": null,
+    "settings": {
+      "check_every": null,
+      "check_every_adam": 50,
+      "check_every_lbfgs": null,
+      "check_nonfinite_grads": true,
+      "explosion_factor": 10000.0,
+      "growth_patience": 6,
+      "lbfgs_explosion_factor": 100.0,
+      "lbfgs_explosion_patience": 3,
+      "lbfgs_min_rel_improve": 1e-06,
+      "lbfgs_stagnation_checks": 8,
+      "max_loss": 1000000000000.0,
+      "min_growth_ratio": 1.05,
+      "patience": 3,
+      "patience_explosion": 3,
+      "patience_max_loss": 3,
+      "warmup_steps": 150
+    },
+    "step": null,
+    "triggered": false
+  },
+  "dtype": "float32",
+  "elapsed_s": 9.181738000013866,
+  "error": null,
+  "evaluation": {
+    "Tmax_pred_C": 107.89618682861328,
+    "acceptance": {
+      "accepted": null,
+      "criteria": {
+        "Tmax_rise_pct": 10.0,
+        "nrmse_pct": 10.0
+      },
+      "gates": {},
+      "state": "no_reference"
+    },
+    "balance": {
+      "global_constitutive_pct": 7.593194282452193,
+      "global_derived_W_m": 7.79276660189024,
+      "global_derived_pct": 7.593194282452193,
+      "normalization": "integrated_source",
+      "power_scale_W_m": 102.62830519033679,
+      "region_constitutive_pct": {
+        "cable_0_layer_0": 99.99999917588775,
+        "cable_0_layer_1": 4.0000448778521465,
+        "cable_0_layer_2": 0.0010637443358351112,
+        "cable_0_layer_3": 33.651842078283394,
+        "soil_lower": 0.8051268245323668,
+        "soil_upper": 63.55907077320084
+      },
+      "region_derived_W_m": {
+        "cable_0_layer_0": 102.62830434456436,
+        "cable_0_layer_1": 4.105178264992535,
+        "cable_0_layer_2": 0.001091702783425779,
+        "cable_0_layer_3": 34.536315190270855,
+        "soil_lower": 0.8262880146503448,
+        "soil_upper": 65.22959712926271
+      },
+      "region_derived_pct": {
+        "cable_0_layer_0": 99.99999917588775,
+        "cable_0_layer_1": 4.0000448778521465,
+        "cable_0_layer_2": 0.0010637443358351112,
+        "cable_0_layer_3": 33.651842078283394,
+        "soil_lower": 0.8051268245323668,
+        "soil_upper": 63.55907077320084
+      }
+    },
+    "boundary": [
+      {
+        "region": "soil_lower",
+        "rms": 0.1553156077861786,
+        "side": "bottom",
+        "type": "dirichlet",
+        "unit": "K"
+      },
+      {
+        "region": "soil_upper",
+        "rms": 0.5889183282852173,
+        "side": "top",
+        "type": "dirichlet",
+        "unit": "K"
+      },
+      {
+        "region": "soil_lower",
+        "rms": 0.5013033151626587,
+        "side": "left",
+        "type": "dirichlet",
+        "unit": "K"
+      },
+      {
+        "region": "soil_upper",
+        "rms": 0.7293049097061157,
+        "side": "left",
+        "type": "dirichlet",
+        "unit": "K"
+      },
+      {
+        "region": "soil_lower",
+        "rms": 0.15677186846733093,
+        "side": "right",
+        "type": "dirichlet",
+        "unit": "K"
+      },
+      {
+        "region": "soil_upper",
+        "rms": 0.17259597778320312,
+        "side": "right",
+        "type": "dirichlet",
+        "unit": "K"
+      }
+    ],
+    "constitutive_rms": {},
+    "interfaces": [
+      {
+        "T_jump_max_K": 3.1828346252441406,
+        "T_jump_rms_K": 1.2213845252990723,
+        "derived_flux_jump_rms_pct": 2.3529610633850098,
+        "flux_jump_max_pct": 9.608348846435547,
+        "flux_jump_rms_pct": 2.3529610633850098,
+        "flux_scale_W_m2": 50.0,
+        "name": "soil_lower->soil_upper@1"
+      },
+      {
+        "T_jump_max_K": 0.6756057739257812,
+        "T_jump_rms_K": 0.45679008960723877,
+        "derived_flux_jump_rms_pct": 1.0474270582199097,
+        "flux_jump_max_pct": 1.154412865638733,
+        "flux_jump_rms_pct": 1.0474270582199097,
+        "flux_scale_W_m2": 5939.564389885716,
+        "name": "cable_0_layer_0->cable_0_layer_1@0"
+      },
+      {
+        "T_jump_max_K": 0.18616485595703125,
+        "T_jump_rms_K": 0.10184961557388306,
+        "derived_flux_jump_rms_pct": 1.4091604948043823,
+        "flux_jump_max_pct": 1.7765508890151978,
+        "flux_jump_rms_pct": 1.4091604948043823,
+        "flux_scale_W_m2": 1866.7202368212254,
+        "name": "cable_0_layer_1->cable_0_layer_2@0"
+      },
+      {
+        "T_jump_max_K": 1.051361083984375,
+        "T_jump_rms_K": 0.7391419410705566,
+        "derived_flux_jump_rms_pct": 0.7576796412467957,
+        "flux_jump_max_pct": 1.3915143013000488,
+        "flux_jump_rms_pct": 0.7576796412467957,
+        "flux_scale_W_m2": 1307.023263251237,
+        "name": "cable_0_layer_2->cable_0_layer_3@0"
+      },
+      {
+        "T_jump_max_K": 0.40793609619140625,
+        "T_jump_rms_K": 0.2342936098575592,
+        "derived_flux_jump_rms_pct": 0.6722387075424194,
+        "flux_jump_max_pct": 1.167543649673462,
+        "flux_jump_rms_pct": 0.6722387075424194,
+        "flux_scale_W_m2": 1166.7001480132653,
+        "name": "cable_0_layer_3->soil_upper@0"
+      }
+    ],
+    "pde_rms": {
+      "cable_0_layer_0": 1.0,
+      "cable_0_layer_1": 0.6329526901245117,
+      "cable_0_layer_2": 1.083381266653305e-05,
+      "cable_0_layer_3": 0.3402678370475769,
+      "soil_lower": 0.49358317255973816,
+      "soil_upper": 12.376249313354492
+    },
+    "reference_label": "referencia declarada en el archivo del problema"
+  },
+  "fem_labels_used": 0,
+  "format": "pinn-v4-artifact-1",
+  "history": [
+    {
+      "constitutive": 0.0,
+      "dirichlet": 0.0008428428554907441,
+      "energy": 1.3882830142974854,
+      "interface_flux": 0.020327502861618996,
+      "interface_temperature": 0.019265055656433105,
+      "lr": 1.0,
+      "neumann": 0.0,
+      "optimized_pde": 4.081457614898682,
+      "pde": 4.081457614898682,
+      "phase": "lbfgs",
+      "robin": 0.0,
+      "step": 0,
+      "total": 8.124998092651367,
+      "validation_loss": 9.31207275390625
+    },
+    {
+      "constitutive": 0.0,
+      "dirichlet": 0.0005763423978351057,
+      "energy": 1.4002729654312134,
+      "interface_flux": 0.006172689143568277,
+      "interface_temperature": 0.012275626882910728,
+      "lr": 1.0,
+      "neumann": 0.0,
+      "optimized_pde": 3.5158207416534424,
+      "pde": 3.5158207416534424,
+      "phase": "lbfgs",
+      "robin": 0.0,
+      "step": 1,
+      "total": 5.418286323547363
+    },
+    {
+      "constitutive": 0.0,
+      "dirichlet": 0.0004211232007946819,
+      "energy": 1.2928473949432373,
+      "interface_flux": 0.0021808661986142397,
+      "interface_temperature": 0.009083406999707222,
+      "lr": 1.0,
+      "neumann": 0.0,
+      "optimized_pde": 3.3354952335357666,
+      "pde": 3.3354952335357666,
+      "phase": "lbfgs",
+      "robin": 0.0,
+      "step": 2,
+      "total": 4.504034996032715
+    },
+    {
+      "constitutive": 0.0,
+      "dirichlet": 0.0002844788250513375,
+      "energy": 1.252095103263855,
+      "interface_flux": 0.0009224349050782621,
+      "interface_temperature": 0.0011114850640296936,
+      "lr": 1.0,
+      "neumann": 0.0,
+      "optimized_pde": 2.736069917678833,
+      "pde": 2.736069917678833,
+      "phase": "lbfgs",
+      "robin": 0.0,
+      "step": 3,
+      "total": 2.967909812927246
+    },
+    {
+      "constitutive": 0.0,
+      "dirichlet": 0.00048339981003664434,
+      "energy": 1.5188862085342407,
+      "interface_flux": 0.0014799486380070448,
+      "interface_temperature": 0.0009282587561756372,
+      "lr": 1.0,
+      "neumann": 0.0,
+      "optimized_pde": 2.057239532470703,
+      "pde": 2.057239532470703,
+      "phase": "lbfgs",
+      "robin": 0.0,
+      "step": 4,
+      "total": 2.346400260925293
+    }
+  ],
+  "initializer_report": {
+    "fallback_from": "readout (No se pudo trazar la sensibilidad de la capa de salida.)",
+    "final_loss": 0.029511207714676857,
+    "initial_loss": 0.08528193831443787,
+    "initializer": "rbf",
+    "max_K": 20.90740966796875,
+    "points": 1536,
+    "rbf_nodes": 1028,
+    "rms_K": 8.554865837097168,
+    "source_architecture": "RBF-FD",
+    "source_kind": "rbf",
+    "steps": 120,
+    "transfer_method": "pretrain"
+  },
+  "model_kind": "fbpinn",
+  "parameters": 5196,
+  "physics_sha256": "2dad8a13e1880df8588f4cb04d7583246069a1d00bf6437fcc0f6ee3a0e54b00",
+  "reference_used_in_loss": false,
+  "seeds": {
+    "init": 11,
+    "sampling": 101,
+    "validation": 1000104
+  },
+  "status": "completed",
+  "study": null,
+  "training_elapsed_s": {
+    "adam": 0.00022980000358074903,
+    "lbfgs": 4.036416700051632
+  },
+  "transfer_report": {
+    "compatibility": {
+      "compatible": true,
+      "level": "weights_compatible",
+      "matched_keys": [
+        "fbpinn:soil_lower:tile_0_0 -> fbpinn:soil_lower:tile_0_0",
+        "fbpinn:soil_lower:tile_0_1 -> fbpinn:soil_lower:tile_0_1",
+        "fbpinn:soil_lower:tile_1_0 -> fbpinn:soil_lower:tile_1_0",
+        "fbpinn:soil_lower:tile_1_1 -> fbpinn:soil_lower:tile_1_1",
+        "fbpinn:soil_upper:tile_0_0 -> fbpinn:soil_upper:tile_0_0",
+        "fbpinn:soil_upper:tile_1_0 -> fbpinn:soil_upper:tile_1_0",
+        "region:cable_0_layer_0 -> region:cable_0_layer_0",
+        "region:cable_0_layer_1 -> region:cable_0_layer_1",
+        "region:cable_0_layer_2 -> region:cable_0_layer_2",
+        "region:cable_0_layer_3 -> region:cable_0_layer_3"
+      ],
+      "reasons": [
+        "Características críticas y dimensiones de subredes compatibles."
+      ],
+      "same_physics": false,
+      "skipped_keys": []
+    },
+    "copied_tensors": 66,
+    "method": "weight_transfer",
+    "pairs_copied": [
+      "fbpinn:soil_lower:tile_0_0 -> fbpinn:soil_lower:tile_0_0",
+      "fbpinn:soil_lower:tile_0_1 -> fbpinn:soil_lower:tile_0_1",
+      "fbpinn:soil_lower:tile_1_0 -> fbpinn:soil_lower:tile_1_0",
+      "fbpinn:soil_lower:tile_1_1 -> fbpinn:soil_lower:tile_1_1",
+      "fbpinn:soil_upper:tile_0_0 -> fbpinn:soil_upper:tile_0_0",
+      "fbpinn:soil_upper:tile_1_0 -> fbpinn:soil_upper:tile_1_0",
+      "region:cable_0_layer_0 -> region:cable_0_layer_0",
+      "region:cable_0_layer_1 -> region:cable_0_layer_1",
+      "region:cable_0_layer_2 -> region:cable_0_layer_2",
+      "region:cable_0_layer_3 -> region:cable_0_layer_3"
+    ]
+  }
+}
