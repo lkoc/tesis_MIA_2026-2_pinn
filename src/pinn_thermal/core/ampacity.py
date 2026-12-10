@@ -358,10 +358,35 @@ class AmpacitySolver:
             if prev_dir is not None:
                 run_cfg.warm_start_from = str(prev_dir)
                 run_cfg.transfer_mode = "auto"
+                run_cfg.initializer = None
             out_dir = root / f"eval_{counter:03d}"
             art = PINNTrainer(run_cfg).train(mod_prob, architecture, out_dir, overwrite=True)
+            t_vals = art.predict(probe_xy)["T"] if art.model is not None else np.array([], dtype=float)
+            ok = (
+                art.result.get("status") == "completed"
+                and len(t_vals) > 0
+                and bool(np.all(np.isfinite(t_vals)))
+            )
+            if not ok:
+                retry_cfg = copy.deepcopy(base_cfg)
+                retry_cfg.warm_start_from = None
+                retry_cfg.initializer = None
+                retry_cfg.adam_steps = max(int(retry_cfg.adam_steps), 40)
+                retry_cfg.lbfgs_steps = max(int(retry_cfg.lbfgs_steps), 5)
+                out_dir = root / f"eval_{counter:03d}_retry"
+                art = PINNTrainer(retry_cfg).train(mod_prob, architecture, out_dir, overwrite=True)
+                t_vals = art.predict(probe_xy)["T"] if art.model is not None else np.array([], dtype=float)
+                ok = (
+                    art.result.get("status") == "completed"
+                    and len(t_vals) > 0
+                    and bool(np.all(np.isfinite(t_vals)))
+                )
+            if not ok:
+                raise RuntimeError(
+                    f"El evaluador PINN de ampacidad no produjo temperaturas finitas "
+                    f"(status={art.result.get('status')!r}, power={power_W_m:.3f} W/m)."
+                )
             prev_dir = out_dir
-            t_vals = art.predict(probe_xy)["T"]
             return float(np.max(t_vals)), float(np.mean(t_vals))
 
         return self.find_ampacity(initial_upper_A=initial_upper_A, field_solver=_solve_for_power)

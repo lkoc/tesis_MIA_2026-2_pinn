@@ -133,6 +133,9 @@ Los casos creados en `frontend/workspace/user_cases/` y las soluciones guardadas
 - [`docs/aceleracion_y_paralelismo.md`](docs/aceleracion_y_paralelismo.md): guía rápida de hardware (`GPU`/`XPU`/`NPU`/`CPU`), `ParallelRunner` y los 3 niveles de aceleración intra-caso.
 - [`docs/estrategia_paralelizacion.md`](docs/estrategia_paralelizacion.md): reporte técnico detallado de la estrategia de paralelización multi-caso (`USE_PARALLEL=True`) y aceleración intra-caso en 3 niveles (`USE_PARALLEL=False` / caso único), interacción exacta, `DivergenceGuard`, diagramas y benchmarks medidos.
 - [`docs/instalacion_fenicsx.md`](docs/instalacion_fenicsx.md): configuración de FEniCSx vía WSL2 (estado actual), Linux nativo o Docker.
+- [`docs/criterio_ranking_multicriterio.md`](docs/criterio_ranking_multicriterio.md): formulación exacta de `Score_total` (`ranking.py`), componentes, penalizaciones, regla *menor = mejor* y explicación de la ponderación normalizada `3×` en casos físicos.
+- [`docs/trazabilidad_29_casos_estudio.md`](docs/trazabilidad_29_casos_estudio.md): trazabilidad bibliográfica y soluciones de referencia de los 29 casos JSON (físicos y MMS/analíticos).
+- [`docs/guia_combinaciones_opciones.md`](docs/guia_combinaciones_opciones.md): matriz de combinaciones recomendadas por escenario (`TrainConfig`, `PhysicsObjective`, `ENGD`, `multigrid_2level`) y alertas críticas de combinaciones incompatibles o subóptimas en solución y evaluación (`focus_surfaces`, `trench_conformal`, `dtn_farfield_sides`, malla de graficado para `Tmax`).
 - [`notebooks_campaign/enfoque_metodologico_campana.md`](notebooks_campaign/enfoque_metodologico_campana.md): enfoque metodológico completo de las Etapas `00`–`05` para la tesis (embudo multifidelidad, MMS, independencia de malla FEM $P_2$ con GCI, cribado dual, control multi-semilla, bloques adaptativos y bibliografía con DOIs).
 
 ---
@@ -147,6 +150,8 @@ La campaña computacional adopta un **diseño secuencial en embudo multifidelida
 4. **Etapa `03` — Generalización multicaso y varianza multi-semilla**: valida los modelos promovidos sobre los **29 casos** del catálogo y **3 semillas** (`800 Adam + 50 L-BFGS`; Bouthillier et al., 2021; Anders, 2005).
 5. **Etapa `04` — Convergencia profunda (`4A` + `4B`)**: combina bloques adaptativos reanudables (`ADAM=(500,500,500)` con transición temprana a `LBFGS=(50,50,50,50)` al cruzar `RELAXED = 2 × STRICT`) y corridas largas focalizadas (`8000 Adam + 20 L-BFGS`) con `AccuracyStop` (`|ΔTmax| < 0.01 K`, `NRMSE < 0.1 %`, `balance < 0.5 %`).
 6. **Etapa `05` — Clasificación oficial `STRICT`**: evalúa conjuntamente $|\Delta T_{\max}| < 0.05\text{ K}$, $\text{NRMSE} < 0.25\,\%$ y balance $< 0.5\,\%$, separando explícitamente corridas `qualified`, `requires_more_steps` y `diverged/failed` para evitar sesgos en `CAMPAIGN_CLASSIFICATION.json` y `CAMPAIGN_REPORT.md`.
+
+> **Ranking Multicriterio Unificado (`Score_total`, menor es mejor):** todos los cuadernos `01`–`05` comparan modelos con [`src/pinn_thermal/core/ranking.py`](src/pinn_thermal/core/ranking.py) combinando precisión normalizada contra `STRICT` ($C_{\text{base}}$), sobrecosto por errores severos ($C_{\text{exc}}$), tiempo relativo ($C_{\text{time}}$) y penalización de no convergencia (`+120.0` duro). La agregación $S_{\text{total}} = \frac{\sum_c w_c S_{a,c}}{\sum_c w_c} + 0.35\,\max_{c\in\mathcal{C}_{\text{fis}}} S_{a,c}$ usa peso $w_c = 3.0$ en casos físicos y $1.0$ en analíticos/MMS: al **dividir por $\sum_c w_c$**, ese `3×` **no infla el puntaje**, sino que da tres veces más influencia al desempeño en cables físicos reales que en casos MMS (véase [`docs/criterio_ranking_multicriterio.md`](docs/criterio_ranking_multicriterio.md)).
 
 ---
 

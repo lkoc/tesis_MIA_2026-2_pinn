@@ -51,23 +51,33 @@
     },
     "adam_steps": 60,
     "architecture": "M1",
+    "area_quadrature": false,
     "attention": null,
     "base_architecture": "M1",
     "chain_from": null,
     "chain_mode": "residual",
     "compile_model": "auto",
+    "corner_attenuation_beta": 0.0,
     "depth": 2,
     "device": "cpu",
     "divergence_stop": {
       "check_every_adam": 50,
       "check_every_lbfgs": null,
-      "patience": 3
+      "max_loss": 100000.0,
+      "patience": 3,
+      "patience_max_loss": 3
     },
+    "dtn_farfield_sides": [],
     "dtype": "float32",
+    "engd_damping": 0.01,
+    "engd_preconditioner": false,
+    "engd_probe_points": 16,
+    "engd_update_every": 25,
     "exact_energy": false,
     "fbpinn_grid_nx": 2,
     "fbpinn_grid_ny": 2,
     "fbpinn_overlap": 0.25,
+    "fbpinn_trench_zoom": false,
     "first_order_optimizer": "Adam",
     "focus_criterion": "residual",
     "focus_surfaces": true,
@@ -80,10 +90,15 @@
     "input_normalization": "region_coordinates",
     "intra_case_workers": "auto",
     "lbfgs_iterations": 20,
+    "lbfgs_log_every": null,
     "lbfgs_steps": 10,
     "log_every": 20,
     "lr": 0.002,
     "lr_scheduler": "cosine",
+    "multigrid_2level": false,
+    "multigrid_coarse_depth": null,
+    "multigrid_coarse_fraction": 0.25,
+    "multigrid_coarse_width": null,
     "point_schedule_stages": 0,
     "point_schedule_start": 0.5,
     "points": {
@@ -159,6 +174,32 @@
     "family": "benchmark",
     "id": "mms_constant_x1p5",
     "metadata": {
+      "literature_references": [
+        {
+          "bibtex_key": "carslaw1959conduction",
+          "citation": "Carslaw, H. S., & Jaeger, J. C. (1959). Conduction of Heat in Solids (2nd ed.). Oxford University Press.",
+          "zotero_pdf": "zotero_offline/pdfs/carslaw1959conduction__conduction-of-heat-in-solids-carslaw-and-jaeger.pdf"
+        },
+        {
+          "bibtex_key": "kakac2018heatConduction",
+          "citation": "Kakac, S., Yener, Y., & Naveira-Cotta, C. P. (2018). Heat Conduction (5th ed.). CRC Press.",
+          "doi": "10.1201/b22157",
+          "zotero_pdf": "zotero_offline/pdfs/kakac2018heatConduction__Heat_Conduction__Fifth_Edition.pdf"
+        },
+        {
+          "bibtex_key": "hahn2012heatConduction",
+          "citation": "Hahn, D. W., & Ozisik, M. N. (2012). Heat Conduction (3rd ed.). John Wiley & Sons.",
+          "doi": "10.1002/9781118411285",
+          "zotero_pdf": "zotero_offline/pdfs/hahn2012heatConduction__Heat_Conduction__Third_Edition.pdf"
+        },
+        {
+          "citation": "Cole, K. D., Beck, J. V., Haji-Sheikh, A., & Litkouhi, B. (2011). Heat Conduction Using Green's Functions (2nd ed.). CRC Press.",
+          "zotero_pdf": "zotero_offline/pdfs/cole2011greenFunctions__Heat_Conduction_Using_Green_s_Functions__2nd_Edition.pdf"
+        },
+        {
+          "citation": "Salari, K., & Knupp, P. (2000). Code Verification by the Method of Manufactured Solutions (SAND2000-1444); Roache, P. J. (1998)."
+        }
+      ],
       "original_definition": {},
       "original_domain": {
         "bounds": [
@@ -168,8 +209,17 @@
           1.0
         ]
       },
+      "paper_reported_results": {
+        "conductivity_W_mK": "1.0 (constante)",
+        "exact_Tmax_C": 50.0,
+        "stage0_fem_p2_Tmax_C": 49.996,
+        "stage0_fem_retained_mesh": "L1"
+      },
       "source": {
-        "citation": "Plan/envío_rev1/04_Datos_objeto_estudio; MMS-2D-01/02; Robin de elaboración propia"
+        "citation": "Elaboracion propia (MMS Poisson 2D homogeneo); fundamentado en Carslaw & Jaeger (1959), Kakac et al. (2018) y Salari & Knupp (2000).",
+        "docs_reference": "docs/trazabilidad_29_casos_estudio.md",
+        "legacy_citation": "Plan/envio_rev1/04_Datos_objeto_estudio; MMS-2D-01/02; Robin de elaboracion propia",
+        "traceability_level": "manufactured_mms_pde"
       }
     },
     "regions": [

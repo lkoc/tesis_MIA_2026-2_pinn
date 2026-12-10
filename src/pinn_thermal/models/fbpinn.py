@@ -93,6 +93,7 @@ class FBPINNPINN(BasePINNModel):
         grid_ny: int = 2,
         annulus_n_rad: int = 2,
         aspect_ratio_threshold: float = 4.0,
+        trench_zoom: bool = False,
         **_extra: object,
     ) -> None:
         super().__init__(
@@ -110,6 +111,7 @@ class FBPINNPINN(BasePINNModel):
         self.grid_ny = max(1, int(grid_ny))
         self.annulus_n_rad = max(1, int(annulus_n_rad))
         self.aspect_ratio_threshold = float(aspect_ratio_threshold)
+        self.trench_zoom = bool(trench_zoom)
 
         self.networks = nn.ModuleList()
         self.offsets = nn.ParameterList([nn.Parameter(torch.zeros((), dtype=torch.float32)) for _ in problem.regions])
@@ -179,6 +181,16 @@ class FBPINNPINN(BasePINNModel):
                                     y_right=y_right,
                                 )
                             )
+                    if self.trench_zoom and region.kind == "soil" and problem.cable_layout:
+                        zoom_win = self._build_trench_zoom_window(
+                            problem=problem,
+                            region=region,
+                            in_features=in_features,
+                            box=(float(x0), float(x1), float(y0), float(y1)),
+                            tol=tol,
+                        )
+                        if zoom_win is not None:
+                            windows.append(zoom_win)
                     self._region_windows[region.id] = windows
                     self._rect_tile_specs[region.id] = self._build_rect_spec(windows)
                     continue
@@ -218,7 +230,68 @@ class FBPINNPINN(BasePINNModel):
             net_idx = len(self.networks)
             self.networks.append(build_mlp(in_features, self.width, self.depth, 1, self.activation))
             self._subnet_keys.append(f"region:{region.name}")
+            if self.trench_zoom and region.kind == "soil" and region.shape.shape_type == "rectangle" and problem.cable_layout:
+                x0, x1, y0, y1 = region.shape.bounds  # type: ignore[attr-defined]
+                tol = 1e-6 * max(float(x1 - x0), float(y1 - y0), 1.0)
+                zoom_win = self._build_trench_zoom_window(
+                    problem=problem,
+                    region=region,
+                    in_features=in_features,
+                    box=(float(x0), float(x1), float(y0), float(y1)),
+                    tol=tol,
+                )
+                if zoom_win is not None:
+                    windows = [_TileWindow(net_idx=net_idx, box=(float(x0), float(x1), float(y0), float(y1))), zoom_win]
+                    self._region_windows[region.id] = windows
+                    self._rect_tile_specs[region.id] = self._build_rect_spec(windows)
+                    continue
             self._region_windows[region.id] = [_TileWindow(net_idx=net_idx, box=None)]
+
+    def _build_trench_zoom_window(
+        self,
+        problem: ThermalProblem2D,
+        region: RegionSpec,
+        in_features: int,
+        box: tuple[float, float, float, float],
+        tol: float,
+    ) -> _TileWindow | None:
+        """Crea una subventana multiescala centrada en el racimo de cables cuando cubre <50% del suelo."""
+        x0, x1, y0, y1 = box
+        dom_area = max((x1 - x0) * (y1 - y0), 1e-12)
+        cables = problem.cable_layout
+        cx_min = min(float(c.center[0]) - float(c.radius) for c in cables)
+        cx_max = max(float(c.center[0]) + float(c.radius) for c in cables)
+        cy_min = min(float(c.center[1]) - float(c.radius) for c in cables)
+        cy_max = max(float(c.center[1]) + float(c.radius) for c in cables)
+        max_r = max(float(c.radius) for c in cables)
+        cluster_w = max(cx_max - cx_min, 2.0 * max_r)
+        cluster_h = max(cy_max - cy_min, 2.0 * max_r)
+        pad = max(3.0 * max_r, 0.5 * max(cluster_w, cluster_h))
+        zx0 = max(x0, cx_min - pad)
+        zx1 = min(x1, cx_max + pad)
+        zy0 = max(y0, cy_min - pad)
+        zy1 = min(y1, cy_max + pad)
+        if zx1 <= zx0 + tol or zy1 <= zy0 + tol:
+            return None
+        if ((zx1 - zx0) * (zy1 - zy0)) >= 0.5 * dom_area:
+            return None
+        tx_pad = max(min(0.3 * (zx1 - zx0), 0.5 * pad), 1e-6)
+        ty_pad = max(min(0.3 * (zy1 - zy0), 0.5 * pad), 1e-6)
+        x_left = (zx0, zx0 + tx_pad) if zx0 > x0 + tol else None
+        x_right = (zx1 - tx_pad, zx1) if zx1 < x1 - tol else None
+        y_left = (zy0, zy0 + ty_pad) if zy0 > y0 + tol else None
+        y_right = (zy1 - ty_pad, zy1) if zy1 < y1 - tol else None
+        net_idx = len(self.networks)
+        self.networks.append(build_mlp(in_features, self.width, self.depth, 1, self.activation))
+        self._subnet_keys.append(f"fbpinn:{region.name}:trench_zoom")
+        return _TileWindow(
+            net_idx=net_idx,
+            box=(zx0, zx1, zy0, zy1),
+            x_left=x_left,
+            x_right=x_right,
+            y_left=y_left,
+            y_right=y_right,
+        )
 
     @staticmethod
     def _build_rect_spec(windows: list[_TileWindow]) -> dict[str, list[float]]:

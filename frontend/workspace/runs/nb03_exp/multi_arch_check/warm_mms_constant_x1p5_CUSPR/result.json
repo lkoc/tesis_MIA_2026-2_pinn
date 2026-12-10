@@ -36,23 +36,33 @@
     },
     "adam_steps": 60,
     "architecture": "CUSPR",
+    "area_quadrature": false,
     "attention": null,
     "base_architecture": "CUSPR",
     "chain_from": null,
     "chain_mode": "residual",
     "compile_model": "auto",
+    "corner_attenuation_beta": 0.0,
     "depth": 2,
     "device": "cpu",
     "divergence_stop": {
       "check_every_adam": 50,
       "check_every_lbfgs": null,
-      "patience": 3
+      "max_loss": 100000.0,
+      "patience": 3,
+      "patience_max_loss": 3
     },
+    "dtn_farfield_sides": [],
     "dtype": "float32",
+    "engd_damping": 0.01,
+    "engd_preconditioner": false,
+    "engd_probe_points": 16,
+    "engd_update_every": 25,
     "exact_energy": false,
     "fbpinn_grid_nx": 2,
     "fbpinn_grid_ny": 2,
     "fbpinn_overlap": 0.25,
+    "fbpinn_trench_zoom": false,
     "first_order_optimizer": "Adam",
     "focus_criterion": "residual",
     "focus_surfaces": true,
@@ -65,10 +75,15 @@
     "input_normalization": "region_coordinates",
     "intra_case_workers": "auto",
     "lbfgs_iterations": 20,
+    "lbfgs_log_every": null,
     "lbfgs_steps": 10,
     "log_every": 20,
     "lr": 0.002,
     "lr_scheduler": "cosine",
+    "multigrid_2level": false,
+    "multigrid_coarse_depth": null,
+    "multigrid_coarse_fraction": 0.25,
+    "multigrid_coarse_width": null,
     "point_schedule_stages": 0,
     "point_schedule_start": 0.5,
     "points": {
@@ -121,7 +136,7 @@
       "lbfgs_explosion_patience": 3,
       "lbfgs_min_rel_improve": 1e-06,
       "lbfgs_stagnation_checks": 8,
-      "max_loss": 1000000000000.0,
+      "max_loss": 100000.0,
       "min_growth_ratio": 1.05,
       "patience": 3,
       "patience_explosion": 3,
@@ -132,7 +147,7 @@
     "triggered": false
   },
   "dtype": "float32",
-  "elapsed_s": 4.263776700012386,
+  "elapsed_s": 2.563039099999969,
   "error": null,
   "evaluation": {
     "Tmax_pred_C": 64.7271499633789,
@@ -148,7 +163,7 @@
     {
       "constitutive": 0.0,
       "dirichlet": 0.007624411955475807,
-      "energy": 0.09815454483032227,
+      "energy": 0.19630908966064453,
       "interface_flux": 0.0,
       "interface_temperature": 0.0,
       "lr": 0.001998643239407028,
@@ -164,7 +179,7 @@
     {
       "constitutive": 0.0,
       "dirichlet": 0.00019396384595893323,
-      "energy": 0.0969584509730339,
+      "energy": 0.1939169019460678,
       "interface_flux": 0.0,
       "interface_temperature": 0.0,
       "lr": 0.0014594505947421515,
@@ -179,7 +194,7 @@
     {
       "constitutive": 0.0,
       "dirichlet": 7.509574061259627e-05,
-      "energy": 0.09324510395526886,
+      "energy": 0.18649020791053772,
       "interface_flux": 0.0,
       "interface_temperature": 0.0,
       "lr": 0.0004708073553351236,
@@ -194,7 +209,7 @@
     {
       "constitutive": 0.0,
       "dirichlet": 5.83603759878315e-05,
-      "energy": 0.09223819524049759,
+      "energy": 0.18447639048099518,
       "interface_flux": 0.0,
       "interface_temperature": 0.0,
       "lr": 2e-05,
@@ -209,7 +224,7 @@
     {
       "constitutive": 0.0,
       "dirichlet": 0.0001588452869327739,
-      "energy": 0.0031549560371786356,
+      "energy": 0.006309912074357271,
       "interface_flux": 0.0,
       "interface_temperature": 0.0,
       "lr": 1.0,
@@ -224,7 +239,7 @@
     {
       "constitutive": 0.0,
       "dirichlet": 0.00010167734581045806,
-      "energy": 0.00185541738756001,
+      "energy": 0.00371083477512002,
       "interface_flux": 0.0,
       "interface_temperature": 0.0,
       "lr": 1.0,
@@ -239,7 +254,7 @@
     {
       "constitutive": 0.0,
       "dirichlet": 5.885384598514065e-05,
-      "energy": 0.00033738999627530575,
+      "energy": 0.0006747799925506115,
       "interface_flux": 0.0,
       "interface_temperature": 0.0,
       "lr": 1.0,
@@ -254,7 +269,7 @@
     {
       "constitutive": 0.0,
       "dirichlet": 6.248949648579583e-05,
-      "energy": 5.344144665286876e-05,
+      "energy": 0.00010688289330573753,
       "interface_flux": 0.0,
       "interface_temperature": 0.0,
       "lr": 1.0,
@@ -269,7 +284,7 @@
     {
       "constitutive": 0.0,
       "dirichlet": 5.669176243827678e-05,
-      "energy": 9.319023229181767e-05,
+      "energy": 0.00018638046458363533,
       "interface_flux": 0.0,
       "interface_temperature": 0.0,
       "lr": 1.0,
@@ -284,7 +299,7 @@
     {
       "constitutive": 0.0,
       "dirichlet": 4.381289181765169e-05,
-      "energy": 0.00011181752779521048,
+      "energy": 0.00022363505559042096,
       "interface_flux": 0.0,
       "interface_temperature": 0.0,
       "lr": 1.0,
@@ -299,7 +314,7 @@
     {
       "constitutive": 0.0,
       "dirichlet": 2.9807597456965595e-05,
-      "energy": 0.00016812376270536333,
+      "energy": 0.00033624752541072667,
       "interface_flux": 0.0,
       "interface_temperature": 0.0,
       "lr": 1.0,
@@ -314,7 +329,7 @@
     {
       "constitutive": 0.0,
       "dirichlet": 1.9519504348863848e-05,
-      "energy": 5.904044883209281e-05,
+      "energy": 0.00011808089766418561,
       "interface_flux": 0.0,
       "interface_temperature": 0.0,
       "lr": 1.0,
@@ -329,7 +344,7 @@
     {
       "constitutive": 0.0,
       "dirichlet": 1.6313646483467892e-05,
-      "energy": 0.00015807220188435167,
+      "energy": 0.00031614440376870334,
       "interface_flux": 0.0,
       "interface_temperature": 0.0,
       "lr": 1.0,
@@ -344,7 +359,7 @@
     {
       "constitutive": 0.0,
       "dirichlet": 1.5764959243824705e-05,
-      "energy": 2.4665846467541996e-06,
+      "energy": 4.933169293508399e-06,
       "interface_flux": 0.0,
       "interface_temperature": 0.0,
       "lr": 1.0,
@@ -370,8 +385,8 @@
   "status": "completed",
   "study": null,
   "training_elapsed_s": {
-    "adam": 0.8401410999940708,
-    "lbfgs": 3.3527736000251025
+    "adam": 0.5421229000003223,
+    "lbfgs": 1.9724631999997655
   },
   "transfer_report": {
     "compatibility": {

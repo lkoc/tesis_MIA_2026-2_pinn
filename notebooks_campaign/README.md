@@ -41,6 +41,8 @@ Los cuadernos de entrenamiento (`01` a `04`) centralizan y documentan sus parám
 
 > **Detalle arquitectónico y benchmarks:** consulte [`../docs/estrategia_paralelizacion.md`](../docs/estrategia_paralelizacion.md).
 
+> **Combinaciones recomendadas y alertas de configuración:** revise [`../docs/guia_combinaciones_opciones.md`](../docs/guia_combinaciones_opciones.md) antes de modificar los parámetros de Celda 1. En particular: mantenga **`FOCUS_SURFACES = False`** cuando el término `energy` esté activo, conserve `INPUT_NORMALIZATION = "region_coordinates"` y `AREA_QUADRATURE = False` por defecto (*opt-in* tras el A/B en `kim_2024`), reserve **`MULTIGRID_2LEVEL = True`** para corridas largas (Etapa 4B, `>= 1000` Adam) y deje `DTN_FARFIELD_SIDES = ()` al comparar contra las referencias FEM del catálogo.
+
 ## Criterios Oficiales de Calificación
 
 - **Umbral Estricto (`STRICT`, calificación oficial)**: simultáneamente:
@@ -48,6 +50,15 @@ Los cuadernos de entrenamiento (`01` a `04`) centralizan y documentan sus parám
   - `nrmse_pct < 0.25 %`
   - `balance_pct < 0.5 %`
 - **Umbral Relajado (`RELAXED`, promoción temprana a L-BFGS en Etapa 4A)**: `2 × STRICT` (`error_Tmax_abs_K < 0.10 K`, `nrmse_pct < 0.50 %`, `balance_pct < 1.0 %`).
+
+### Ranking Multicriterio Unificado (`Score_total`)
+
+Todos los cuadernos de campaña (`01`–`05`) evalúan las arquitecturas y los perfiles de sensibilidad con el motor único [`../src/pinn_thermal/core/ranking.py`](../src/pinn_thermal/core/ranking.py), donde **un menor `Score_total` indica un mejor modelo** (función de costo adimensional):
+
+- **Componentes por corrida ($S_{\text{run}}$):** combina exactitud base logarítmica normalizada por `STRICT` ($C_{\text{base}}$, pesos `2.5 / 2.5 / 1.0`), sobrecosto progresivo por errores severos ($C_{\text{exc}}$ más allá de `1.0 K` y `2.0 %`), tiempo relativo respecto a la mediana del caso ($C_{\text{time}}$, peso `3.0`) y penalización física por pérdida alta (`> 1.0`), desbalance elevado (`> 25 %`) o colapso (`+15.0`). Cualquier corrida `diverged`, `failed`, faltante o no finita recibe recargo duro **`+120.0`** para evitar sesgo de supervivencia.
+- **Promedio ponderado normalizado (`3×` físicos vs. `1×` MMS) + robustez:**
+  $$S_{\text{total}}(a) = \frac{\sum_{c} w_c\,S_{a,c}}{\sum_{c} w_c} + 0.35\,\max_{c \in \mathcal{C}_{\text{fis}}} S_{a,c}, \qquad w_c = \begin{cases} 3.0 & c \text{ físico}, \\ 1.0 & c \text{ analítico/MMS}. \end{cases}$$
+  Multiplicar por `3.0` en los casos físicos **no infla artificialmente el puntaje**, porque **se divide por $\sum_c w_c$** en el denominador (promedio ponderado normalizado idéntico para todos los modelos): simplemente otorga **3 veces más peso relativo** al desempeño en casos físicos reales (**90 %** en Etapas 1–2, **75 %** en sensibilidades de Etapa 3, **85.1 %** en los 29 casos de Etapas 3–4A y **95.5 %** en Etapa 4B), mientras `+0.35 × Peor_físico` impide ocultar fallos críticos en un caso complejo. Consulta el detalle completo y ejemplo numérico en [`../docs/criterio_ranking_multicriterio.md`](../docs/criterio_ranking_multicriterio.md) y [`enfoque_metodologico_campana.md`](./enfoque_metodologico_campana.md).
 
 Los resultados intermedios, referencias FEM cacheadas en WSL2 (`fem_references/`, niveles `L1`–`L8`), la lista de modelos promovidos (`promoted_models.json`) y las tablas consolidadas se almacenan localmente en `notebooks_campaign/campaign_workspace/` con escritura atómica reanudable ante interrupciones.
 

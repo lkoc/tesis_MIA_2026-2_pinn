@@ -533,8 +533,6 @@ class ChainedPINN(BasePINNModel):
         )
         self.chain_mode = chain_mode
         self.freeze_source = bool(freeze_source)
-        self.exact_constraints = bool(target_model.exact_constraints)
-        self.exact_boundary = bool(target_model.exact_boundary)
 
         # Clonar / reubicar modelo origen al mismo dispositivo y dtype del modelo destino
         ref = next(target_model.parameters())
@@ -543,8 +541,20 @@ class ChainedPINN(BasePINNModel):
             param.requires_grad_(not self.freeze_source)
 
         self.target_model: BasePINNModel = target_model
+        src_exact_bc = bool(getattr(self.source_model, "exact_boundary", False))
+        tgt_exact_bc = bool(getattr(target_model, "exact_boundary", False))
+        self._both_exact_boundary: bool = src_exact_bc and tgt_exact_bc
+        if tgt_exact_bc and not src_exact_bc:
+            # Si la fuente no cumple BCs exactas, el campo compuesto tampoco debe omitir pérdidas de frontera
+            self.exact_boundary = False
+            self.exact_constraints = False
+        else:
+            self.exact_boundary = tgt_exact_bc
+            self.exact_constraints = bool(target_model.exact_constraints)
+
+        init_gain = 0.25 if (warm_init_target and self._both_exact_boundary and chain_mode == "residual") else 1.0
         # En modo residual centramos la corrección para evitar sumar T_ref dos veces
-        self.correction_gain = nn.Parameter(torch.tensor(1.0, dtype=ref.dtype, device=ref.device))
+        self.correction_gain = nn.Parameter(torch.tensor(init_gain, dtype=ref.dtype, device=ref.device))
         if chain_mode == "feature":
             self.feature_gate = nn.Linear(2, 1).to(dtype=ref.dtype, device=ref.device)
             with torch.no_grad():
@@ -597,13 +607,27 @@ class ChainedPINN(BasePINNModel):
         """Evalúa la temperatura previa en los puntos físicos ``xy`` manejando diferencias de regiones."""
         return self._source_fields(region, xy)[0]
 
-    def field(self, region: RegionSpec, xy: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor | None]:
-        t_prev, q_prev = self._source_fields(region, xy)
-        t_tgt, q_tgt = self.target_model.field(region, xy)
-        if q_tgt is not None and q_prev is None and xy.requires_grad:
-            q_prev = -self.problem.conductivity(region, xy) * gradients(t_prev, xy)
+    def _combine_fields(
+        self,
+        t_prev: torch.Tensor,
+        q_prev: torch.Tensor | None,
+        t_tgt: torch.Tensor,
+        q_tgt: torch.Tensor | None,
+        k_val: torch.Tensor | None = None,
+        xy: torch.Tensor | None = None,
+    ) -> tuple[torch.Tensor, torch.Tensor | None]:
+        if q_tgt is not None and q_prev is None and xy is not None and xy.requires_grad and k_val is not None:
+            q_prev = -k_val * gradients(t_prev, xy)[:, :2]
         delta_t = t_tgt - self.problem.T_ref
         if self.chain_mode == "residual":
+            if self._both_exact_boundary:
+                t_total = t_prev + self.correction_gain * (t_tgt - t_prev)
+                q_total = (
+                    q_prev + self.correction_gain * (q_tgt - q_prev)
+                    if (q_tgt is not None and q_prev is not None)
+                    else q_tgt
+                )
+                return t_total, q_total
             t_total = t_prev + self.correction_gain * delta_t
             q_total = (q_prev + self.correction_gain * q_tgt) if (q_tgt is not None and q_prev is not None) else q_tgt
             return t_total, q_total
@@ -617,6 +641,53 @@ class ChainedPINN(BasePINNModel):
         else:
             q_total = q_tgt
         return t_total, q_total
+
+    def field(self, region: RegionSpec, xy: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor | None]:
+        t_prev, q_prev = self._source_fields(region, xy)
+        t_tgt, q_tgt = self.target_model.field(region, xy)
+        k_val = (
+            self.problem.conductivity(region, xy)
+            if (q_tgt is not None and q_prev is None and xy.requires_grad)
+            else None
+        )
+        return self._combine_fields(t_prev, q_prev, t_tgt, q_tgt, k_val=k_val, xy=xy)
+
+    def supports_batched_field(self) -> bool:
+        src_regs = [r.name for r in self.source_model.problem.regions]
+        tgt_regs = [r.name for r in self.problem.regions]
+        return bool(
+            self.source_model.supports_batched_field()
+            and self.target_model.supports_batched_field()
+            and src_regs == tgt_regs
+        )
+
+    def field_batched(
+        self,
+        xy: torch.Tensor,
+        region_ids: torch.Tensor,
+        region_slices: tuple[tuple[RegionSpec, int, int], ...] | None = None,
+    ) -> tuple[torch.Tensor, torch.Tensor | None]:
+        if len(xy) == 0:
+            return xy.new_zeros((0, 1)), (xy.new_zeros((0, 2)) if self.mixed else None)
+        if not self.supports_batched_field():
+            return super().field_batched(xy, region_ids, region_slices=region_slices)
+        rids = region_ids.to(device=xy.device, dtype=torch.long)
+        t_prev, q_prev = self.source_model.field_batched(xy, rids, region_slices=region_slices)
+        t_tgt, q_tgt = self.target_model.field_batched(xy, rids, region_slices=region_slices)
+        k_val: torch.Tensor | None = None
+        if q_tgt is not None and q_prev is None and xy.requires_grad:
+            if region_slices is not None:
+                k_val = torch.cat(
+                    [self.problem.conductivity(r, xy[s:e]) for r, s, e in region_slices if e > s],
+                    dim=0,
+                )
+            else:
+                k_val = xy.new_empty((len(xy), 1))
+                for r in self.problem.regions:
+                    m = rids == r.id
+                    if bool(m.any()):
+                        k_val[m] = self.problem.conductivity(r, xy[m])
+        return self._combine_fields(t_prev, q_prev, t_tgt, q_tgt, k_val=k_val, xy=xy)
 
     def subnetwork_map(self) -> dict[str, nn.Module]:
         return self.target_model.subnetwork_map()

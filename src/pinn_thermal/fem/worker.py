@@ -182,6 +182,36 @@ def _build_gmsh_model(problem: ThermalProblem2D, plan: MeshSizingPlan):
                 gmsh.model.mesh.field.setNumber(t_id, "DistMax", dist_max)
                 field_ids.append(t_id)
 
+    if problem.domain_shape == "rectangle":
+        x0_b, x1_b, y0_b, y1_b = problem.bounds
+        bnds = problem.doc["boundaries"]
+        corner_specs = (
+            ("bottom", "left", float(x0_b), float(y0_b)),
+            ("bottom", "right", float(x1_b), float(y0_b)),
+            ("top", "left", float(x0_b), float(y1_b)),
+            ("top", "right", float(x1_b), float(y1_b)),
+        )
+        corner_lc = min(float(plan.min_lc), 0.05 * span)
+        for s1, s2, cx_c, cy_c in corner_specs:
+            b1, b2 = bnds[s1], bnds[s2]
+            if {b1["type"], b2["type"]} == {"dirichlet", "robin"}:
+                d_bc = b1 if b1["type"] == "dirichlet" else b2
+                r_bc = b1 if b1["type"] == "robin" else b2
+                px_c = np.array([cx_c], dtype=float)
+                py_c = np.array([cy_c], dtype=float)
+                t_dir = float(evaluate_field_numpy(d_bc["value"], px_c, py_c)[0])
+                t_inf = float(evaluate_field_numpy(r_bc["T_inf_C"], px_c, py_c)[0])
+                if abs(t_dir - t_inf) > 0.5:
+                    m_id = next_fid
+                    next_fid += 1
+                    gmsh.model.mesh.field.add("MathEval", m_id)
+                    gmsh.model.mesh.field.setString(
+                        m_id,
+                        "F",
+                        f"{corner_lc:.12g} + 0.25 * Sqrt((x - ({cx_c:.12g}))^2 + (y - ({cy_c:.12g}))^2)",
+                    )
+                    field_ids.append(m_id)
+
     # También refinar cerca de interfaces internas rectangulares/estratificadas
     if len(problem.regions) > 1 and all(r.shape.shape_type == "rectangle" for r in problem.regions):
         gmsh.option.setNumber("Mesh.CharacteristicLengthMax", plan.min_lc)
@@ -189,7 +219,7 @@ def _build_gmsh_model(problem: ThermalProblem2D, plan: MeshSizingPlan):
         gmsh.model.mesh.field.add("Min", next_fid)
         gmsh.model.mesh.field.setNumbers(next_fid, "FieldsList", field_ids)
         gmsh.model.mesh.field.setAsBackgroundMesh(next_fid)
-        gmsh.option.setNumber("Mesh.CharacteristicLengthMin", plan.min_lc * 0.5)
+        gmsh.option.setNumber("Mesh.CharacteristicLengthMin", min(plan.min_lc * 0.5, 0.05 * span))
         gmsh.option.setNumber("Mesh.CharacteristicLengthMax", plan.domain_lc)
 
     gmsh.model.mesh.generate(2)
@@ -246,9 +276,11 @@ def solve_fem_problem(
     # Forma débil por región: sum_r int_{Omega_r} k_r grad(u).grad(v) dx_r = sum_r int_{Omega_r} Q_r v dx_r
     a_terms = []
     l_terms = []
+    region_k_ufl: dict[int, Any] = {}
     for region in problem.regions:
         tag = region.id + 1
         k_ufl = region.conductivity_spec.evaluate_ufl(coords[0], coords[1], backend, fem, v_space)
+        region_k_ufl[region.id] = k_ufl
         q_ufl = region.source_spec.evaluate_ufl(coords[0], coords[1], backend, fem, v_space)
         a_terms.append(k_ufl * ufl.dot(ufl.grad(u), ufl.grad(v)) * dx_meas(tag))
         l_terms.append(q_ufl * v * dx_meas(tag))
@@ -317,10 +349,29 @@ def solve_fem_problem(
     dg0 = fem.functionspace(domain, ("DG", 0))
     k_field = fem.Function(dg0)
     k_field.interpolate(lambda z: problem.field_numpy("conductivity", z[0], z[1]).ravel())
-    side_fluxes = [
-        float(fem.assemble_scalar(fem.form((-k_field * ufl.dot(ufl.grad(uh), n_vec)) * ds_meas(tag))))
-        for tag in side_to_tag.values()
-    ]
+    side_samples = problem._domain_sides(33)
+    side_fluxes = []
+    for side, cond in problem.doc["boundaries"].items():
+        tag = side_to_tag[side]
+        ctype = cond["type"]
+        if ctype == "robin":
+            h_val = float(cond["h_W_m2K"])
+            t_inf_ufl = FieldSpec.from_dict(cond["T_inf_C"]).evaluate_ufl(
+                coords[0], coords[1], backend, fem, v_space
+            )
+            flux_form = (h_val * (uh - t_inf_ufl)) * ds_meas(tag)
+        elif ctype == "neumann":
+            qn_ufl = FieldSpec.from_dict(cond["q_n_W_m2"]).evaluate_ufl(
+                coords[0], coords[1], backend, fem, v_space
+            )
+            flux_form = qn_ufl * ds_meas(tag)
+        else:
+            owners = sorted(
+                {int(o) for o in problem.owner_index(side_samples[side]["xy"]) if 0 <= o < len(problem.regions)}
+            )
+            k_side_ufl = region_k_ufl[owners[0]] if len(owners) == 1 else k_field
+            flux_form = (-k_side_ufl * ufl.dot(ufl.grad(uh), n_vec)) * ds_meas(tag)
+        side_fluxes.append(float(fem.assemble_scalar(fem.form(flux_form))))
     boundary_flux_W = float(sum(side_fluxes))
     throughput_W = 0.5 * float(sum(abs(flux_val) for flux_val in side_fluxes))
 

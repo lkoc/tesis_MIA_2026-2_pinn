@@ -96,7 +96,10 @@ class DCSNNPINN(BasePINNModel):
     def field(self, region: RegionSpec, xy: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor | None]:
         rids = torch.full((len(xy),), region.id, dtype=torch.long, device=xy.device)
         coords = self.problem.coordinates_global_batched(
-            xy, rids, unit_box=(self.input_normalization == "unit_box_v1")
+            xy,
+            rids,
+            unit_box=(self.input_normalization == "unit_box_v1"),
+            mode=self.input_normalization,
         )
         levels = self.problem.level_sets(xy) / self._length_scale
         raw = self.networks[0](torch.cat([coords, levels], dim=1))[:, 0:1]
@@ -117,7 +120,10 @@ class DCSNNPINN(BasePINNModel):
             return xy.new_zeros((0, 1)), None
         rids = region_ids.to(device=xy.device, dtype=torch.long)
         coords = self.problem.coordinates_global_batched(
-            xy, rids, unit_box=(self.input_normalization == "unit_box_v1")
+            xy,
+            rids,
+            unit_box=(self.input_normalization == "unit_box_v1"),
+            mode=self.input_normalization,
         )
         levels = self.problem.level_sets(xy) / self._length_scale
         raw = self.networks[0](torch.cat([coords, levels], dim=1))[:, 0:1]
@@ -185,6 +191,7 @@ class RegionScaledGlobalPINN(BasePINNModel):
             input_normalization=input_normalization or "region_coordinates",
         )
         in_features = problem.input_size(problem.regions[0], "global")
+        self._region_amps = tuple(float(problem.amplitude(r, "region")) for r in problem.regions)
         self.networks = nn.ModuleList(
             [build_mlp(in_features, self.width, self.depth, len(problem.regions), self.activation)]
         )
@@ -195,8 +202,37 @@ class RegionScaledGlobalPINN(BasePINNModel):
     def field(self, region: RegionSpec, xy: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor | None]:
         features = self.input_coordinates(region, xy)
         raw = self.networks[0](features)[:, region.id:region.id + 1]
-        amplitude = self.problem.amplitude(region, "region")
+        amplitude = self._region_amps[region.id]
         temp = self.problem.T_ref + self.problem.T_scale * self.offsets[region.id] + amplitude * raw
+        return temp, None
+
+    def supports_batched_field(self) -> bool:
+        return True
+
+    def field_batched(
+        self,
+        xy: torch.Tensor,
+        region_ids: torch.Tensor,
+        region_slices: tuple[tuple[RegionSpec, int, int], ...] | None = None,
+    ) -> tuple[torch.Tensor, torch.Tensor | None]:
+        del region_slices
+        if len(xy) == 0:
+            return xy.new_zeros((0, 1)), None
+        rids = region_ids.to(device=xy.device, dtype=torch.long)
+        feats = self.problem.coordinates_global_batched(
+            xy,
+            rids,
+            unit_box=(self.input_normalization == "unit_box_v1"),
+            mode=self.input_normalization,
+        )
+        raw = self.networks[0](feats).gather(1, rids.unsqueeze(1))
+        offsets_vec = torch.stack([p.to(dtype=xy.dtype, device=xy.device) for p in self.offsets])
+        amps_vec = xy.new_tensor(self._region_amps)
+        temp = (
+            self.problem.T_ref
+            + self.problem.T_scale * offsets_vec.index_select(0, rids).unsqueeze(1)
+            + amps_vec.index_select(0, rids).unsqueeze(1) * raw
+        )
         return temp, None
 
     def subnetwork_map(self) -> dict[str, nn.Module]:

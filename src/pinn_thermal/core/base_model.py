@@ -257,6 +257,8 @@ class BasePINNModel(nn.Module, ABC):
         """Codifica coordenadas físicas según la política de normalización del modelo."""
         if self.input_normalization == "unit_box_v1":
             return self.problem.unit_coordinates(region, xy, self.partition)
+        if self.input_normalization == "trench_conformal":
+            return self.problem.coordinates(region, xy, self.partition, mode="trench_conformal")
         return self.problem.coordinates(region, xy, self.partition)
 
     @abstractmethod

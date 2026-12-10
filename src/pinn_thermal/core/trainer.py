@@ -22,6 +22,9 @@ Referencias académicas (trazabilidad R4):
 - Byrd, R. H., Lu, P., Nocedal, J., & Zhu, C. (1995). A limited memory algorithm for bound
   constrained optimization. *SIAM J. Sci. Comput.*, 16(5), 1190-1208.
   DOI: 10.1137/0916069 (referencia de optimización L-BFGS cuasi-Newton).
+- Müller, J., & Zeinhofer, M. (2023). Achieving high accuracy with PINNs via energy natural
+  gradient descent (ENGD). *ICML 2023*, PMLR 202, 25471-25485 (precondicionador dual de
+  energía y protocolo multigrid de dos niveles vía ``ChainedPINN``).
 """
 
 from __future__ import annotations
@@ -53,6 +56,7 @@ from pinn_thermal.core.device import DeviceManager
 from pinn_thermal.core.evaluation import CRITERIA_STANDARD, evaluate_model
 from pinn_thermal.core.manifest import atomic_replace, build_manifest, replace_json_atomic, write_json_atomic, write_manifest
 from pinn_thermal.core.objective import DEFAULT_WEIGHTS, FOCUS_CRITERIA, PhysicsObjective
+from pinn_thermal.core.physics import gradients
 from pinn_thermal.core.problem import ThermalProblem2D, load_problem
 from pinn_thermal.core.transfer import ChainedPINN, CompatibilityChecker, FunctionalTransfer, WeightTransfer
 
@@ -76,11 +80,13 @@ class TrainConfig:
     fbpinn_grid_nx: int = 2
     fbpinn_grid_ny: int = 2
     fbpinn_overlap: float = 0.25
+    fbpinn_trench_zoom: bool = False
     weights: dict[str, float] = field(default_factory=dict)
     points: dict[str, int] = field(default_factory=lambda: dict(DEFAULT_POINTS))
     init_seed: int = 11
     sampling_seed: int = 101
     log_every: int = 100
+    lbfgs_log_every: int | None = None
     validation_every: int = 250
     device: str = "auto"
     dtype: str = "float32"
@@ -110,6 +116,18 @@ class TrainConfig:
     accuracy_stop: dict[str, Any] | None = None
     divergence_stop: dict[str, Any] | None = None
     adam_early_switch: dict[str, Any] | None = None
+    # Cuadratura, atenuación de esquina, fronteras DtN y mejoras de optimización (#4-#6)
+    area_quadrature: bool = False
+    corner_attenuation_beta: float = 0.0
+    dtn_farfield_sides: tuple[str, ...] = ()
+    engd_preconditioner: bool = False
+    engd_damping: float = 1e-2
+    engd_probe_points: int = 16
+    engd_update_every: int = 25
+    multigrid_2level: bool = False
+    multigrid_coarse_fraction: float = 0.25
+    multigrid_coarse_width: int | None = None
+    multigrid_coarse_depth: int | None = None
     study: str | None = None
     intra_case_workers: int | str = "auto"
     use_cuda_streams: bool = True
@@ -630,12 +648,164 @@ class _MuonWithAdamWFallback(torch.optim.Optimizer):
             self.adamw.load_state_dict(state["adamw"])
 
 
+class _EnergyNaturalGradientPreconditioner:
+    """Precondicionador dual Gauss-Newton / ENGD sobre el Gramiano energético (Müller & Zeinhofer, 2023)."""
+
+    def __init__(
+        self,
+        objective: PhysicsObjective,
+        damping: float = 1e-2,
+        probe_points: int = 32,
+        update_every: int = 10,
+    ) -> None:
+        self.damping = max(float(damping), 1e-6)
+        self.update_every = max(int(update_every), 1)
+        m_max = max(4, int(probe_points))
+        problem = objective.problem
+        ref = objective._int_xy
+
+        pts_list: list[torch.Tensor] = []
+        rids_list: list[torch.Tensor] = []
+        w_list: list[torch.Tensor] = []
+        non_empty = [r for r in problem.regions if len(objective.interior[r.id]) > 0]
+        if non_empty:
+            per_reg = max(2, m_max // len(non_empty))
+            for reg in non_empty:
+                pts_r = objective.interior[reg.id]
+                take = min(len(pts_r), per_reg)
+                idx = torch.linspace(0, len(pts_r) - 1, steps=take, device=ref.device).long()
+                sel = pts_r.index_select(0, idx).detach()
+                k_sel = problem.conductivity(reg, sel).detach().clamp_min(1e-12)
+                flux_scale = max(float(problem.scales(reg)["flux"]), 1e-12)
+                w_sel = torch.sqrt(k_sel) / flux_scale
+                pts_list.append(sel)
+                rids_list.append(torch.full((take,), reg.id, dtype=torch.long, device=ref.device))
+                w_list.append(w_sel)
+
+        if pts_list:
+            xy_all = torch.cat(pts_list, dim=0)
+            rids_all = torch.cat(rids_list, dim=0)
+            w_all = torch.cat(w_list, dim=0)
+            if len(xy_all) > m_max:
+                idx = torch.linspace(0, len(xy_all) - 1, steps=m_max, device=ref.device).long()
+                xy_all = xy_all.index_select(0, idx)
+                rids_all = rids_all.index_select(0, idx)
+                w_all = w_all.index_select(0, idx)
+            self.probe_xy: torch.Tensor | None = xy_all.detach()
+            self.probe_rids: torch.Tensor | None = rids_all.detach()
+            self.probe_weights: torch.Tensor | None = (w_all / w_all.mean().clamp_min(1e-12)).detach()
+        else:
+            self.probe_xy = None
+            self.probe_rids = None
+            self.probe_weights = None
+
+        self._J_f64: torch.Tensor | None = None
+        self._L_f64: torch.Tensor | None = None
+        self._eff_damping: float = self.damping
+
+    def _refresh(self, model: BasePINNModel, params: list[torch.nn.Parameter]) -> None:
+        if self.probe_xy is None or self.probe_rids is None or self.probe_weights is None or not params:
+            self._J_f64 = None
+            self._L_f64 = None
+            return
+        xy_p = self.probe_xy.detach().clone().requires_grad_(True)
+        t_p, _ = model.field_batched(xy_p, self.probe_rids)
+        grad_xy = gradients(t_p, xy_p)[:, :2]
+        z_flat = (grad_xy * self.probe_weights).reshape(-1)
+        k_rows = int(z_flat.numel())
+        if k_rows == 0:
+            self._J_f64 = None
+            self._L_f64 = None
+            return
+
+        rows: list[torch.Tensor] = []
+        for idx in range(k_rows):
+            grads = torch.autograd.grad(
+                z_flat[idx],
+                params,
+                retain_graph=(idx < k_rows - 1),
+                allow_unused=True,
+            )
+            flat_row = torch.cat(
+                [
+                    (torch.zeros_like(p) if g is None else g.detach()).reshape(-1)
+                    for p, g in zip(params, grads)
+                ]
+            )
+            rows.append(flat_row.to(torch.float64))
+
+        jac = torch.stack(rows, dim=0)
+        if not bool(torch.isfinite(jac).all()):
+            self._J_f64 = None
+            self._L_f64 = None
+            return
+
+        gram = jac @ jac.transpose(0, 1)
+        trace_mean = float(torch.trace(gram).clamp_min(0.0)) / max(k_rows, 1)
+        eff_lam = max(self.damping, 1e-3 * trace_mean, 1e-8)
+        mat = gram + eff_lam * torch.eye(k_rows, dtype=torch.float64, device=jac.device)
+        try:
+            chol = torch.linalg.cholesky(mat)
+        except RuntimeError:
+            mat = gram + max(eff_lam * 10.0, 1e-4) * torch.eye(k_rows, dtype=torch.float64, device=jac.device)
+            try:
+                chol = torch.linalg.cholesky(mat)
+                eff_lam = max(eff_lam * 10.0, 1e-4)
+            except RuntimeError:
+                self._J_f64 = None
+                self._L_f64 = None
+                return
+        self._J_f64 = jac
+        self._L_f64 = chol
+        self._eff_damping = eff_lam
+
+    def precondition(self, model: BasePINNModel, params: list[torch.nn.Parameter], step: int) -> None:
+        if not params or self.probe_xy is None:
+            return
+        if self._L_f64 is None or (step % self.update_every == 0):
+            try:
+                self._refresh(model, params)
+            except Exception:
+                self._J_f64 = None
+                self._L_f64 = None
+                return
+        if self._J_f64 is None or self._L_f64 is None:
+            return
+
+        g_vec = torch.cat(
+            [(p.grad.detach() if p.grad is not None else torch.zeros_like(p)).reshape(-1) for p in params]
+        ).to(torch.float64)
+        if not bool(torch.isfinite(g_vec).all()):
+            return
+        g_norm = float(g_vec.norm())
+        if g_norm <= 1e-18:
+            return
+
+        jg = torch.mv(self._J_f64, g_vec).unsqueeze(1)
+        solved = torch.cholesky_solve(jg, self._L_f64).squeeze(1)
+        d_vec = (g_vec - torch.mv(self._J_f64.transpose(0, 1), solved)) / self._eff_damping
+        if not bool(torch.isfinite(d_vec).all()):
+            return
+        d_norm = float(d_vec.norm())
+        if d_norm <= 1e-18:
+            return
+        scale = min(g_norm / d_norm, 10.0)
+        d_vec = d_vec * scale
+
+        offset = 0
+        for p in params:
+            n_el = p.numel()
+            if p.grad is not None:
+                p.grad.copy_(d_vec[offset : offset + n_el].view_as(p).to(dtype=p.grad.dtype))
+            offset += n_el
+
+
 def _build_first_order_optimizer(name: str, parameters: Any, lr: float, weight_decay: float) -> Any:
     """Construye el optimizador de primer orden solicitado sin alterar la fase L-BFGS."""
     key = str(name).strip().lower()
     params = [p for p in parameters if p.requires_grad]
-    if key in ("adam", "adamw", "nadam", "muon"):
-        if key == "adam":
+    if key in ("adam", "adamw", "nadam", "muon", "engd", "adam_engd"):
+        if key in ("adam", "engd", "adam_engd"):
             return torch.optim.Adam(params, lr=lr, weight_decay=weight_decay)
         if key == "adamw":
             return torch.optim.AdamW(params, lr=lr, weight_decay=weight_decay)
@@ -643,7 +813,7 @@ def _build_first_order_optimizer(name: str, parameters: Any, lr: float, weight_d
             return torch.optim.NAdam(params, lr=lr, weight_decay=weight_decay)
         return _MuonWithAdamWFallback(params, lr=lr, weight_decay=weight_decay)
     raise ValueError(
-        "first_order_optimizer debe ser uno de: Adam, AdamW, NAdam, Muon."
+        "first_order_optimizer debe ser uno de: Adam, AdamW, NAdam, Muon, ENGD."
     )
 
 
@@ -750,6 +920,18 @@ class PINNTrainer:
             optimizer,
             adam_steps=int(cfg.adam_steps),
             lr=float(cfg.lr),
+        )
+        use_engd = bool(cfg.engd_preconditioner) or str(cfg.first_order_optimizer).strip().lower() in ("engd", "adam_engd")
+        trainable_adam_params = [p for p in model.parameters() if p.requires_grad]
+        engd = (
+            _EnergyNaturalGradientPreconditioner(
+                objective=objective,
+                damping=float(cfg.engd_damping),
+                probe_points=int(cfg.engd_probe_points),
+                update_every=int(cfg.engd_update_every),
+            )
+            if use_engd
+            else None
         )
 
         def notify(row: dict[str, Any], opt: Any, sched: Any, phase: str, next_step: int) -> None:
@@ -858,6 +1040,8 @@ class PINNTrainer:
                             break
                     if intra_executor is None:
                         total.backward()
+                    if engd is not None:
+                        engd.precondition(model, trainable_adam_params, step)
                     if divergence_guard is not None and (is_log_step or is_extra_check):
                         if divergence_guard.check_gradients(step, "adam", model):
                             diverged = True
@@ -924,7 +1108,11 @@ class PINNTrainer:
                             tot.backward()
                         return tot
 
-                    lbfgs_log_every = max(int(cfg.log_every) // 20, 1)
+                    lbfgs_log_every = (
+                        max(int(cfg.lbfgs_log_every), 1)
+                        if cfg.lbfgs_log_every is not None
+                        else max(int(cfg.log_every) // 20, 1)
+                    )
                     last_lbfgs_step = int(cfg.lbfgs_steps) - 1
                     for step in range(lbfgs_start, int(cfg.lbfgs_steps)):
                         try:
@@ -999,6 +1187,10 @@ class PINNTrainer:
             raise ValueError("El muestreo focalizado requiere resample_every > 0.")
         if cfg.focus_criterion not in FOCUS_CRITERIA:
             raise ValueError(f"focus_criterion debe ser uno de {FOCUS_CRITERIA}.")
+        if not np.isfinite(float(cfg.corner_attenuation_beta)) or float(cfg.corner_attenuation_beta) < 0.0:
+            raise ValueError("corner_attenuation_beta debe ser finito y >= 0.0.")
+        if not np.isfinite(float(cfg.multigrid_coarse_fraction)) or not (0.0 < float(cfg.multigrid_coarse_fraction) < 1.0):
+            raise ValueError("multigrid_coarse_fraction debe estar en (0, 1).")
 
         out = Path(output_dir)
         if out.exists() and any(out.iterdir()) and not overwrite:
@@ -1026,6 +1218,7 @@ class PINNTrainer:
             grid_nx=int(cfg.fbpinn_grid_nx),
             grid_ny=int(cfg.fbpinn_grid_ny),
             overlap=float(cfg.fbpinn_overlap),
+            trench_zoom=bool(cfg.fbpinn_trench_zoom),
             trace_parameterization=cfg.trace_parameterization,
             soil_envelope_gain=float(cfg.soil_envelope_gain),
         ).to(device=device, dtype=dtype)
@@ -1047,6 +1240,8 @@ class PINNTrainer:
             resume_state = src_art.training_state
             if src_art.model is not None:
                 model = src_art.model.to(device=device, dtype=dtype)
+            if src_art.specification.get("chain") is not None:
+                chain_meta = copy.deepcopy(src_art.specification["chain"])
             transfer_report = {"method": "exact_resume", "source": str(cfg.resume_from)}
 
         # Ruta 2: Transferencia de pesos o transferencia funcional automática/explícita
@@ -1096,6 +1291,89 @@ class PINNTrainer:
                 "source_architecture": src_art.architecture,
             }
 
+        # Ruta 3b: Multigrid de 2 niveles (campo grueso -> corrección fina vía ChainedPINN)
+        elif bool(cfg.multigrid_2level) and int(cfg.adam_steps) >= 40:
+            coarse_adam_steps = max(20, int(round(float(cfg.adam_steps) * float(cfg.multigrid_coarse_fraction))))
+            coarse_adam_steps = min(coarse_adam_steps, max(20, int(cfg.adam_steps) - 20))
+            base_pts = dict(DEFAULT_POINTS, **(cfg.points or {}))
+            coarse_pts = {
+                k: max(64 if k == "n_interior" else 32, int(v) // 2)
+                for k, v in base_pts.items()
+            }
+            coarse_lbfgs = min(10, max(0, int(cfg.lbfgs_steps) // 4)) if cfg.attention is None else 0
+            coarse_cfg = copy.deepcopy(cfg)
+            coarse_cfg.multigrid_2level = False
+            coarse_cfg.adam_steps = coarse_adam_steps
+            coarse_cfg.lbfgs_steps = coarse_lbfgs
+            coarse_cfg.width = (
+                int(cfg.multigrid_coarse_width)
+                if cfg.multigrid_coarse_width is not None
+                else max(16, int(cfg.width) // 2)
+            )
+            coarse_cfg.depth = (
+                int(cfg.multigrid_coarse_depth)
+                if cfg.multigrid_coarse_depth is not None
+                else max(2, int(cfg.depth) - 1)
+            )
+            coarse_cfg.sampling = "uniform"
+            coarse_cfg.resample_every = 0
+            coarse_cfg.focused = False
+            coarse_cfg.points = coarse_pts
+            coarse_cfg.full_audit = False
+            coarse_cfg.accuracy_stop = None
+            coarse_cfg.initializer = None
+
+            coarse_trainer = PINNTrainer(config=coarse_cfg, criteria=self.criteria)
+            coarse_art = coarse_trainer.train(
+                problem_source=problem,
+                architecture=architecture,
+                output_dir=out / "multigrid_coarse",
+                reference=None,
+                overwrite=True,
+            )
+            if coarse_art.result.get("status") == "completed" and coarse_art.model is not None:
+                coarse_src_art = SolutionArtifact(
+                    kind="pinn",
+                    problem=problem,
+                    specification=copy.deepcopy(coarse_art.specification),
+                    model=coarse_art.model,
+                    result=copy.deepcopy(coarse_art.result),
+                    source_dir=out / "multigrid_coarse",
+                )
+                model = ChainedPINN(
+                    source_artifact=coarse_src_art,
+                    target_model=base_model,
+                    chain_mode=cfg.chain_mode,
+                    freeze_source=bool(cfg.freeze_chain_source),
+                    warm_init_target=True,
+                    residual_scale=0.05,
+                ).to(device=device, dtype=dtype)
+                chain_meta = {
+                    "base_architecture": architecture,
+                    "chain_mode": cfg.chain_mode,
+                    "freeze_source": bool(cfg.freeze_chain_source),
+                    "multigrid_2level": True,
+                    "coarse_adam_steps": int(coarse_adam_steps),
+                    "coarse_lbfgs_steps": int(coarse_lbfgs),
+                    "source_specification": copy.deepcopy(coarse_art.specification),
+                }
+                transfer_report = {
+                    "method": "multigrid_2level",
+                    "chain_mode": cfg.chain_mode,
+                    "coarse_adam_steps": int(coarse_adam_steps),
+                    "coarse_lbfgs_steps": int(coarse_lbfgs),
+                    "coarse_width": int(coarse_cfg.width),
+                    "coarse_depth": int(coarse_cfg.depth),
+                    "coarse_elapsed_s": float(coarse_art.result.get("elapsed_s", 0.0)),
+                    "source_architecture": coarse_art.architecture,
+                }
+                cfg.adam_steps = max(20, int(cfg.adam_steps) - coarse_adam_steps)
+            else:
+                transfer_report = {
+                    "method": "multigrid_2level_fallback",
+                    "coarse_status": coarse_art.result.get("status"),
+                }
+
         # Pesos efectivos de pérdida
         eff_weights = dict(DEFAULT_WEIGHTS, **(cfg.weights or {}))
         if getattr(model, "exact_constraints", False):
@@ -1107,7 +1385,9 @@ class PINNTrainer:
         config_record.update(
             {
                 "architecture": model.architecture,
-                "base_architecture": architecture,
+                "base_architecture": (
+                    chain_meta["base_architecture"] if chain_meta and "base_architecture" in chain_meta else architecture
+                ),
                 "dtype": dtype_name,
                 "device": str(device),
                 "weights": eff_weights,
@@ -1130,6 +1410,9 @@ class PINNTrainer:
             focus_criterion=cfg.focus_criterion,
             focus_surfaces=cfg.focus_surfaces,
             use_cuda_streams=bool(cfg.use_cuda_streams),
+            area_quadrature=bool(cfg.area_quadrature),
+            corner_attenuation_beta=float(cfg.corner_attenuation_beta),
+            dtn_farfield_sides=tuple(cfg.dtn_farfield_sides),
             **points,
         )
         val_objective = PhysicsObjective(
@@ -1138,6 +1421,9 @@ class PINNTrainer:
             weights=eff_weights,
             exact_energy=cfg.exact_energy,
             use_cuda_streams=bool(cfg.use_cuda_streams),
+            area_quadrature=bool(cfg.area_quadrature),
+            corner_attenuation_beta=float(cfg.corner_attenuation_beta),
+            dtn_farfield_sides=tuple(cfg.dtn_farfield_sides),
             **points,
         )
 

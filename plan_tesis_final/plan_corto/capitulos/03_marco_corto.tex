@@ -155,24 +155,23 @@ La Figura~\ref{fig:arquitectura-pinn-lawal} y la Figura~\ref{fig:esquema-pinn-ca
 \begingroup\footnotesize
 \begin{table}[htbp]
 \centering
-\caption{Arquitecturas PINN evaluadas y procedencia. Fuente: Elaboración propia.}
+\caption{Arquitecturas PINN evaluadas, procedencia y grado de innovación. Fuente: Elaboración propia.}
 \label{tab:arquitecturas-pinn-corto}
-\begin{tabularx}{\textwidth}{L{2.2cm}Y L{4.0cm}}
+\begin{tabularx}{\textwidth}{L{2.2cm}Y L{5.0cm}}
 \toprule
-\textbf{Familia} & \textbf{Arquitectura mínima} & \textbf{Base bibliográfica o adaptación} \\
+\textbf{Familia} & \textbf{Arquitectura evaluada} & \textbf{Grado de modificación y base bibliográfica} \\
 \midrule
-Global & M0: red única; M0R: amplitud regional. & \textcite{raissi2019} y escalamiento propio. \\
-Descompuesta & M1: subred por material; M2: temperatura y flujo de primer orden. & cPINN/XPINN \parencites{jagtap2020cpinn}{jagtap2020xpinn} y formulación FO-PINN \parencite{gladstone2022fopinn}. \\
-Interfaz enriquecida & CUSP: funciones cúspide; CUSPR: cúspide escalada. & CUSP-PINN de \textcite{tseng2023cusp}. \\
-Captura de discontinuidad & DCSNN: indicador de región y funciones de nivel. & Formulación DCSNN de \textcite{hu2022dcsnn}. \\
-Descomposición solapada & FBPINN: subdominios con partición suave. & Formulación FBPINN de \textcite{moseley2023fbpinn}. \\
-Condiciones exactas & M1\_EXACT y CUSP\_EXACT. & Funciones de distancia y correcciones de contorno \parencite{sukumar2022exact}. \\
+Global & M0: red única; M0R: amplitud regional. & \textbf{Fiel al paper fundacional} (M0, \textcite{raissi2019}); \textbf{Variante afinada} (M0R: escalado térmico por subregión). \\
+Descompuesta & M1: subred por material; M2: temperatura y flujo de primer orden. & \textbf{Fiel al paper fundacional} (M1: cPINN/XPINN \parencites{jagtap2020cpinn}{jagtap2020xpinn}; M2 base: FO-PINN \parencite{gladstone2022fopinn}) y \textbf{Variante afinada} (M2 con base radial $1/r$ en coronas). \\
+Captura de discontinuidad & DCSNN: indicador de región y funciones de nivel. & \textbf{Fiel al paper fundacional} de \textcite{hu2022dcsnn}, con características log-radiales en suelo y mapeo log-polar en coronas. \\
+Descomposición solapada & FBPINN: subdominios con partición suave. & \textbf{Fiel al paper fundacional} de \textcite{moseley2023fbpinn}; \textbf{Variante afinada} en partición log-radial y ventana focal opcional en zanja. \\
+Interfaz enriquecida y exacta & CUSP; \textbf{CUSPR}; \textbf{CUSP\_EXACT}; \textbf{M1\_EXACT}. & \textbf{Fiel al paper fundacional} (CUSP de \textcite{tseng2023cusp}). \textbf{Propuestas de arquitecturas mejoradas}: \textbf{CUSPR/CUSP\_EXACT} (base analítica multicapa \parencites{carslaw1959conduction}{neher1957}, desacople multicable, envolvente $C^2$, simetrías especulares, Coons selectivo, perfil ambiente y guardia híbrida \textcite{sukumar2022exact}) y \textbf{M1\_EXACT} (trazas armónicas Sobolev y mezcla Shepard log-radial). \\
 \bottomrule
 \end{tabularx}
 \end{table}
 \endgroup
 
-Las variantes son candidatas distintas, no una configuración ganadora predeterminada. Las adaptaciones M0R y CUSPR forman parte del aporte del estudio. M1\_EXACT y CUSP\_EXACT imponen algunas restricciones analíticamente; las interfaces internas y el flujo todavía se verifican por separado.
+Las variantes candidatas se diferencian explícitamente según su cercanía a la literatura: M0, M1, M2 base, CUSP, DCSNN y FBPINN base reproducen las formulaciones fundacionales sin cambios estructurales sustanciales bajo una misma pérdida adimensional; M0R y las extensiones log-radiales/ventanas focales de M2 y FBPINN constituyen variantes afinadas al dominio multiescala; mientras que \textbf{CUSPR/CUSP\_EXACT} y \textbf{M1\_EXACT} representan \textbf{propuestas de arquitecturas físico-híbridas mejoradas}, diseñadas específicamente para cables subterráneos multicapa. Transversalmente y sin aumentar las arquitecturas registradas, el núcleo incorpora mapeo conforme de zanja con soporte Dirichlet-to-Neumann, cuadratura ponderada por área con atenuación en esquinas incompatibles y precondicionamiento ENGD/Multigrid de dos niveles. M1\_EXACT y CUSP\_EXACT imponen restricciones analíticas en contornos e interfaces; en todas las familias el flujo normal de interfaz y el balance energético global se auditan por separado.
 
 \section{CIENCIA DEL DISEÑO}
 
@@ -180,7 +179,7 @@ La metodología adapta las seis actividades de \textcite[54--56]{peffers2007}: i
 
 \subsection{CONTRIBUCIÓN ESPERADA}
 
-La contribución científica cuantificará cuándo y cuánto el contraste, el patrón, la extensión y la proximidad modifican temperatura y ampacidad en arreglos 2D heterogéneos. La contribución tecnológica consistirá en un artefacto PINN trazable, capaz de representar $k(x,y)$ y verificar interfaces, campo térmico y ampacidad frente a referencias independientes. La contribución práctica ofrecerá especificaciones, fichas de casos, puertas de aceptación, reglas de reproducibilidad y principios de diseño respaldados por evidencia. El cierre DSR integrará estos tres niveles sin presentar el artefacto como una validación experimental de instalaciones reales.
+La contribución científica cuantificará cuándo y cuánto el contraste, el patrón, la extensión y la proximidad modifican temperatura y ampacidad en arreglos 2D heterogéneos. La contribución tecnológica consistirá en un artefacto PINN trazable que contrasta arquitecturas fieles a los artículos fundacionales frente a variantes afinadas y nuevas arquitecturas físico-híbridas propuestas (\textbf{CUSPR/CUSP\_EXACT} y \textbf{M1\_EXACT}) especializadas para cables enterrados multicapa, verificando interfaces, campo térmico y ampacidad frente a referencias independientes. La contribución práctica ofrecerá especificaciones, fichas de casos, puertas de aceptación, reglas de reproducibilidad y principios de diseño respaldados por evidencia. El cierre DSR integrará estos tres niveles sin presentar el artefacto como una validación experimental de instalaciones reales.
 
 \section{DEFINICIÓN DE TÉRMINOS}
 

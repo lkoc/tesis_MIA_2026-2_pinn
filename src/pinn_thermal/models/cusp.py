@@ -31,12 +31,22 @@ import torch
 from torch import nn
 
 from pinn_thermal.core.base_model import BasePINNModel, ModelMetadata, ModelRegistry, build_mlp
+from pinn_thermal.core.fields import evaluate_field_numpy
 from pinn_thermal.core.problem import RegionSpec, ThermalProblem2D
 
 
 def _domain_length_scale(problem: ThermalProblem2D) -> float:
     x0, x1, y0, y1 = problem.bounds
     return max(math.hypot(x1 - x0, y1 - y0), 1e-12)
+
+
+def _is_homogeneous_neumann(problem: ThermalProblem2D, side: str) -> bool:
+    cond = problem.doc["boundaries"].get(side)
+    if cond is None or cond["type"] != "neumann":
+        return False
+    xy = problem._domain_sides(17)[side]["xy"]
+    vals = evaluate_field_numpy(cond.get("q_n_W_m2", 0.0), xy[:, 0], xy[:, 1])
+    return bool(np.max(np.abs(vals)) <= 1e-9)
 
 
 def _smootherstep(t: torch.Tensor) -> torch.Tensor:
@@ -105,7 +115,7 @@ class CuspPINN(BasePINNModel):
         self.offsets = nn.ParameterList([nn.Parameter(torch.zeros((), dtype=torch.float32))])
 
     def _features(self, xy: torch.Tensor) -> torch.Tensor:
-        norm = self.problem.normalized_xy(xy)
+        norm = self.problem.normalized_xy(xy, mode=self.input_normalization)
         if self.input_normalization == "unit_box_v1":
             norm = (norm + 1.0) * 0.5
         cusp = self.problem.level_sets(xy).abs() / self._length_scale
@@ -187,8 +197,53 @@ class CuspRegionScaledPINN(BasePINNModel):
         self.networks = nn.ModuleList([build_mlp(in_features, self.width, self.depth, 1, self.activation)])
         self.offsets = nn.ParameterList([nn.Parameter(torch.zeros((), dtype=torch.float32))])
         self._amp = float(problem.T_scale)
-        self._has_dirichlet = any(c["type"] == "dirichlet" for c in problem.doc["boundaries"].values())
+        bounds = problem.doc["boundaries"]
+        self._dirichlet_sides: tuple[str, ...] = tuple(
+            s for s, c in bounds.items() if c["type"] == "dirichlet"
+        )
+        self._has_dirichlet = bool(self._dirichlet_sides)
         self._is_rect_domain = problem.domain_shape == "rectangle"
+        x0_b, x1_b, y0_b, y1_b = problem.bounds
+        self._homog_neumann_sides: frozenset[str] = (
+            frozenset(s for s in ("left", "right", "bottom", "top") if _is_homogeneous_neumann(problem, s))
+            if self._is_rect_domain
+            else frozenset()
+        )
+        self._mirror_x_walls: tuple[float, ...] = tuple(
+            float(wall)
+            for side, wall in (("left", x0_b), ("right", x1_b))
+            if side in self._homog_neumann_sides
+        )
+        self._amb_y0 = float(y0_b)
+        self._amb_slope_y = 0.0
+        if (
+            self._is_rect_domain
+            and tuple(sorted(self._dirichlet_sides)) == ("bottom",)
+            and bounds["top"]["type"] == "robin"
+            and {"left", "right"}.issubset(self._homog_neumann_sides)
+        ):
+            bot_vals = problem._reference_on_side("bottom")
+            top_vals = problem._reference_on_side("top")
+            h_top = float(bounds["top"].get("h_W_m2K", 0.0))
+            if (
+                bot_vals is not None
+                and top_vals is not None
+                and np.ptp(bot_vals) <= 1e-9
+                and np.ptp(top_vals) <= 1e-9
+                and h_top > 0.0
+            ):
+                t_bot = float(bot_vals[0])
+                t_inf = float(top_vals[0])
+                if abs(t_inf - t_bot) > 0.5:
+                    soil_regs = [r for r in problem.regions if r.kind == "soil"]
+                    bg_reg = soil_regs[0] if soil_regs else problem.regions[0]
+                    mid_x = 0.5 * (float(x0_b) + float(x1_b))
+                    k_top = max(
+                        float(bg_reg.conductivity_spec.evaluate_numpy(np.array([mid_x]), np.array([float(y1_b) - 1e-6]))[0]),
+                        1e-12,
+                    )
+                    ly = max(float(y1_b) - float(y0_b), 1e-12)
+                    self._amb_slope_y = (t_inf - t_bot) / (ly + k_top / h_top)
         self._a_min_frac = 0.01
         self._geom_cache: dict[tuple[torch.device, torch.dtype], dict[str, torch.Tensor]] = {}
 
@@ -293,11 +348,10 @@ class CuspRegionScaledPINN(BasePINNModel):
                 torch.ones(len(self._cable_specs), dtype=torch.float32),
                 requires_grad=False,
             )
-            # En cable único, permite ajustar el nivel térmico interior frente a estratificación o forma de frontera
-            self.cable_deltas = (
-                nn.Parameter(torch.zeros(1, dtype=torch.float32), requires_grad=True)
-                if len(self._cable_specs) == 1
-                else None
+            # Permite ajustar el nivel térmico interior por cable frente a estratificación o forma de frontera
+            self.cable_deltas = nn.Parameter(
+                torch.zeros(len(self._cable_specs), dtype=torch.float32),
+                requires_grad=True,
             )
         else:
             self.cable_weights = None
@@ -324,33 +378,10 @@ class CuspRegionScaledPINN(BasePINNModel):
             dtype=dtype,
         ).unsqueeze(0)
         corners = torch.tensor([[x0, y0], [x1, y0], [x0, y1], [x1, y1]], device=device, dtype=dtype)
-        fc = log_r_effs - 0.5 * torch.log(((corners[:, None, :] - centers) ** 2).sum(dim=2).clamp_min(1e-24))
         x0_2 = (x0 - cx) ** 2
         x1_2 = (x1 - cx) ** 2
         y0_2 = (y0 - cy) ** 2
         y1_2 = (y1 - cy) ** 2
-
-        c_pts = centers[0]
-        diff_cc = c_pts[:, None, :] - centers
-        d_cc = torch.sqrt((diff_cc * diff_cc).sum(dim=2).clamp_min(1e-24))
-        f_cc = log_r_effs - torch.log(d_cc.clamp_min(r_outs))
-        if self._is_rect_domain and self._has_dirichlet:
-            dx_dom, dy_dom = max(x1 - x0, 1e-12), max(y1 - y0, 1e-12)
-            px, py = c_pts[:, 0:1], c_pts[:, 1:2]
-            u, v = (px - x0) / dx_dom, (py - y0) / dy_dom
-            dx2, dy2 = (px - cx) ** 2, (py - cy) ** 2
-            f_l = log_r_effs - 0.5 * torch.log((x0_2 + dy2).clamp_min(1e-24))
-            f_r = log_r_effs - 0.5 * torch.log((x1_2 + dy2).clamp_min(1e-24))
-            f_b = log_r_effs - 0.5 * torch.log((dx2 + y0_2).clamp_min(1e-24))
-            f_t = log_r_effs - 0.5 * torch.log((dx2 + y1_2).clamp_min(1e-24))
-            bilin = (
-                (1.0 - u) * (1.0 - v) * fc[0:1]
-                + u * (1.0 - v) * fc[1:2]
-                + (1.0 - u) * v * fc[2:3]
-                + u * v * fc[3:4]
-            )
-            f_cc = f_cc - ((1.0 - u) * f_l + u * f_r + (1.0 - v) * f_b + v * f_t - bilin)
-
         cached: dict[str, torch.Tensor] = {
             "centers": centers,
             "cx": cx,
@@ -366,9 +397,22 @@ class CuspRegionScaledPINN(BasePINNModel):
             "x1_2": x1_2,
             "y0_2": y0_2,
             "y1_2": y1_2,
-            "fc": fc,
-            "f_cc": f_cc,
         }
+        cached["fc"] = self._log_soil_potential(corners[:, 0:1], corners[:, 1:2], cached)
+        c_pts = centers[0]
+        coons_cc = (
+            self._coons_interp(c_pts[:, 0:1], c_pts[:, 1:2], cached)
+            if (self._is_rect_domain and self._has_dirichlet)
+            else torch.zeros((len(self._cable_specs), len(self._cable_specs)), device=device, dtype=dtype)
+        )
+        f_cc = self._log_soil_potential(c_pts[:, 0:1], c_pts[:, 1:2], cached) - coons_cc
+        cached["f_cc"] = f_cc
+        cached["coons_cc"] = coons_cc
+        cached["f_img_diag"] = (
+            torch.diagonal(self._log_soil_image(c_pts[:, 0:1], c_pts[:, 1:2], cached)).unsqueeze(0)
+            if self._mirror_x_walls
+            else torch.zeros((1, len(self._cable_specs)), device=device, dtype=dtype)
+        )
         disks = [[t for t in spec[4] if t[0] == "disk"] for spec in self._cable_specs]
         anns = [[t for t in spec[4] if t[0] != "disk"] for spec in self._cable_specs]
         n_cab = len(self._cable_specs)
@@ -401,36 +445,96 @@ class CuspRegionScaledPINN(BasePINNModel):
         self._geom_cache[key] = cached
         return cached
 
-    def _coons_boundary(self, xy: torch.Tensor, cache: dict[str, torch.Tensor]) -> torch.Tensor:
-        """Interpolación transfinita de Coons (Gordon & Hall, 1973) del potencial log-radial en bordes."""
+    def _log_soil_real(
+        self, px: torch.Tensor, py: torch.Tensor, cache: dict[str, torch.Tensor]
+    ) -> torch.Tensor:
+        """Potencial log-radial directo de cada cable en el suelo."""
+        dx = px - cache["cx"]
+        dy = py - cache["cy"]
+        return cache["log_r_effs"] - 0.5 * torch.log((dx * dx + dy * dy).clamp_min(cache["r_outs2"]))
+
+    def _log_soil_image(
+        self, px: torch.Tensor, py: torch.Tensor, cache: dict[str, torch.Tensor]
+    ) -> torch.Tensor:
+        """Suma de imágenes especulares respecto a paredes laterales adiabáticas."""
+        if not self._mirror_x_walls:
+            return px.new_zeros((len(px), cache["cx"].shape[1]))
+        dy = py - cache["cy"]
+        dy2 = dy * dy
+        f_img = px.new_zeros((len(px), cache["cx"].shape[1]))
+        for x_wall in self._mirror_x_walls:
+            img_dx = px - (2.0 * x_wall - cache["cx"])
+            f_img = f_img + (
+                cache["log_r_effs"]
+                - 0.5 * torch.log((img_dx * img_dx + dy2).clamp_min(cache["r_outs2"]))
+            )
+        return f_img
+
+    def _log_soil_potential(
+        self, px: torch.Tensor, py: torch.Tensor, cache: dict[str, torch.Tensor]
+    ) -> torch.Tensor:
+        """Potencial log-radial del suelo incluyendo imágenes especulares en paredes adiabáticas."""
+        f = self._log_soil_real(px, py, cache)
+        if self._mirror_x_walls:
+            f = f + self._log_soil_image(px, py, cache)
+        return f
+
+    def _coons_interp(
+        self, px: torch.Tensor, py: torch.Tensor, cache: dict[str, torch.Tensor]
+    ) -> torch.Tensor:
+        """Interpolación transfinita selectiva de Coons (Gordon & Hall, 1973) solo sobre lados Dirichlet."""
         x0, x1, y0, y1 = self.problem.bounds
         dx_dom = max(x1 - x0, 1e-12)
         dy_dom = max(y1 - y0, 1e-12)
-        px, py = xy[:, 0:1], xy[:, 1:2]
         u = (px - x0) / dx_dom
         v = (py - y0) / dy_dom
-        dx2 = (px - cache["cx"]) ** 2
-        dy2 = (py - cache["cy"]) ** 2
-        lre = cache["log_r_effs"]
-        f_l = lre - 0.5 * torch.log((cache["x0_2"] + dy2).clamp_min(1e-24))
-        f_r = lre - 0.5 * torch.log((cache["x1_2"] + dy2).clamp_min(1e-24))
-        f_b = lre - 0.5 * torch.log((dx2 + cache["y0_2"]).clamp_min(1e-24))
-        f_t = lre - 0.5 * torch.log((dx2 + cache["y1_2"]).clamp_min(1e-24))
-        fc = cache["fc"]
-        bilin = (
-            (1.0 - u) * (1.0 - v) * fc[0:1]
-            + u * (1.0 - v) * fc[1:2]
-            + (1.0 - u) * v * fc[2:3]
-            + u * v * fc[3:4]
+        dir_set = set(self._dirichlet_sides)
+        zeros = px.new_zeros((len(px), 1))
+        w_l = (
+            ((1.0 - u) ** 2 if "right" in self._homog_neumann_sides else (1.0 - u))
+            if "left" in dir_set
+            else zeros
         )
-        return (1.0 - u) * f_l + u * f_r + (1.0 - v) * f_b + v * f_t - bilin
+        w_r = (
+            (u * u if "left" in self._homog_neumann_sides else u)
+            if "right" in dir_set
+            else zeros
+        )
+        w_b = (
+            ((1.0 - v) ** 2 if "top" in self._homog_neumann_sides else (1.0 - v))
+            if "bottom" in dir_set
+            else zeros
+        )
+        w_t = (
+            (v * v if "bottom" in self._homog_neumann_sides else v)
+            if "top" in dir_set
+            else zeros
+        )
+        fc = cache["fc"]
+        f_l = self._log_soil_potential(px.new_full((1, 1), x0), py, cache) if "left" in dir_set else zeros
+        f_r = self._log_soil_potential(px.new_full((1, 1), x1), py, cache) if "right" in dir_set else zeros
+        f_b = self._log_soil_potential(px, py.new_full((1, 1), y0), cache) if "bottom" in dir_set else zeros
+        f_t = self._log_soil_potential(px, py.new_full((1, 1), y1), cache) if "top" in dir_set else zeros
+        bilin = (
+            w_l * w_b * fc[0:1]
+            + w_r * w_b * fc[1:2]
+            + w_l * w_t * fc[2:3]
+            + w_r * w_t * fc[3:4]
+        )
+        return w_l * f_l + w_r * f_r + w_b * f_b + w_t * f_t - bilin
+
+    def _coons_boundary(self, xy: torch.Tensor, cache: dict[str, torch.Tensor]) -> torch.Tensor:
+        """Interpolación transfinita selectiva de Coons en bordes Dirichlet."""
+        return self._coons_interp(xy[:, 0:1], xy[:, 1:2], cache)
 
     def _features(self, xy: torch.Tensor) -> torch.Tensor:
         if self._is_single_annulus:
-            local = self.problem._local_tensor_coordinates(self.problem.regions[0], xy)
+            local = self.problem._local_tensor_coordinates(
+                self.problem.regions[0], xy, mode=self.input_normalization
+            )
             coords = (local + 1.0) * 0.5 if self.input_normalization == "unit_box_v1" else local
         else:
-            norm = self.problem.normalized_xy(xy)
+            norm = self.problem.normalized_xy(xy, mode=self.input_normalization)
             src_feats = self.problem._source_distance_features(xy, self.problem.bounds)
             if self.input_normalization == "unit_box_v1":
                 norm = (norm + 1.0) * 0.5
@@ -467,13 +571,22 @@ class CuspRegionScaledPINN(BasePINNModel):
         env = self._amp * (c["a_mins"] + (1.0 - c["a_mins"]) * s_amp).prod(dim=1, keepdim=True)
         psi = s_env.prod(dim=1, keepdim=True)
 
-        f_xy = c["log_r_effs"] - 0.5 * torch.log(r2.clamp_min(c["r_outs2"]))
-        f_sub = (
-            (f_xy - psi * self._coons_boundary(xy, c))
-            if (self._is_rect_domain and self._has_dirichlet)
-            else f_xy
-        )
+        px, py = xy[:, 0:1], xy[:, 1:2]
         n_cab = len(self._cable_specs)
+        p_d = 1.0 - s_env
+        p_sum = p_d.sum(dim=1, keepdim=True).clamp_min(1e-12)
+        f_xy = self._log_soil_real(px, py, c)
+        if self._mirror_x_walls:
+            f_xy = f_xy + s_env * self._log_soil_image(px, py, c) + p_d * c["f_img_diag"]
+        if self._is_rect_domain and self._has_dirichlet:
+            if n_cab == 1:
+                f_sub = f_xy - psi * self._coons_boundary(xy, c)
+            else:
+                coons_center = (p_d @ c["coons_cc"]) / p_sum
+                coons_blended = psi * self._coons_boundary(xy, c) + (1.0 - psi) * coons_center
+                f_sub = f_xy - coons_blended
+        else:
+            f_sub = f_xy
         if n_cab > 1:
             # Desacople O(C) prefijo/sufijo preservando acoplamiento térmico constante entre cables
             prefix = [xy.new_ones((n_pts, 1))]
@@ -485,8 +598,7 @@ class CuspRegionScaledPINN(BasePINNModel):
                 other_cols[k] = prefix[k] * suffix
                 suffix = suffix * s_env[:, k:k + 1]
             g_other = torch.cat(other_cols, dim=1)
-            p_d = 1.0 - s_env
-            p_other = (p_d.sum(dim=1, keepdim=True) - p_d).clamp_min(1.0)
+            p_other = (p_d.sum(dim=1, keepdim=True) - p_d).clamp_min(1e-12)
             diag_f = torch.diagonal(c["f_cc"]).unsqueeze(0)
             f_const = ((p_d @ c["f_cc"]) - p_d * diag_f) / p_other
             soil_phi = c["soil_coefs"] * (g_other * f_sub + (1.0 - g_other) * f_const)
@@ -507,9 +619,12 @@ class CuspRegionScaledPINN(BasePINNModel):
         w = self.cable_weights.to(dtype=xy.dtype, device=xy.device)
         total = (phi_all * w.unsqueeze(0)).sum(dim=1, keepdim=True)
         if self.cable_deltas is not None:
-            plateau = 1.0 - s_env
             deltas = self.cable_deltas.to(dtype=xy.dtype, device=xy.device).unsqueeze(0)
-            total = total + (plateau * (self._amp * deltas)).sum(dim=1, keepdim=True)
+            total = total + (p_d * (self._amp * deltas)).sum(dim=1, keepdim=True)
+        if self._amb_slope_y != 0.0:
+            cy_avg = (p_d * (c["cy"] - self._amb_y0)).sum(dim=1, keepdim=True) / p_sum
+            amb_y = psi * (py - self._amb_y0) + (1.0 - psi) * cy_avg
+            total = total + self._amb_slope_y * amb_y
         return total, env, psi
 
     def _particular_and_envelope(self, xy: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:

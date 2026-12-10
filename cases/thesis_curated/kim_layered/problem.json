@@ -34,8 +34,12 @@
   "reference": {},
   "metadata": {
     "source": {
-      "citation": "examples/kim_2024_154kv_bedding/data",
-      "adaptation": "Dominio controlado 8 x 4 m; Dirichlet 20 C; pérdidas DC a 20 C; flujo circular uniforme. Kim usa nueve capas de la ficha corregida de 2025."
+      "citation": "Kim, Y.-S., Cong, H. N., Dinh, B. H., & Kim, H.-K. (2025). Geothermics, 125, 103151.",
+      "doi": "10.1016/j.geothermics.2024.103151",
+      "traceability_level": "controlled_adaptation_from_paper",
+      "legacy_citation": "examples/kim_2024_154kv_bedding/data",
+      "adaptation": "Dominio controlado 8 x 4 m; Dirichlet 20 C; 3 estratos reales (SC 1.804 / CL 1.351 / CL 1.517) + bedding PAC 2.094; perdidas DC a 20 C (1026 A); 6 cables de 9 capas.",
+      "docs_reference": "docs/trazabilidad_29_casos_estudio.md"
     },
     "original_domain": {
       "bounds": [
@@ -128,6 +132,30 @@
         }
       ],
       "pair": null
+    },
+    "literature_references": [
+      {
+        "bibtex_key": "kim2025",
+        "citation": "Kim, Y.-S., Cong, H. N., Dinh, B. H., & Kim, H.-K. (2025). Effect of ambient air and ground temperatures on heat transfer in underground power cable system buried in newly developed cable bedding material. Geothermics, 125, 103151.",
+        "doi": "10.1016/j.geothermics.2024.103151",
+        "zotero_pdf": "zotero_offline/pdfs/kimEffectAmbientAir2025__Kim_2024.pdf"
+      },
+      {
+        "bibtex_key": "iec60287",
+        "citation": "IEC (2023). IEC 60287-1-1: Electric cables - Calculation of the current rating - Part 1-1.",
+        "zotero_pdf": "zotero_offline/pdfs/International Electrotechnical Commission - 2023 - IEC 60287-1-12023 – electric cables – calculation of the current rating – part 1-1 Current rating.pdf"
+      }
+    ],
+    "paper_reported_results": {
+      "paper": "Kim et al. (2025), Tabla 1 (estratos) y Fig. 21/25",
+      "paper_Tmax_PAC_summer_B1_C": 70.6,
+      "soil_layers_k_W_mK": [
+        1.804,
+        1.351,
+        1.517
+      ],
+      "stage0_fem_p2_Tmax_C": 47.924,
+      "stage0_fem_retained_mesh": "L1"
     }
   },
   "regions": [
@@ -143,7 +171,7 @@
         ]
       },
       "conductivity": {
-        "expression": "(((1.365)+(1.804-1.351)*0.5*(1+tanh((y-(-0.56))/0.1)))+(1.351-1.517)*0.5*(1+tanh((y-(-1.76))/0.1)))+(2.094-(((1.365)+(1.804-1.351)*0.5*(1+tanh((y-(-0.56))/0.1)))+(1.351-1.517)*0.5*(1+tanh((y-(-1.76))/0.1))))*(0.5*(tanh((x-(-0.65))/0.1)-tanh((x-(0.65))/0.1)))*(0.5*(tanh((y-(-1.8499999999999999))/0.1)-tanh((y-(-0.95))/0.1)))"
+        "expression": "(((1.517)+(1.804-1.351)*0.5*(1+tanh((y-(-0.56))/0.1)))+(1.351-1.517)*0.5*(1+tanh((y-(-1.76))/0.1)))+(2.094-(((1.517)+(1.804-1.351)*0.5*(1+tanh((y-(-0.56))/0.1)))+(1.351-1.517)*0.5*(1+tanh((y-(-1.76))/0.1))))*(0.5*(tanh((x-(-0.65))/0.1)-tanh((x-(0.65))/0.1)))*(0.5*(tanh((y-(-1.8499999999999999))/0.1)-tanh((y-(-0.95))/0.1)))"
       },
       "source": 0.0,
       "priority": 0

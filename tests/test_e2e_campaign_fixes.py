@@ -86,6 +86,9 @@ def _compute_unbatched_objective_reference(
         else:
             residual = heat_residual(T, xy, k, src)
         r2 = (residual / scales["divergence"]) ** 2
+        wq = obj._int_quad_weights_dict.get(region.id)
+        if wq is not None:
+            r2 = r2 * wq
         region_pde[region.name] = torch.mean(r2)
         parts["pde"] = parts["pde"] + region_pde[region.name]
         if obj.attention is not None:
@@ -120,14 +123,21 @@ def _compute_unbatched_objective_reference(
             constitutive = constitutive + torch.mean(((q_pred - derived) / scale) ** 2)
         qn = (q_pred * normal).sum(1, keepdim=True)
         bc = piece.bc
+        corner_w = obj._surface_corner_weights(xy)
         if getattr(model, "exact_boundary", False):
             pass
+        elif piece.side in obj.dtn_farfield_sides and problem.domain_shape == "rectangle":
+            h_dtn, t_inf_dtn = problem.dtn_farfield_admittance(piece.side, xy, normal)
+            term = ((qn - h_dtn * (t_pred - t_inf_dtn)) / scale) ** 2
+            parts["robin"] = parts["robin"] + torch.mean(term if corner_w is None else term * corner_w)
         elif bc["type"] == "dirichlet":
-            parts["dirichlet"] = parts["dirichlet"] + torch.mean(((t_pred - bc["value"](xy)) / problem.T_scale) ** 2)
+            term = ((t_pred - bc["value"](xy)) / problem.T_scale) ** 2
+            parts["dirichlet"] = parts["dirichlet"] + torch.mean(term if corner_w is None else term * corner_w)
         elif bc["type"] == "neumann":
             parts["neumann"] = parts["neumann"] + torch.mean(((qn - bc["value"](xy)) / scale) ** 2)
         else:
-            parts["robin"] = parts["robin"] + torch.mean(((qn - bc["h"] * (t_pred - bc["T_inf"](xy))) / scale) ** 2)
+            term = ((qn - bc["h"] * (t_pred - bc["T_inf"](xy))) / scale) ** 2
+            parts["robin"] = parts["robin"] + torch.mean(term if corner_w is None else term * corner_w)
         balance[region.id] = balance[region.id] + piece.weight * qn.sum()
 
     parts["constitutive"] = constitutive
@@ -138,7 +148,15 @@ def _compute_unbatched_objective_reference(
             for name in ("pde", "constitutive", "interface_temperature", "interface_flux")
         )
     else:
-        parts["energy"] = sum((value / problem.power_scale) ** 2 for value in balance.values())
+        inv_p = 1.0 / max(float(problem.power_scale), 1e-12)
+        energy_loss = sum((value * inv_p) ** 2 for value in balance.values())
+        total_bal = sum(balance.values(), zero)
+        energy_loss = energy_loss + (total_bal * inv_p) ** 2
+        for cable in problem.cable_layout:
+            if cable.layers:
+                cable_bal = sum((balance[layer.region_id] for layer in cable.layers), zero)
+                energy_loss = energy_loss + (cable_bal * inv_p) ** 2
+        parts["energy"] = energy_loss
         if obj.exact_constraints:
             total = sum(
                 obj.weights[name] * parts[name]

@@ -186,7 +186,7 @@ class M0GlobalPINN(_OffsetMLPModel):
         self.offsets.append(nn.Parameter(torch.zeros((), dtype=torch.float32)))
 
     def _features(self, xy: torch.Tensor) -> torch.Tensor:
-        norm = self.problem.normalized_xy(xy)
+        norm = self.problem.normalized_xy(xy, mode=self.input_normalization)
         if self.input_normalization == "unit_box_v1":
             norm = (norm + 1.0) * 0.5
         return norm

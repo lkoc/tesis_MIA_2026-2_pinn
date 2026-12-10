@@ -34,8 +34,11 @@
   "reference": {},
   "metadata": {
     "source": {
-      "citation": "examples/xlpe_single_cable/data",
-      "adaptation": "Dominio controlado 8 x 4 m; Dirichlet 20 C; pérdidas DC a 20 C; flujo circular uniforme. Kim usa nueve capas de la ficha corregida de 2025."
+      "citation": "Cable MV XLPE (IEC 60502-2) con zona seca cercana k_p=0.5 W/(m K); inspirado en Khumalo et al. (2025), IEC 60853-3 (2002) y Anders (2005).",
+      "traceability_level": "normative_iec_plus_literature_heterogeneity",
+      "legacy_citation": "examples/xlpe_single_cable/data",
+      "adaptation": "Dominio controlado 8 x 4 m; Dirichlet 20 C; zona seca cercana k_p=0.5 W/(m K) de 0.5 x 0.5 m centrada en el cable (0, -0.7) m.",
+      "docs_reference": "docs/trazabilidad_29_casos_estudio.md"
     },
     "original_domain": {
       "bounds": [
@@ -83,6 +86,45 @@
         }
       ],
       "pair": "xlpe_single"
+    },
+    "literature_references": [
+      {
+        "bibtex_key": "iec60502_2_2014",
+        "citation": "IEC (2014). IEC 60502-2: Power cables with extruded insulation and their accessories for rated voltages from 6 kV up to 30 kV.",
+        "zotero_pdf": "zotero_offline/pdfs/iec60502_2_2014__IEC_60502-2-2014.pdf"
+      },
+      {
+        "bibtex_key": "khumalo2025",
+        "citation": "Khumalo, N. Q., Naidoo, R. M., Mbungu, N. T., & Bansal, R. C. (2025). A critical assessment of cable rating methods under soil drying out conditions. Int. Trans. on Electrical Energy Systems, 5946564.",
+        "doi": "10.1155/etep/5946564",
+        "zotero_pdf": "zotero_offline/pdfs/khumaloCriticalAssessmentCable2025__Khumalo_Critical_2025.pdf"
+      },
+      {
+        "bibtex_key": "iec60853",
+        "citation": "IEC (2002). IEC 60853-3: Cyclic and emergency current rating of cables - Part 3: Cyclic rating factor with partial drying of the soil.",
+        "zotero_pdf": "zotero_offline/pdfs/International Electrotechnical Commission - 2002 - IEC 60853-32002 – calculation of the cyclic and emergency current rating of cables – part 3 Cyclic.pdf"
+      },
+      {
+        "bibtex_key": "anders2005",
+        "citation": "Anders, G. J. (2005). Rating of Electric Power Cables in Unfavorable Thermal Environment. IEEE Press / Wiley.",
+        "doi": "10.1109/9780471718741",
+        "zotero_pdf": "zotero_offline/pdfs/Rating of electric power cables in unfavorable thermal environment.pdf"
+      },
+      {
+        "bibtex_key": "farouki1981thermal",
+        "citation": "Farouki, O. T. (1981). Thermal Properties of Soils. CRREL Monograph 81-1.",
+        "zotero_pdf": "zotero_offline/pdfs/Farouki - 1981 - Thermal properties of soils.pdf"
+      }
+    ],
+    "paper_reported_results": {
+      "khumalo2025_rho_dry_K_m_W": [
+        0.596,
+        3.72
+      ],
+      "khumalo2025_worst_ampacity_drop_pct": 45.4,
+      "delta_Tmax_vs_xlpe_single_K": 6.018,
+      "stage0_fem_p2_Tmax_C": 42.872,
+      "stage0_fem_retained_mesh": "L3"
     }
   },
   "regions": [

@@ -55,6 +55,16 @@ Para $\Omega = \bigcup_{r=0}^{R-1} \Omega_r$, todos los modelos optimizan la sum
 
 ## 3. Catálogo Técnico Detallado por Arquitectura PINN
 
+### 3.0 Taxonomía de fidelidad frente a la literatura fundacional
+
+| Categoría | Arquitecturas | Distinción técnica clave |
+| :--- | :--- | :--- |
+| **Fieles a los papers fundacionales** | `M0`, `M1`, `M2` base, `CUSP`, `DCSNN`, `FBPINN` base | Conservan la estructura original del artículo de referencia bajo evaluación adimensional común en `PhysicsObjective`. |
+| **Variantes afinadas (*tuned*)** | `M0R`, `M2` (base $1/r$ en suelo/corona), `FBPINN` (`annulus_n_rad`, `trench_zoom`), `*_EXACT_BC`, `M0_EXACT`, `DCSNN_EXACT`, `FBPINN_EXACT` | Incorporan escalado por región, coordenadas log-polares en coronas, subventana local opcional en zanjas o funciones de distancia de contorno sin reescribir la arquitectura interna base. |
+| **Propuestas de arquitecturas mejoradas (tesis)** | **`CUSPR`**, **`CUSP_EXACT`**, **`M1_EXACT`** | Ansätze físico-híbridos específicos para cables multicapa: `CUSPR`/`CUSP_EXACT` combinan cúspides, base analítica multicapa Carslaw–Jaeger/Neher–McGrath, desacople convexo $O(C)$, envolvente $C^2$, `cable_deltas`, imágenes especulares, Coons selectivo, perfil 1D ambiente y guardia híbrida de Hermite; `M1_EXACT` impone $C^0$ analítico multicapa vía trazas armónicas Sobolev y mezcla Shepard log-radial. |
+
+*(Los inicializadores híbridos `RBFFDInitializer` y `FEMInitializer` en `rbf_init.py` y el encadenamiento `ChainedPINN` en `transfer.py` son mecanismos opcionales desactivados por defecto; por su parte, las tres mejoras FEM-inspiradas sin aumento de arquitecturas ni ruptura del paradigma fuerte —#4 mapeo conforme `"trench_conformal"` y fronteras DtN, #5 `area_quadrature` + `corner_attenuation_beta`, y #6 precondicionamiento `"ENGD"` + `multigrid_2level`— ya están implementadas y habilitadas en `problem.py`, `objective.py` y `trainer.py`, quedando únicamente como trabajo futuro las extensiones estructurales #1 variacional $H^1$, #2 condensación `55 -> 7` y #3 AMR dinámico en `FBPINN`; véase `docs/diagnostico_casos_divergentes.md`.)*
+
 ### 3.1 Línea Base y Escalamiento Multiescala (`models/baseline.py`, `models/dcsnn.py`)
 
 #### `M0` (`M0GlobalPINN`)
@@ -124,7 +134,7 @@ Se implementó el operador general **`_apply_exact_natural_bcs`** basado en exte
 
 #### Variantes registradas en `models/exact.py`
 - **`M1_EXACT` (`ExactInterfaceCablePINN` + fallback `ExactBoundaryPINN`)**:
-  - En problemas de cables con dominio rectangular (`supports_exact_cable_interfaces=True`): parametriza cada interfaz circular mediante expansión trigonométrica/armónica compartida $\tau_k(\theta)$ (garantizando $[T]=0$ exacto), inicialización analítica `cj_deltas`, burbuja polinomial $1 - (r/R)^2$ en el núcleo (`disk`, $C^\infty$ en $r=0$), interpolación radial en coronas (`annulus`), pesos de Shepard log-radiales en el suelo (reemplazando el decaimiento exponencial rígido `exp(-s_c/R)` que colapsaba `cable_disk` de `27.20%` a `0.141%` en M3) con bucles vectorizados, y `_apply_exact_natural_bcs` para imponer todas las BCs externas (Dirichlet, Neumann y Robin).
+  - En problemas de cables con dominio rectangular y 1 o más regiones rectangulares de suelo (`supports_exact_cable_interfaces=True`): parametriza cada interfaz circular mediante expansión trigonométrica/armónica compartida $\tau_k(\theta)$ (garantizando $[T]=0$ exacto), inicialización analítica `cj_deltas`, burbuja polinomial $1 - (r/R)^2$ en el núcleo (`disk`, $C^\infty$ en $r=0$), interpolación radial en coronas (`annulus`), mezcla Shepard/Coons log-radial en suelo, y cuando hay suelos multi-estrato (`xlpe_discrete_layers`, `tabla_heterogenea_demo`, `two_layer_slab`), una subred continua compartida `soil_network` enriquecida con cúspides planas $|\phi_{\text{suelo}}|$ (que garantiza $[T]=0$ analítico también entre estratos de suelo manteniendo quiebre de pendiente $[k\partial_n T]=0$); además impone BCs externas exactas vía `_apply_exact_natural_bcs` (delegando bordes naturales compartidos entre suelos distintos en `two_layer_slab`).
   - En otros dominios (como `annulus` o geometrías poligonales): construye `ExactBoundaryPINN(M1SubdomainPINN)` con BCs exactas.
 - **`M0_EXACT_BC`, `M1_EXACT_BC`, `DCSNN_EXACT_BC`** (`ExactBoundaryPINN`): envuelven la arquitectura base con imposición analítica exacta de todas las fronteras externas (`exact_boundary=True`), conservando las condiciones débiles en interfaces internas si $R > 1$.
 - **`M0_EXACT`, `CUSP_EXACT`, `DCSNN_EXACT`, `FBPINN_EXACT`** (`ExactCorrectorPINN`): combinan la base global/particionada con `exact_boundary=True` y guardia de fronteras naturales compartidas (`_has_region_independent_bcs`). En `CUSP_EXACT` (que envuelve `CUSPR` con `interior_zero_factor = psi`, llevando `cable_disk` de `27.02%` a `0.154%`) y `M0_EXACT`, $[T]=0$ y las BCs externas se cumplen analíticamente (`exact_constraints=True`), entrenando únicamente `pde`, `interface_flux` y opcionalmente `energy`.
@@ -154,6 +164,8 @@ Se implementó el operador general **`_apply_exact_natural_bcs`** basado en exte
 | **`kim_*` (55 regiones, suelo heterogéneo / verano / PCA)** | Limitada | Alta | Alta | Alta | Limitada | Alta | Alta | Alta | Muy alta | Limitada |
 
 > **Observación de capacidad**: `CUSP` y `M0` utilizan una única amplitud global $T_{\text{scale}}$ (`CUSP` puede exhibir saltos de flujo iniciales mayores en problemas con muchos conductores/capas de alta conductividad), mientras que sus versiones escaladas por región (`CUSPR`, `M0R`), descompuestas (`M1`, `M2`, `FBPINN`), aumentadas (`DCSNN`) y exactas por interfaz (`M1_EXACT`) equilibran los órdenes de magnitud desde el paso 0.
+>
+> **Combinaciones de entrenamiento y alertas:** consulte [`guia_combinaciones_opciones.md`](guia_combinaciones_opciones.md) para la matriz recomendada por escenario y las combinaciones incompatibles o contraproducentes (`focused=True` + `focus_surfaces=True` + `energy > 0`, `trench_conformal` + `area_quadrature` en `CUSP_EXACT`/`M0R`, `multigrid_2level` en presupuestos cortos, `ENGD` con sonda excesiva, `dtn_farfield_sides` frente a FEM del catálogo y malla de graficado para `Tmax`).
 
 ---
 

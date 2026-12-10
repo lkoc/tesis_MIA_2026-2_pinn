@@ -50,6 +50,7 @@ from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
+import math
 from typing import Any
 
 import numpy as np
@@ -59,7 +60,14 @@ from pinn_thermal.core.attention import BaseAttention, build_attention
 from pinn_thermal.core.base_model import BasePINNModel
 from pinn_thermal.core.fields import ConstantField
 from pinn_thermal.core.physics import derived_flux, gradients, heat_residual, mixed_residual
-from pinn_thermal.core.problem import BoundaryPiece, InterfaceCloud, RegionSpec, ThermalProblem2D
+from pinn_thermal.core.problem import (
+    BoundaryPiece,
+    INTERFACE_MARGIN_FACTOR,
+    InterfaceCloud,
+    RegionSpec,
+    ThermalProblem2D,
+)
+from pinn_thermal.core.shapes import ANNULUS_LOG_RATIO_THRESHOLD
 
 DEFAULT_WEIGHTS: dict[str, float] = {
     "pde": 1.0,
@@ -126,6 +134,9 @@ class PhysicsObjective:
         focus_surfaces: bool = True,
         initial_fraction: float | None = None,
         use_cuda_streams: bool = True,
+        area_quadrature: bool = False,
+        corner_attenuation_beta: float = 0.0,
+        dtn_farfield_sides: tuple[str, ...] | list[str] = (),
     ) -> None:
         self.model = model
         self.problem = problem = model.problem
@@ -135,6 +146,20 @@ class PhysicsObjective:
         self.focus_surfaces = bool(focus_surfaces)
         if focus_criterion not in FOCUS_CRITERIA:
             raise ValueError(f"focus_criterion debe ser uno de {FOCUS_CRITERIA}.")
+        self.area_quadrature = bool(area_quadrature)
+        self.corner_attenuation_beta = float(corner_attenuation_beta)
+        if not np.isfinite(self.corner_attenuation_beta) or self.corner_attenuation_beta < 0.0:
+            raise ValueError("corner_attenuation_beta debe ser finito y >= 0.0.")
+        dtn_sides = tuple(str(s).strip().lower() for s in dtn_farfield_sides)
+        invalid_dtn = [s for s in dtn_sides if s not in ("left", "right", "bottom", "top")]
+        if invalid_dtn:
+            raise ValueError(f"Lados inválidos en dtn_farfield_sides: {invalid_dtn}.")
+        self.dtn_farfield_sides: tuple[str, ...] = dtn_sides
+        self._incompatible_corners: tuple[tuple[float, float], ...] = (
+            problem.incompatible_dirichlet_robin_corners() if self.corner_attenuation_beta > 0.0 else ()
+        )
+        x0_b, x1_b, y0_b, y1_b = problem.bounds
+        self._corner_length_scale: float = max(0.05 * min(x1_b - x0_b, y1_b - y0_b), 1e-6)
 
         self.counts = {r.id: (int(n_interior) if r.kind == "soil" else int(n_layer)) for r in problem.regions}
         if initial_fraction is not None and (not np.isfinite(initial_fraction) or not 0.0 < initial_fraction <= 1.0):
@@ -223,9 +248,23 @@ class PhysicsObjective:
         self._stream_surf: Any = None
         self._parallel_executor: ThreadPoolExecutor | None = None
         self._disjoint_region_params: bool = self._check_disjoint_region_params()
+        self._cable_region_groups: tuple[tuple[int, ...], ...] = tuple(
+            tuple(int(layer.region_id) for layer in cable.layers)
+            for cable in problem.cable_layout
+            if cable.layers
+        )
 
         self._rebuild_interior_cache()
         self._rebuild_surface_cache()
+
+    def _energy_loss_from_balance(self, balance_vec: torch.Tensor) -> torch.Tensor:
+        """Balance energético regional, por cada cable completo y global de frontera externa."""
+        inv_p = 1.0 / max(float(self.problem.power_scale), 1e-12)
+        loss = ((balance_vec * inv_p) ** 2).sum() + (balance_vec.sum() * inv_p) ** 2
+        for group in self._cable_region_groups:
+            cable_bal = sum(balance_vec[rid] for rid in group)
+            loss = loss + (cable_bal * inv_p) ** 2
+        return loss
 
     def _check_disjoint_region_params(self) -> bool:
         """Verifica si cada región posee subredes y sesgos disjuntos para ``backward()`` paralelo."""
@@ -313,7 +352,7 @@ class PhysicsObjective:
                 and len(nets) == 1
                 and len(offs) == n_reg
                 and not model.mixed
-                and model.input_normalization in ("region_coordinates", "unit_box_v1")
+                and model.input_normalization in ("region_coordinates", "unit_box_v1", "trench_conformal")
                 and (kind != "cusp_region_scaled" or hasattr(model, "_length_scale"))
             ):
                 lins = _linear_layers(nets[0])
@@ -322,6 +361,75 @@ class PhysicsObjective:
             return None
 
         return None
+
+    def _compute_region_interior_weights(self, region: RegionSpec, xy: torch.Tensor) -> torch.Tensor | None:
+        """Pesos de cuadratura por área/Jacobiano y atenuación d_esquina^beta (media unitaria)."""
+        use_corner = self.corner_attenuation_beta > 0.0 and bool(self._incompatible_corners)
+        if (not self.area_quadrature and not use_corner) or len(xy) == 0:
+            return None
+
+        w = xy.new_ones((len(xy), 1))
+        if self.area_quadrature:
+            s = region.shape
+            if (
+                s.shape_type == "annulus"
+                and self.sampling == "mixed"
+                and (float(s.outer_radius_m) / float(s.inner_radius_m)) > ANNULUS_LOG_RATIO_THRESHOLD  # type: ignore[attr-defined]
+            ):
+                ri, ro = float(s.inner_radius_m), float(s.outer_radius_m)  # type: ignore[attr-defined]
+                center = xy.new_tensor(s.center).unsqueeze(0)  # type: ignore[attr-defined]
+                diff = xy[:, :2] - center
+                r2 = (diff * diff).sum(dim=1, keepdim=True).clamp_min(ri * ri)
+                inv_den = (ro * ro - ri * ri) / (2.0 * math.log(ro / ri))
+                w_area = (1.0 / (0.5 + 0.5 * inv_den / r2)).clamp_min(1e-6).pow(0.5).clamp(0.25, 2.5)
+                w = w * w_area
+            elif s.shape_type == "rectangle" and self.problem.source_disks and (self.sampling == "mixed" or self.focused):
+                x0, x1, y0, y1 = self.problem.bounds
+                dom_area = max((x1 - x0) * (y1 - y0), 1e-12)
+                anchors = (
+                    [(c.center, float(c.radius)) for c in self.problem.cable_layout]
+                    if self.problem.cable_layout
+                    else [(tuple(d.center), float(d.radius_m)) for d in self.problem.source_disks]  # type: ignore[attr-defined]
+                )
+                max_r = max((r for _, r in anchors), default=0.0)
+                area_ratio = dom_area / max(math.pi * max_r * max_r, 1e-12)
+                if self.focused or area_ratio > 60000.0:
+                    a_reg = max(float(self.problem.areas.get(region.id, dom_area)), 1e-12)
+                    frac_uni = 0.5 if self.focused else 0.6
+                    frac_log = 1.0 - frac_uni
+                    span_dom = max(x1 - x0, y1 - y0, 1.0)
+                    margin_log = s.interior_margin(span_dom, INTERFACE_MARGIN_FACTOR)
+                    r_max = max(0.5 * min(x1 - x0, y1 - y0), 4.0 * max_r)
+                    centers = xy.new_tensor([a[0] for a in anchors]).unsqueeze(0)
+                    r_lo_arr = xy.new_tensor([[max(a[1] + margin_log, 1e-6) for a in anchors]])
+                    r_hi_arr = torch.clamp(r_lo_arr * 1.5, min=r_max)
+                    log_span = torch.log(r_hi_arr / r_lo_arr).clamp_min(1e-6)
+                    diff = xy[:, None, :2] - centers
+                    r2 = (diff * diff).sum(dim=2).clamp(min=r_lo_arr * r_lo_arr, max=r_hi_arr * r_hi_arr)
+                    p_log = (1.0 / (2.0 * math.pi * r2 * log_span)).mean(dim=1, keepdim=True)
+                    p_mix = (frac_uni / a_reg) + frac_log * p_log
+                    w_area = ((1.0 / a_reg) / p_mix.clamp_min(1e-18)).clamp_min(1e-6).pow(0.5).clamp(0.25, 2.5)
+                    w = w * w_area
+
+        if use_corner:
+            corners_t = xy.new_tensor(self._incompatible_corners).unsqueeze(0)
+            diff_c = xy[:, None, :2] - corners_t
+            d_c = torch.sqrt((diff_c * diff_c).sum(dim=2).clamp_min(1e-24))
+            att = torch.tanh(d_c / self._corner_length_scale).clamp_min(1e-4).pow(self.corner_attenuation_beta)
+            w = w * att.prod(dim=1, keepdim=True)
+
+        return (w / w.mean().clamp_min(1e-12)).detach()
+
+    def _surface_corner_weights(self, xy: torch.Tensor) -> torch.Tensor | None:
+        """Atenuación normalizada en piezas de frontera próximas a esquinas Dirichlet-Robin incompatibles."""
+        if self.corner_attenuation_beta <= 0.0 or not self._incompatible_corners or len(xy) == 0:
+            return None
+        corners_t = xy.new_tensor(self._incompatible_corners).unsqueeze(0)
+        diff_c = xy[:, None, :2] - corners_t
+        d_c = torch.sqrt((diff_c * diff_c).sum(dim=2).clamp_min(1e-24))
+        att = torch.tanh(d_c / self._corner_length_scale).clamp_min(1e-4).pow(self.corner_attenuation_beta)
+        w = att.prod(dim=1, keepdim=True)
+        return (w / w.mean().clamp_min(1e-12)).detach()
 
     def _rebuild_interior_cache(self) -> None:
         """Reconstruye los tensores interiores contiguos y segmentos de conductividad constante."""
@@ -340,6 +448,9 @@ class PhysicsObjective:
         inv_div_parts: list[torch.Tensor] = []
         inv_flux_parts: list[torch.Tensor] = []
         inv_count_parts: list[torch.Tensor] = []
+        quad_w_parts: list[torch.Tensor] = []
+        quad_w_dict: dict[int, torch.Tensor] = {}
+        has_any_quad_w = False
         slices: list[tuple[RegionSpec, int, int]] = []
         const_k_dict: dict[int, torch.Tensor] = {}
         k_runs: list[tuple[bool, RegionSpec | None, int, int, torch.Tensor | None]] = []
@@ -363,6 +474,14 @@ class PhysicsObjective:
             xy_parts.append(xy_r)
             src_parts.append(src_r)
             rid_parts.append(torch.full((n_r,), region.id, dtype=torch.long, device=device))
+
+            w_r = self._compute_region_interior_weights(region, xy_r)
+            if w_r is not None:
+                has_any_quad_w = True
+                quad_w_dict[region.id] = w_r
+                quad_w_parts.append(w_r)
+            else:
+                quad_w_parts.append(torch.ones((n_r, 1), dtype=dtype, device=device))
 
             scales = self._region_scales[region.id]
             inv_div_parts.append(torch.full((n_r, 1), 1.0 / float(scales["divergence"]), dtype=dtype, device=device))
@@ -389,11 +508,13 @@ class PhysicsObjective:
         self._int_slices = tuple(slices)
         self._int_const_k_dict = const_k_dict
         self._int_k_segments = tuple(k_runs)
+        self._int_quad_weights_dict = quad_w_dict
         if xy_parts:
             self._int_xy = torch.cat(xy_parts, dim=0).detach().clone().requires_grad_(True)
             self._int_src = torch.cat(src_parts, dim=0).detach()
             self._int_rids = torch.cat(rid_parts, dim=0)
             self._int_inv_div = torch.cat(inv_div_parts, dim=0)
+            self._int_quad_weights = torch.cat(quad_w_parts, dim=0) if has_any_quad_w else None
             self._int_inv_flux = torch.cat(inv_flux_parts, dim=0) if self.model.mixed else None
             self._int_inv_counts = torch.cat(inv_count_parts, dim=0) if self.model.mixed else None
             self._int_const_k_all = (
@@ -406,6 +527,7 @@ class PhysicsObjective:
             self._int_src = torch.empty((0, 1), dtype=dtype, device=device)
             self._int_rids = torch.empty((0,), dtype=torch.long, device=device)
             self._int_inv_div = torch.empty((0, 1), dtype=dtype, device=device)
+            self._int_quad_weights = None
             self._int_inv_flux = torch.empty((0, 1), dtype=dtype, device=device) if self.model.mixed else None
             self._int_inv_counts = torch.empty((0, 1), dtype=dtype, device=device) if self.model.mixed else None
             self._int_const_k_all = torch.empty((0, 1), dtype=dtype, device=device) if self._all_const_k_interior else None
@@ -521,10 +643,19 @@ class PhysicsObjective:
                 idx_seg = torch.arange(start_p, start_p + n_pts, dtype=torch.long, device=device)
                 inv_cnt_t = p_inv_count_parts[-1]
                 inv_sc_t = p_inv_scale_parts[-1]
-                if bc["type"] == "dirichlet":
+                corner_w = self._surface_corner_weights(xy_t)
+                bc_cnt_t = inv_cnt_t if corner_w is None else (inv_cnt_t * corner_w)
+                if piece.side in self.dtn_farfield_sides and problem.domain_shape == "rectangle":
+                    h_dtn, t_inf_dtn = problem.dtn_farfield_admittance(piece.side, xy_t, n_t)
+                    rob_idx.append(idx_seg)
+                    rob_targets.append(t_inf_dtn.to(device=device, dtype=dtype).detach())
+                    rob_h.append(h_dtn.to(device=device, dtype=dtype).detach())
+                    rob_inv_scale.append(inv_sc_t)
+                    rob_inv_counts.append(bc_cnt_t)
+                elif bc["type"] == "dirichlet":
                     dir_idx.append(idx_seg)
                     dir_targets.append(bc["value"](xy_t).to(device=device, dtype=dtype).detach())
-                    dir_inv_counts.append(inv_cnt_t)
+                    dir_inv_counts.append(bc_cnt_t)
                 elif bc["type"] == "neumann":
                     neu_idx.append(idx_seg)
                     neu_targets.append(bc["value"](xy_t).to(device=device, dtype=dtype).detach())
@@ -535,7 +666,7 @@ class PhysicsObjective:
                     rob_targets.append(bc["T_inf"](xy_t).to(device=device, dtype=dtype).detach())
                     rob_h.append(torch.full((n_pts, 1), float(bc["h"]), dtype=dtype, device=device))
                     rob_inv_scale.append(inv_sc_t)
-                    rob_inv_counts.append(inv_cnt_t)
+                    rob_inv_counts.append(bc_cnt_t)
 
         self._n_piece_pts = n_piece_pts
         if n_piece_pts > 0:
@@ -745,10 +876,23 @@ class PhysicsObjective:
             focused_count = min(len(base.xy) // 2, len(group.xy))
             selected = np.argsort(-score)[:focused_count]
             uniform_count = len(base.xy) - focused_count
-            sel_xy = np.vstack([group.xy[selected], base.xy[:uniform_count]])
-            sel_normal = np.vstack([group.normal[selected], base.normal[:uniform_count]])
+            if uniform_count > 0:
+                u_idx = np.linspace(0, len(base.xy) - 1, uniform_count, dtype=int)
+                u_xy = base.xy[u_idx]
+                u_norm = base.normal[u_idx]
+            else:
+                u_idx = np.empty((0,), dtype=int)
+                u_xy = np.empty((0, base.xy.shape[1]), dtype=base.xy.dtype)
+                u_norm = np.empty((0, base.normal.shape[1]), dtype=base.normal.dtype)
+            sel_xy = np.vstack([group.xy[selected], u_xy])
+            sel_normal = np.vstack([group.normal[selected], u_norm])
             if kind == "face":
-                sel_right = np.vstack([self._right_xy(group)[selected], self._right_xy(base)[:uniform_count]])
+                u_right = (
+                    self._right_xy(base)[u_idx]
+                    if uniform_count > 0
+                    else np.empty((0, base.xy.shape[1]), dtype=base.xy.dtype)
+                )
+                sel_right = np.vstack([self._right_xy(group)[selected], u_right])
                 surf = replace(base, xy=sel_xy, normal=sel_normal, xy_right=sel_right)
                 result.append(self._surface_entry(kind, surf, sel_xy, sel_normal, sel_right))
             else:
@@ -879,7 +1023,10 @@ class PhysicsObjective:
             return model.field(problem.regions[0], xy)
 
         feats = problem.coordinates_global_batched(
-            xy, rids, unit_box=(model.input_normalization == "unit_box_v1")
+            xy,
+            rids,
+            unit_box=(model.input_normalization == "unit_box_v1"),
+            mode=model.input_normalization,
         )
         if mode == "cusp_region_scaled":
             cusp = problem.level_sets(xy).abs() / model._length_scale  # type: ignore[attr-defined]
@@ -1010,7 +1157,7 @@ class PhysicsObjective:
                 + self.weights["interface_flux"] * surf_parts["interface_flux"]
             )
         else:
-            surf_parts["energy"] = ((balance_vec / self.problem.power_scale) ** 2).sum()
+            surf_parts["energy"] = self._energy_loss_from_balance(balance_vec)
             if self.exact_constraints:
                 surf_total_weighted = (
                     self.weights["energy"] * surf_parts["energy"]
@@ -1061,6 +1208,8 @@ class PhysicsObjective:
                     residual_all = heat_residual(T_int, self._int_xy, k_int, self._int_src)
 
                 r2_all = (residual_all * self._int_inv_div) ** 2
+                if self._int_quad_weights is not None:
+                    r2_all = r2_all * self._int_quad_weights
                 for region, start, end in self._int_slices:
                     r2_reg = r2_all[start:end]
                     reg_mean = zero if r2_reg.numel() == 0 else torch.mean(r2_reg)
@@ -1097,6 +1246,9 @@ class PhysicsObjective:
                 else:
                     residual = heat_residual(T, xy, k, self.sources[region.id])
                 r2 = (residual / scales["divergence"]) ** 2
+                wq = self._int_quad_weights_dict.get(region.id)
+                if wq is not None:
+                    r2 = r2 * wq
                 reg_mean = zero if r2.numel() == 0 else torch.mean(r2)
                 region_pde[region.name] = reg_mean
                 pde_sum = pde_sum + reg_mean
@@ -1196,6 +1348,9 @@ class PhysicsObjective:
             else:
                 residual = heat_residual(T, xy, k, self.sources[region.id])
             r2 = (residual / scales["divergence"]) ** 2
+            wq = self._int_quad_weights_dict.get(region.id)
+            if wq is not None:
+                r2 = r2 * wq
             reg_mean = torch.mean(r2)
             reg_pde[region.name] = reg_mean.detach()
             pde_sum = pde_sum + reg_mean
@@ -1233,6 +1388,9 @@ class PhysicsObjective:
         else:
             residual = heat_residual(T, xy, k, src)
         r2 = (residual / scales["divergence"]) ** 2
+        wq = self._int_quad_weights_dict.get(region.id)
+        if wq is not None:
+            r2 = r2 * wq[start:end]
         pde_part = torch.sum(r2) * inv_n
         weighted = self.weights["pde"] * pde_part + self.weights["constitutive"] * int_const
         return weighted, pde_part.detach(), int_const.detach()

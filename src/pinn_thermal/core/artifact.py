@@ -342,6 +342,7 @@ class SolutionArtifact:
                     grid_nx=int(src_cfg.get("fbpinn_grid_nx", 2)),
                     grid_ny=int(src_cfg.get("fbpinn_grid_ny", 2)),
                     overlap=float(src_cfg.get("fbpinn_overlap", 0.25)),
+                    trench_zoom=bool(src_cfg.get("fbpinn_trench_zoom", False)),
                     trace_parameterization=src_cfg.get("trace_parameterization", "standard"),
                     soil_envelope_gain=float(src_cfg.get("soil_envelope_gain", 1.0)),
                 ).to(device=dev, dtype=dtype)
@@ -356,6 +357,7 @@ class SolutionArtifact:
                     grid_nx=int(config.get("fbpinn_grid_nx", 2)),
                     grid_ny=int(config.get("fbpinn_grid_ny", 2)),
                     overlap=float(config.get("fbpinn_overlap", 0.25)),
+                    trench_zoom=bool(config.get("fbpinn_trench_zoom", False)),
                     trace_parameterization=config.get("trace_parameterization", "standard"),
                     soil_envelope_gain=float(config.get("soil_envelope_gain", 1.0)),
                 ).to(device=dev, dtype=dtype)
@@ -377,6 +379,7 @@ class SolutionArtifact:
                     grid_nx=int(config.get("fbpinn_grid_nx", 2)),
                     grid_ny=int(config.get("fbpinn_grid_ny", 2)),
                     overlap=float(config.get("fbpinn_overlap", 0.25)),
+                    trench_zoom=bool(config.get("fbpinn_trench_zoom", False)),
                     trace_parameterization=config.get("trace_parameterization", "standard"),
                     soil_envelope_gain=float(config.get("soil_envelope_gain", 1.0)),
                 ).to(device=dev, dtype=dtype)

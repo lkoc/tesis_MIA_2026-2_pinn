@@ -139,7 +139,7 @@ Q_j&=\frac{I_j^2R_{ef,j}(\bar T_{c,j})}{A_{c,j}}.
 \subsection{PROTOCOLO REPRODUCIBLE DE SELECCIÓN}
 \label{subsec:protocolo-pinn}
 
-La Tabla~\ref{tab:protocolo-corto} fija los elementos reproducibles del piloto. El piloto comparará arquitecturas compatibles con casos manufacturados y cables de alto contraste. Se conservarán las tres semillas de desarrollo y el mismo presupuesto por candidato. Cada estado será seleccionado por controles físicos, no por el error frente a FEM.
+La Tabla~\ref{tab:protocolo-corto} fija los elementos reproducibles del piloto. El piloto comparará bajo el mismo contrato de residuo fuerte arquitecturas fieles a los artículos fundacionales (M0, M1, M2 base, CUSP, DCSNN y FBPINN base), variantes afinadas al dominio (M0R y extensiones log-radiales) y las propuestas de arquitecturas físico-híbridas mejoradas (\textbf{CUSPR/CUSP\_EXACT} y \textbf{M1\_EXACT}), sobre casos manufacturados y cables de alto contraste. Se conservarán las tres semillas de desarrollo y el mismo presupuesto por candidato. Cada estado será seleccionado por controles físicos, no por el error frente a FEM.
 
 \begingroup\footnotesize
 \begin{table}[htbp]
@@ -152,10 +152,10 @@ La Tabla~\ref{tab:protocolo-corto} fija los elementos reproducibles del piloto. 
 \midrule
 Arquitectura & Comparar M0, M0R, M1, M2, CUSP, CUSPR, DCSNN, FBPINN, M1\_EXACT y CUSP\_EXACT. \\
 Red & Tres capas de 32 neuronas por subred, $\tanh$, precisión de 64 bits. \\
-Escalamiento & Coordenadas normalizadas y temperatura adimensionalizada. \\
-Colocación & Puntos interiores por subdominio, interfaces y contorno externo. \\
-Pérdidas & Ponderaciones físicas normalizadas; $w_d=0$ en F2--F4. \\
-Optimización & Adam \parencite{kingma2015adam} y L-BFGS \parencites{liu1989lbfgs}{byrd1995lbfgsb} con presupuestos y tolerancias registrados. \\
+Escalamiento & Coordenadas normalizadas (con mapeo conforme $C^\infty$ en zanjas grandes y soporte DtN) y temperatura adimensionalizada. \\
+Colocación & Puntos interiores mixtos/adaptativos por subdominio, interfaces y contorno externo con cuadratura por área efectiva. \\
+Pérdidas & Ponderaciones físicas normalizadas (atenuación en esquinas singulares Dirichlet--Robin); $w_d=0$ en F2--F4. \\
+Optimización & Adam \parencite{kingma2015adam}, NAdam/Muon o precondicionamiento ENGD y L-BFGS \parencites{liu1989lbfgs}{byrd1995lbfgsb} (con protocolo Multigrid de dos niveles en corridas largas). \\
 Semillas & Desarrollo: 7, 11 y 23. Confirmación: 101, 211, 307, 401 y 503. \\
 Selección & Menor máximo de residuos físicos normalizados sobre casos y semillas; nunca por error FEM. \\
 Congelamiento & Arquitectura, pesos, escalas, muestreo y presupuestos antes de F2--F4. \\
@@ -314,4 +314,4 @@ En VD4 se definirá ausencia de discrepancia relevante si $J_I\subseteq[-2\,\pct
 \label{proc:etapas-corto}
 \end{procedure}
 
-El Procedimiento~\ref{proc:etapas-corto} organiza en seis etapas: especificación, diseño y prototipo, verificación piloto, evaluación térmica, comparación de ampacidad y comunicación. Cada fase tendrá un producto y una puerta de decisión.
+El Procedimiento~\ref{proc:etapas-corto} organiza en seis etapas: especificación, diseño y prototipo, verificación piloto, evaluación térmica, comparación de ampacidad y comunicación. Cada fase tendrá un producto y una puerta de decisión. Mientras que las mejoras transversales compatibles con el residuo fuerte sin incrementar el catálogo de arquitecturas (mapeos conformes de zanja y fronteras DtN, cuadratura ponderada por área con atenuación en esquinas singulares y precondicionamiento ENGD/Multigrid de dos niveles) ya operan en el entrenador común, en la Etapa 6 de síntesis DSR se documentarán como opciones futuras las alternativas estructurales inspiradas en FEM (formulación variacional débil $H^1$, condensación analítica de capas delgadas y refinamiento adaptativo dinámico con capacidad local) junto con ablaciones opcionales mediante inicializadores híbridos discretos (desactivados por defecto en la campaña principal).

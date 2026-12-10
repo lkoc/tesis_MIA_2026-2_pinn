@@ -46,7 +46,7 @@ import torch
 from torch import nn
 
 from pinn_thermal.core.base_model import BasePINNModel, ModelMetadata, ModelRegistry, build_mlp
-from pinn_thermal.core.fields import evaluate_field_torch
+from pinn_thermal.core.fields import evaluate_field_numpy, evaluate_field_torch
 from pinn_thermal.core.problem import CableLayer, RegionSpec, ThermalProblem2D
 from pinn_thermal.models.baseline import M0GlobalPINN, M1SubdomainPINN
 from pinn_thermal.models.cusp import CuspRegionScaledPINN, _smootherstep
@@ -300,7 +300,16 @@ def _apply_exact_natural_bcs(
         x, y = xy[:, 0:1], xy[:, 1:2]
         phi_phys = {"left": x - x0, "right": x1 - x, "bottom": y - y0, "top": y1 - y}
         phi_norm = {"left": (x - x0) / dx, "right": (x1 - x) / dx, "bottom": (y - y0) / dy, "top": (y1 - y) / dy}
-        l_loc = {"left": 0.25 * dx, "right": 0.25 * dx, "bottom": 0.25 * dy, "top": 0.25 * dy}
+        l_loc: dict[str, float] = {"left": 0.25 * dx, "right": 0.25 * dx, "bottom": 0.25 * dy, "top": 0.25 * dy}
+        for s in m_sides:
+            bc_s = bounds[s]
+            if bc_s["type"] == "robin":
+                span_s = dx if s in ("left", "right") else dy
+                owners = side_owners.get(s, ())
+                k_s_ref = min(problem.k_ref[rid] for rid in owners) if owners else min(problem.k_ref.values())
+                h_val = float(bc_s.get("h_W_m2K", 0.0))
+                if h_val > 0.0:
+                    l_loc[s] = min(0.25 * span_s, max(0.05 * span_s, 0.25 * float(k_s_ref) / max(h_val, 1e-12)))
         psi_map = {
             s: max(l_loc[s], 1e-12) * torch.tanh(phi_phys[s] / max(l_loc[s], 1e-12))
             for s in m_sides
@@ -465,13 +474,52 @@ class ExactInterfaceCablePINN(BasePINNModel):
         self.soil_envelope_gain = float(soil_envelope_gain)
         self.harmonics = int(harmonics)
         self._side_owners = _side_owner_regions(problem)
-        self.exact_boundary = True
-        self.exact_constraints = True
+        shell_ids = {layer.region_id for cable in problem.cable_layout for layer in cable.layers}
+        self._soil_region_ids: tuple[int, ...] = tuple(r.id for r in problem.regions if r.id not in shell_ids)
+        self._multi_soil: bool = len(self._soil_region_ids) > 1
+        self._has_natural_bcs: bool = any(
+            cond["type"] in ("neumann", "robin") for cond in problem.doc["boundaries"].values()
+        )
+        self._all_unique_natural_owners: bool = all(
+            len(self._side_owners.get(s, ())) == 1
+            for s, cond in problem.doc["boundaries"].items()
+            if cond["type"] in ("neumann", "robin")
+        )
+        self._use_hard_natural_bcs: bool = not (
+            self._multi_soil and self._has_natural_bcs and not self._all_unique_natural_owners
+        )
+        self.exact_boundary = bool(self._use_hard_natural_bcs)
+        self.exact_constraints = bool(self._use_hard_natural_bcs)
+
+        x0, x1, y0, y1 = problem.bounds
+        dx_dom = max(x1 - x0, 1e-12)
+        dy_dom = max(y1 - y0, 1e-12)
+        self._soil_cusp_planes: tuple[tuple[int, float, float], ...] = tuple(
+            (int(ax), float(pos), 1.0 / (dx_dom if int(ax) == 0 else dy_dom))
+            for ax, pos in zip(problem._ls_plane_axes, problem._ls_plane_pos)
+        )
+        self._soil_amplitude: float = (
+            max(float(problem.amplitude(problem.regions[rid], "region")) for rid in self._soil_region_ids)
+            if self._soil_region_ids
+            else float(problem.T_scale)
+        )
 
         self.networks = nn.ModuleList()
         for region in problem.regions:
-            in_features = problem.input_size(region, "region")
-            self.networks.append(build_mlp(in_features, self.width, self.depth, 1, self.activation))
+            if self._multi_soil and region.id not in shell_ids:
+                self.networks.append(nn.Identity())
+            else:
+                in_features = problem.input_size(region, "region")
+                self.networks.append(build_mlp(in_features, self.width, self.depth, 1, self.activation))
+        if self._multi_soil:
+            soil_in = 2 + len(problem.source_disks) + len(self._soil_cusp_planes)
+            self.soil_network: nn.Module | None = build_mlp(soil_in, self.width, self.depth, 1, self.activation)
+            last_soil = self.soil_network[-1]
+            if isinstance(last_soil, nn.Linear):
+                with torch.no_grad():
+                    last_soil.weight.mul_(0.05)
+        else:
+            self.soil_network = None
 
         # Precomputar metadatos geométricos y de trazas por capa y cable
         self._layer_by_region: dict[int, CableLayer] = {}
@@ -626,10 +674,12 @@ class ExactInterfaceCablePINN(BasePINNModel):
 
         for region in problem.regions:
             if region.id not in self._layer_by_region:
-                last = self.networks[region.id][-1]
-                if isinstance(last, nn.Linear):
-                    with torch.no_grad():
-                        last.weight.mul_(0.05)
+                net = self.networks[region.id]
+                if isinstance(net, nn.Sequential) and len(net) > 0:
+                    last = net[-1]
+                    if isinstance(last, nn.Linear):
+                        with torch.no_grad():
+                            last.weight.mul_(0.05)
 
         n_cab = len(cab_centers)
         dx_dom = max(x1 - x0, 1e-12)
@@ -813,8 +863,11 @@ class ExactInterfaceCablePINN(BasePINNModel):
         dy_dom = max(y1 - y0, 1e-12)
 
         def _soil_dirichlet_base(pts: torch.Tensor) -> torch.Tensor:
-            feats = self.input_coordinates(region, pts)
-            raw_pts = self.networks[region.id](feats)
+            if self._multi_soil and self.soil_network is not None:
+                raw_pts = self.soil_network(self._soil_features(pts))
+            else:
+                feats = self.input_coordinates(region, pts)
+                raw_pts = self.networks[region.id](feats)
             g_d, d_d = _boundary_lift_and_distance(self.problem, pts)
             diff = pts[:, None, :2] - centers
             r_all = torch.linalg.vector_norm(diff, dim=2).clamp_min(1e-12)
@@ -876,7 +929,11 @@ class ExactInterfaceCablePINN(BasePINNModel):
                 ).sum(dim=1, keepdim=True)
 
             cable_bubble = torch.tanh(eta).prod(dim=1, keepdim=True)
-            return base_pts + amplitude * d_d * cable_bubble * raw_pts
+            amp_soil = self._soil_amplitude if self._multi_soil else amplitude
+            return base_pts + amp_soil * d_d * cable_bubble * raw_pts
+
+        if not self._use_hard_natural_bcs:
+            return _soil_dirichlet_base(xy), None
 
         r_xy = torch.linalg.vector_norm(xy[:, None, :2] - centers, dim=2)
         cable_zero = (((r_xy - radii) / self._dom_span) ** 2).prod(dim=1, keepdim=True)
@@ -890,6 +947,25 @@ class ExactInterfaceCablePINN(BasePINNModel):
             interior_zero_factor=cable_zero,
         )
         return temp, None
+
+    def _soil_features(self, pts: torch.Tensor) -> torch.Tensor:
+        parts = [
+            self.problem.normalized_xy(pts, mode=self.input_normalization),
+            *self.problem._source_distance_features(pts, self.problem.bounds),
+        ]
+        for axis, pos, inv_span in self._soil_cusp_planes:
+            parts.append(torch.abs(pts[:, axis:axis + 1] - pos) * inv_span)
+        return torch.cat(parts, dim=1)
+
+    def subnetwork_map(self) -> dict[str, nn.Module]:
+        if not self._multi_soil or self.soil_network is None:
+            return super().subnetwork_map()
+        mapping: dict[str, nn.Module] = {
+            f"region:{self.problem.regions[rid].name}": self.networks[rid]
+            for rid in sorted(self._layer_meta)
+        }
+        mapping["soil_shared"] = self.soil_network
+        return mapping
 
 
 class ExactBoundaryPINN(BasePINNModel):
@@ -927,7 +1003,12 @@ class ExactBoundaryPINN(BasePINNModel):
         )
         is_globally_continuous = isinstance(base_model, (M0GlobalPINN, CuspRegionScaledPINN))
         self._use_hard_natural_bcs = not (
-            is_globally_continuous and self._has_natural_bcs and not self._all_unique_natural_owners
+            is_globally_continuous
+            and self._has_natural_bcs
+            and (
+                not self._all_unique_natural_owners
+                or _has_unsafe_hard_natural_bcs(problem, base_model, self._side_owners)
+            )
         )
         self.exact_boundary = bool(self._use_hard_natural_bcs)
         # Solo elimina pérdidas de interfaz cuando es dominio de región única (sin interfaces)
@@ -958,6 +1039,55 @@ class ExactBoundaryPINN(BasePINNModel):
         return getattr(self.base_model, "offsets", None)
 
 
+def _has_unsafe_hard_natural_bcs(
+    problem: ThermalProblem2D,
+    base_model: BasePINNModel,
+    side_owners: dict[str, tuple[int, ...]],
+) -> bool:
+    """Detecta esquinas Dirichlet-Robin incompatibles o zanjas multiescala extremas."""
+    if problem.domain_shape != "rectangle":
+        return False
+    bounds = problem.doc["boundaries"]
+    x0, x1, y0, y1 = problem.bounds
+    corners = (
+        ("bottom", "left", float(x0), float(y0)),
+        ("bottom", "right", float(x1), float(y0)),
+        ("top", "left", float(x0), float(y1)),
+        ("top", "right", float(x1), float(y1)),
+    )
+    for s1, s2, cx_c, cy_c in corners:
+        b1, b2 = bounds[s1], bounds[s2]
+        if {b1["type"], b2["type"]} == {"dirichlet", "robin"}:
+            d_bc = b1 if b1["type"] == "dirichlet" else b2
+            r_bc = b1 if b1["type"] == "robin" else b2
+            px = np.array([cx_c], dtype=float)
+            py = np.array([cy_c], dtype=float)
+            t_dir = float(evaluate_field_numpy(d_bc["value"], px, py)[0])
+            t_inf = float(evaluate_field_numpy(r_bc["T_inf_C"], px, py)[0])
+            if abs(t_dir - t_inf) > 0.5:
+                return True
+    if isinstance(base_model, CuspRegionScaledPINN) and problem.cable_layout:
+        span = max(float(x1 - x0), float(y1 - y0), 1e-12)
+        min_ed = min(
+            min(
+                float(c.center[0] - x0),
+                float(x1 - c.center[0]),
+                float(c.center[1] - y0),
+                float(y1 - c.center[1]),
+            )
+            for c in problem.cable_layout
+        )
+        max_bi = 0.0
+        for side, cond in bounds.items():
+            if cond["type"] == "robin":
+                owners = side_owners.get(side, ())
+                k_side = min(problem.k_ref[rid] for rid in owners) if owners else min(problem.k_ref.values())
+                max_bi = max(max_bi, float(cond.get("h_W_m2K", 0.0)) * span / max(float(k_side), 1e-12))
+        if (span / max(min_ed, 1e-12)) > 8.0 and max_bi > 50.0:
+            return True
+    return False
+
+
 class ExactCorrectorPINN(ExactBoundaryPINN):
     """Variante exacta orientada a familias continuas globales (``M0_EXACT``, ``CUSP_EXACT``, etc.)."""
 
@@ -985,7 +1115,12 @@ class ExactCorrectorPINN(ExactBoundaryPINN):
         # globalmente continuas se delega la imposición natural a PhysicsObjective (manteniendo
         # Dirichlet externo y [T]=0 exactos en el ansatz).
         self._use_hard_natural_bcs = not (
-            is_globally_continuous and self._has_natural_bcs and not self._all_unique_natural_owners
+            is_globally_continuous
+            and self._has_natural_bcs
+            and (
+                not self._all_unique_natural_owners
+                or _has_unsafe_hard_natural_bcs(problem, base_model, self._side_owners)
+            )
         )
         self.exact_boundary = bool(self._use_hard_natural_bcs)
         self.exact_constraints = bool(is_globally_continuous and self._use_hard_natural_bcs)

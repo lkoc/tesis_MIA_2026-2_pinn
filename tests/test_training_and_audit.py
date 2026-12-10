@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import json
 import math
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 from pinn_thermal.core.ampacity import AmpacitySolver
@@ -182,4 +184,98 @@ def test_interface_flux_continuity_enforced_in_objective(cable_problem: ThermalP
     )
     assert obj_exact_energy.weights["interface_flux"] == pytest.approx(DEFAULT_WEIGHTS["interface_flux"])
     assert obj_exact_energy.weights["energy"] == pytest.approx(100.0)
+
+
+def test_lbfgs_log_every_override(tmp_path: Path, mms_problem: ThermalProblem2D) -> None:
+    """Verifica que lbfgs_log_every parametriza la cadencia de registro/avance en L-BFGS."""
+    default_cfg = TrainConfig(log_every=50)
+    assert default_cfg.lbfgs_log_every is None
+
+    cfg = TrainConfig(
+        adam_steps=2,
+        lbfgs_steps=25,
+        lbfgs_iterations=2,
+        log_every=50,
+        lbfgs_log_every=10,
+        width=12,
+        depth=2,
+        device="cpu",
+        dtype="float32",
+        points={"n_interior": 32, "n_layer": 16, "n_face": 12, "n_boundary": 12},
+        full_audit=False,
+    )
+    logged_lbfgs: list[int] = []
+    art = PINNTrainer(cfg).train(
+        mms_problem,
+        "M0",
+        tmp_path / "run_lbfgs_log",
+        on_log=lambda row, _m: logged_lbfgs.append(int(row["step"])) if row.get("phase") == "lbfgs" else None,
+        overwrite=True,
+    )
+    lbfgs_steps = [int(r["step"]) for r in art.result["history"] if r.get("phase") == "lbfgs"]
+    assert lbfgs_steps == [2, 12, 22, 26]
+    assert logged_lbfgs == [2, 12, 22, 26]
+
+
+def test_ampacity_warm_start_clears_initializer_and_survives_nan(tmp_path: Path) -> None:
+    """Evita conflicto warm_start + rbf_readout y reintenta si una evaluación de ampacidad diverge."""
+    from pinn_thermal.core.problem import load_problem
+
+    prob = load_problem(Path(__file__).resolve().parents[1] / "cases" / "thesis_curated" / "xlpe_discrete_layers" / "problem.json")
+    solver = AmpacitySolver(
+        R20_ohm_m=2.0e-4,
+        target_temp_C=90.0,
+        relaxation=0.8,
+        max_iters=2,
+        coupling_tol_K=2.0,
+        source_tol_rel=0.1,
+        max_coupling_iters=15,
+        method="newton",
+        fd_rel_step=0.02,
+        bisection_temp_tol_K=1.0,
+    )
+    pts_small = {"n_interior": 64, "n_layer": 32, "n_face": 24, "n_boundary": 24}
+
+    # Caso 1: reproduce initializer="rbf_readout" + adam_steps=0 con warm_start en eval_002+
+    cfg_rbf = TrainConfig(
+        adam_steps=0,
+        lbfgs_steps=3,
+        lbfgs_iterations=3,
+        width=16,
+        depth=2,
+        device="cpu",
+        points=pts_small,
+        initializer="rbf_readout",
+        initializer_settings={"n_per_region": 48, "stencil_size": 12},
+        divergence_stop={"patience": 3, "max_loss": 1e5, "check_every_adam": 50},
+        full_audit=False,
+    )
+    res_rbf = solver.solve_with_pinn(
+        prob, architecture="M1_EXACT", config=cfg_rbf, work_dir=tmp_path / "amp_rbf", initial_upper_A=480.0
+    )
+    assert np.isfinite(res_rbf.I_mid_A) and np.isfinite(res_rbf.Tmax_at_mid_C)
+    # En eval_002 debe desactivarse initializer al haber warm_start_from
+    eval2_cfg = json.loads((tmp_path / "amp_rbf" / "eval_002" / "result.json").read_text(encoding="utf-8-sig"))["config"]
+    assert eval2_cfg.get("warm_start_from") is not None
+    assert eval2_cfg.get("initializer") is None
+
+    # Caso 2: configuración limpia por defecto de NB04 (initializer=None, adam_steps=20)
+    cfg_clean = TrainConfig(
+        adam_steps=20,
+        lbfgs_steps=3,
+        lbfgs_iterations=3,
+        width=16,
+        depth=2,
+        device="cpu",
+        points=pts_small,
+        initializer=None,
+        divergence_stop={"patience": 3, "max_loss": 1e5, "check_every_adam": 50},
+        full_audit=False,
+    )
+    res_clean = solver.solve_with_pinn(
+        prob, architecture="M1_EXACT", config=cfg_clean, work_dir=tmp_path / "amp_clean", initial_upper_A=480.0
+    )
+    assert np.isfinite(res_clean.I_mid_A) and np.isfinite(res_clean.Tmax_at_mid_C)
+
+
 

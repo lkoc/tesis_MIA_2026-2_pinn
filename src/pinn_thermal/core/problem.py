@@ -365,6 +365,11 @@ class ThermalProblem2D:
         self._has_affine_reg: bool = bool(np.any(self._reg_shape_code <= 1))
         self._has_ann_lin_reg: bool = bool(np.any(self._reg_shape_code == 2))
         self._has_ann_log_reg: bool = bool(np.any(self._reg_shape_code == 3))
+        self._reg_is_soil_rect: np.ndarray = np.asarray(
+            [r.shape.shape_type == "rectangle" and r.kind == "soil" for r in self.regions],
+            dtype=bool,
+        )
+        self._trench_conf_cache: dict[tuple[float, float, float, float], dict[str, Any]] = {}
         self._coord_tensor_cache: dict[tuple[Any, Any], dict[str, Any]] = {}
 
     @classmethod
@@ -465,15 +470,10 @@ class ThermalProblem2D:
         if self.family != "cable" or not self.cable_layout or self.domain_shape != "rectangle":
             return False
         shell_regions = {layer.region_id for cable in self.cable_layout for layer in cable.layers}
-        full_bounds = list(self.bounds)
-        backgrounds = [
-            r.id
-            for r in self.regions
-            if r.shape.shape_type == "rectangle"
-            and list(r.shape.bounds) == full_bounds  # type: ignore[attr-defined]
-            and r.id not in shell_regions
-        ]
-        return len(backgrounds) == 1 and len(shell_regions) + len(backgrounds) == len(self.regions)
+        non_shell = [r for r in self.regions if r.id not in shell_regions]
+        if not non_shell:
+            return False
+        return all(r.kind == "soil" and r.shape.shape_type == "rectangle" for r in non_shell)
 
     def _exact_cable_areas(self) -> dict[int, float]:
         if self.family != "cable" or not self.cable_layout or self.domain_shape != "rectangle":
@@ -611,8 +611,6 @@ class ThermalProblem2D:
 
     def _temperature_scale(self) -> float:
         """Escala térmica de referencia con respaldo conductivo Neher-McGrath / Carslaw-Jaeger."""
-        if "temperature_scale_K" in self.doc:
-            return float(self.doc["temperature_scale_K"])
         levels = [v for v in (self._reference_on_side(s) for s in self.doc["boundaries"]) if v is not None]
         boundary_span = max(np.max(v) - self.T_ref for v in levels) if levels else 0.0
         source_rise = 0.0
@@ -640,8 +638,15 @@ class ThermalProblem2D:
             )
             source_rise = cable_drop + soil_drop
         if not levels and source_rise <= 0.0:
-            return 50.0
-        return float(max(1.0, boundary_span, source_rise))
+            auto_scale = 50.0
+        else:
+            auto_scale = float(max(1.0, boundary_span, source_rise))
+        if "temperature_scale_K" in self.doc:
+            explicit = float(self.doc["temperature_scale_K"])
+            if source_rise > 5.0 and explicit < 0.1 * source_rise:
+                return auto_scale
+            return explicit
+        return auto_scale
 
     # ------------------------------------------------------------------
     # Superficie geométrica y evaluación NumPy (torch-free)
@@ -743,6 +748,49 @@ class ThermalProblem2D:
             pts_log = self.sample_region_interior(reg, n_log, gen, policy="log_radial")
             pts = np.vstack([pts_uni, pts_log])
             return pts[gen.permutation(len(pts))]
+
+        if policy == "mixed" and reg.shape.shape_type == "rectangle" and self.source_disks:
+            x0, x1, y0, y1 = self.bounds
+            dom_area = max((x1 - x0) * (y1 - y0), 1e-12)
+            anchors = (
+                [(c.center, float(c.radius)) for c in self.cable_layout]
+                if self.cable_layout
+                else [(tuple(d.center), float(d.radius_m)) for d in self.source_disks]  # type: ignore[attr-defined]
+            )
+            max_r = max((r for _, r in anchors), default=0.0)
+            area_ratio = dom_area / max(math.pi * max_r * max_r, 1e-12)
+            if area_ratio > 60000.0:
+                n_uni = int(round(0.6 * count_int))
+                n_log = count_int - n_uni
+                pts_uni = self.sample_region_interior(reg, n_uni, gen, policy="uniform")
+                if n_log <= 0:
+                    return pts_uni
+                span_dom = max(x1 - x0, y1 - y0, 1.0)
+                margin_log = reg.shape.interior_margin(span_dom, INTERFACE_MARGIN_FACTOR)
+                r_max = max(0.5 * min(x1 - x0, y1 - y0), 4.0 * max_r)
+                focused: list[np.ndarray] = []
+                remaining_log = n_log
+                for _ in range(MAX_SAMPLE_ATTEMPTS):
+                    batch = max(128, 3 * remaining_log)
+                    idxs = gen.integers(0, len(anchors), batch)
+                    r_lo = np.array([max(anchors[i][1] + margin_log, 1e-6) for i in idxs], dtype=float)
+                    r_hi = np.maximum(r_max, r_lo * 1.5)
+                    radii = r_lo * np.exp(gen.uniform(0.0, np.log(r_hi / r_lo)))
+                    angles = gen.uniform(0.0, 2.0 * np.pi, batch)
+                    cx = np.array([anchors[i][0][0] for i in idxs], dtype=float)
+                    cy = np.array([anchors[i][0][1] for i in idxs], dtype=float)
+                    cand = np.c_[cx + radii * np.cos(angles), cy + radii * np.sin(angles)]
+                    owned = cand[(self.owner(cand[:, 0], cand[:, 1]) == reg.id) & (self._clear_membership(reg, cand))]
+                    if len(owned):
+                        take = owned[:remaining_log]
+                        focused.append(take)
+                        remaining_log -= len(take)
+                        if remaining_log == 0:
+                            break
+                if remaining_log > 0:
+                    focused.append(self.sample_region_interior(reg, remaining_log, gen, policy="uniform"))
+                pts = np.vstack([pts_uni, *focused])
+                return pts[gen.permutation(len(pts))]
 
         span = max(self.bounds[1] - self.bounds[0], self.bounds[3] - self.bounds[2], 1.0)
         margin = reg.shape.interior_margin(span, INTERFACE_MARGIN_FACTOR)
@@ -1107,6 +1155,17 @@ class ThermalProblem2D:
         else:
             length = max(min(math.sqrt(self.areas[region.id]), s.characteristic_size()), 1e-12)
 
+        length_div = length
+        if (
+            region.kind == "soil"
+            and s.shape_type == "rectangle"
+            and self.source_abs[region.id] == 0.0
+            and self.cable_layout
+        ):
+            max_r_cab = max(float(c.radius) for c in self.cable_layout)
+            if max_r_cab > 0.0 and (length / max_r_cab) > 300.0:
+                length_div = max(math.sqrt(max_r_cab * length), 1e-12)
+
         src = self.source_abs[region.id]
         if src > 0.0:
             local = src * (length ** 2) / k
@@ -1126,7 +1185,7 @@ class ThermalProblem2D:
             "temperature": self.T_scale,
             "local_temperature": local,
             "flux": k * local / length,
-            "divergence": k * local / (length ** 2),
+            "divergence": k * local / (length_div ** 2),
         }
 
     def amplitude(self, region: RegionSpec, partition: str) -> float:
@@ -1156,20 +1215,301 @@ class ThermalProblem2D:
             return 2 + 3 + len(self.regions) + len(self.source_disks)
         return local_size + (len(self.source_disks) if stype == "rectangle" else 0)
 
-    def normalized_xy(self, xy: Any) -> Any:
+    def _trench_conformal_params(
+        self,
+        bounds: tuple[float, float, float, float] | None = None,
+    ) -> dict[str, Any]:
+        """Parámetros C^inf del mapeo conforme asinh centrado en la zanja de cables."""
+        b = self.bounds if bounds is None else tuple(float(v) for v in bounds)
+        key = (b[0], b[1], b[2], b[3])
+        cached = self._trench_conf_cache.get(key)
+        if cached is not None:
+            return cached
+
+        x0, x1, y0, y1 = key
+        dx = max(x1 - x0, 1e-12)
+        dy = max(y1 - y0, 1e-12)
+        if self.domain_shape != "rectangle" or (not self.cable_layout and not self.source_disks):
+            params: dict[str, Any] = {
+                "bounds": key,
+                "dx": dx,
+                "dy": dy,
+                "use_x": False,
+                "use_y": False,
+            }
+            self._trench_conf_cache[key] = params
+            return params
+
+        anchors = (
+            [(c.center, float(c.radius)) for c in self.cable_layout]
+            if self.cable_layout
+            else [(tuple(d.center), float(d.radius_m)) for d in self.source_disks]  # type: ignore[attr-defined]
+        )
+        xs = [float(a[0][0]) for a in anchors]
+        ys = [float(a[0][1]) for a in anchors]
+        r_max = max((float(a[1]) for a in anchors), default=0.0)
+        area_ratio = (dx * dy) / max(math.pi * r_max * r_max, 1e-12)
+        if area_ratio <= 60000.0:
+            params = {
+                "bounds": key,
+                "dx": dx,
+                "dy": dy,
+                "use_x": False,
+                "use_y": False,
+            }
+            self._trench_conf_cache[key] = params
+            return params
+
+        cx_min, cx_max = min(xs), max(xs)
+        cy_min, cy_max = min(ys), max(ys)
+        cx = min(max(0.5 * (cx_min + cx_max), x0), x1)
+        cy = min(max(0.5 * (cy_min + cy_max), y0), y1)
+        sx = max(0.5 * (cx_max - cx_min) + 4.0 * r_max, 0.10 * dx)
+        sy = max(0.5 * (cy_max - cy_min) + 4.0 * r_max, 0.10 * dy)
+        use_x = (dx / sx) > 4.0
+        use_y = (dy / sy) > 4.0
+        u0x = math.asinh((x0 - cx) / sx)
+        u1x = math.asinh((x1 - cx) / sx)
+        u0y = math.asinh((y0 - cy) / sy)
+        u1y = math.asinh((y1 - cy) / sy)
+        params = {
+            "bounds": key,
+            "dx": dx,
+            "dy": dy,
+            "use_x": bool(use_x),
+            "use_y": bool(use_y),
+            "cx": cx,
+            "cy": cy,
+            "sx": sx,
+            "sy": sy,
+            "u0x": u0x,
+            "inv_dux": 2.0 / max(u1x - u0x, 1e-12),
+            "u0y": u0y,
+            "inv_duy": 2.0 / max(u1y - u0y, 1e-12),
+        }
+        self._trench_conf_cache[key] = params
+        return params
+
+    def conformal_trench_xy(
+        self,
+        xy: Any,
+        bounds: tuple[float, float, float, float] | None = None,
+    ) -> Any:
+        """Mapeo conforme C^inf tipo asinh que expande la zanja y comprime el campo lejano en [-1, 1]^2."""
+        p = self._trench_conformal_params(bounds)
+        x0, _x1, y0, _y1 = p["bounds"]
         import torch
 
+        if torch.is_tensor(xy):
+            x = xy[:, 0:1]
+            y = xy[:, 1:2]
+            xi = (
+                (torch.asinh((x - p["cx"]) / p["sx"]) - p["u0x"]) * p["inv_dux"] - 1.0
+                if p["use_x"]
+                else 2.0 * (x - x0) / p["dx"] - 1.0
+            )
+            eta = (
+                (torch.asinh((y - p["cy"]) / p["sy"]) - p["u0y"]) * p["inv_duy"] - 1.0
+                if p["use_y"]
+                else 2.0 * (y - y0) / p["dy"] - 1.0
+            )
+            return torch.cat([xi, eta], dim=1)
+
+        arr = np.asarray(xy, dtype=float)
+        x_np = arr[:, 0:1]
+        y_np = arr[:, 1:2]
+        xi_np = (
+            (np.arcsinh((x_np - p["cx"]) / p["sx"]) - p["u0x"]) * p["inv_dux"] - 1.0
+            if p["use_x"]
+            else 2.0 * (x_np - x0) / p["dx"] - 1.0
+        )
+        eta_np = (
+            (np.arcsinh((y_np - p["cy"]) / p["sy"]) - p["u0y"]) * p["inv_duy"] - 1.0
+            if p["use_y"]
+            else 2.0 * (y_np - y0) / p["dy"] - 1.0
+        )
+        return np.concatenate([xi_np, eta_np], axis=1)
+
+    def incompatible_dirichlet_robin_corners(self, delta_T_threshold: float = 0.5) -> tuple[tuple[float, float], ...]:
+        """Identifica esquinas rectangulares donde confluyen Dirichlet y Robin con salto térmico."""
+        if self.domain_shape != "rectangle":
+            return ()
+        bounds = self.bounds
+        corner_coords = {
+            ("left", "bottom"): (bounds[0], bounds[2]),
+            ("left", "top"): (bounds[0], bounds[3]),
+            ("right", "bottom"): (bounds[1], bounds[2]),
+            ("right", "top"): (bounds[1], bounds[3]),
+        }
+        corners: list[tuple[float, float]] = []
+        bcs = self.doc.get("boundaries", {})
+        for v_side in ("left", "right"):
+            v_bc = bcs.get(v_side)
+            if not v_bc:
+                continue
+            for h_side in ("bottom", "top"):
+                h_bc = bcs.get(h_side)
+                if not h_bc:
+                    continue
+                if {v_bc["type"], h_bc["type"]} != {"dirichlet", "robin"}:
+                    continue
+                cx, cy = corner_coords[(v_side, h_side)]
+                pt_x, pt_y = np.array([cx], dtype=float), np.array([cy], dtype=float)
+                dir_bc = v_bc if v_bc["type"] == "dirichlet" else h_bc
+                rob_bc = h_bc if h_bc["type"] == "robin" else v_bc
+                t_dir = float(evaluate_field_numpy(dir_bc["value"], pt_x, pt_y)[0])
+                t_inf = float(evaluate_field_numpy(rob_bc["T_inf_C"], pt_x, pt_y)[0])
+                if abs(t_dir - t_inf) > float(delta_T_threshold):
+                    corners.append((float(cx), float(cy)))
+        return tuple(corners)
+
+    def dtn_farfield_admittance(self, side: str, xy: Any, normal: Any) -> tuple[Any, Any]:
+        """Calcula admitancia local DtN (Kennelly / Kelvin-Green 2D) y temperatura remota para truncamientos."""
+        import torch
+
+        if self.domain_shape != "rectangle":
+            raise ValueError("dtn_farfield_admittance requiere un dominio rectangular.")
+        if side not in ("left", "right", "bottom", "top"):
+            raise ValueError(f"Lado de frontera inválido para DtN: {side!r}.")
+
+        soil_regs = [r for r in self.regions if r.kind == "soil"]
+        soil_reg = soil_regs[0] if soil_regs else self.regions[0]
+        k_soil = float(self.k_ref.get(soil_reg.id, 1.0))
+        y_top = float(self.bounds[3])
+
+        # Temperatura de referencia remota tomada del suelo/superficie superior si existe
+        t_inf_val = float(self.T_ref)
+        bcs = self.doc.get("boundaries", {})
+        top_bc = bcs.get("top")
+        side_bc = bcs.get(side)
+        if side_bc and side_bc["type"] == "robin":
+            t_inf_spec = FieldSpec.from_dict(side_bc["T_inf_C"], where=f"{self.id}.{side}.T_inf_C")
+        elif top_bc and top_bc["type"] == "robin":
+            t_inf_spec = FieldSpec.from_dict(top_bc["T_inf_C"], where=f"{self.id}.top.T_inf_C")
+        elif top_bc and top_bc["type"] == "dirichlet":
+            t_inf_spec = FieldSpec.from_dict(top_bc["value"], where=f"{self.id}.top.value")
+        else:
+            t_inf_spec = None
+
+        anchors = (
+            [
+                (
+                    (float(c.center[0]), float(c.center[1])),
+                    max(float(self._cable_power_abs.get(c.index, 1.0)), 1.0),
+                )
+                for c in self.cable_layout
+            ]
+            if self.cable_layout
+            else [
+                (
+                    (float(d.center[0]), float(d.center[1])),  # type: ignore[attr-defined]
+                    max(float(self.source_abs.get(r.id, 1.0)) * float(self.areas.get(r.id, 1.0)), 1.0),
+                )
+                for r, d in (
+                    (reg, reg.shape)
+                    for reg in self.regions
+                    if reg.shape.shape_type == "disk"
+                )
+            ]
+        )
+
+        if torch.is_tensor(xy):
+            n_t = normal if torch.is_tensor(normal) else xy.new_tensor(normal)
+            t_inf_t = (
+                t_inf_spec.evaluate_torch(xy[:, 0:1], xy[:, 1:2], torch).to(dtype=xy.dtype, device=xy.device).detach()
+                if t_inf_spec is not None
+                else xy.new_full((len(xy), 1), t_inf_val)
+            )
+            if not anchors:
+                x0, x1, y0, y1 = self.bounds
+                span = max(x1 - x0, y1 - y0, 1.0)
+                h_fb = k_soil / max(0.5 * span, 1e-6)
+                return xy.new_full((len(xy), 1), h_fb), t_inf_t
+
+            centers = xy.new_tensor([a[0] for a in anchors])
+            imgs = torch.stack([centers[:, 0], 2.0 * y_top - centers[:, 1]], dim=1)
+            weights = xy.new_tensor([a[1] for a in anchors]).unsqueeze(0)
+            weights = weights / weights.sum().clamp_min(1e-12)
+
+            diff_c = xy[:, None, :2] - centers.unsqueeze(0)
+            diff_i = xy[:, None, :2] - imgs.unsqueeze(0)
+            r2_c = (diff_c * diff_c).sum(dim=2).clamp_min(1e-16)
+            r2_i = (diff_i * diff_i).sum(dim=2).clamp_min(1e-16)
+            g_terms = 0.5 * torch.log(r2_i / r2_c)
+            if bool((g_terms <= 1e-10).all()):
+                # Fallback radial Kelvin 2D si no hay contraste de imagen (p. ej. simetría sin tapa superior)
+                cx_m = centers[:, 0].mean()
+                cy_m = centers[:, 1].mean()
+                dx_c = xy[:, 0:1] - cx_m
+                dy_c = xy[:, 1:2] - cy_m
+                r_eff = torch.sqrt(dx_c * dx_c + dy_c * dy_c).clamp_min(1e-6)
+                r_outer = max(self.bounds[1] - self.bounds[0], self.bounds[3] - self.bounds[2], 1.0) * 2.0
+                log_ratio = torch.log((r_outer / r_eff).clamp_min(1.1))
+                r_hat_n = ((dx_c * n_t[:, 0:1] + dy_c * n_t[:, 1:2]) / r_eff).clamp_min(0.0)
+                h_dtn = (k_soil * r_hat_n / (r_eff * log_ratio)).clamp(0.0, 1e4).detach()
+                return h_dtn, t_inf_t
+
+            grad_x = (diff_i[:, :, 0] / r2_i - diff_c[:, :, 0] / r2_c) * weights
+            grad_y = (diff_i[:, :, 1] / r2_i - diff_c[:, :, 1] / r2_c) * weights
+            g_val = (g_terms * weights).sum(dim=1, keepdim=True).clamp_min(1e-12)
+            dn_g = -(grad_x.sum(dim=1, keepdim=True) * n_t[:, 0:1] + grad_y.sum(dim=1, keepdim=True) * n_t[:, 1:2])
+            h_dtn = (k_soil * dn_g / g_val).clamp(0.0, 1e4).detach()
+            return h_dtn, t_inf_t
+
+        xy_np = np.asarray(xy, dtype=float)
+        n_np = np.asarray(normal, dtype=float)
+        t_inf_np = (
+            evaluate_field_numpy(
+                side_bc["T_inf_C"] if (side_bc and side_bc["type"] == "robin") else (top_bc["T_inf_C"] if top_bc["type"] == "robin" else top_bc["value"]),
+                xy_np[:, 0],
+                xy_np[:, 1],
+            ).reshape(-1, 1)
+            if t_inf_spec is not None
+            else np.full((len(xy_np), 1), t_inf_val, dtype=float)
+        )
+        if not anchors:
+            x0, x1, y0, y1 = self.bounds
+            span = max(x1 - x0, y1 - y0, 1.0)
+            return np.full((len(xy_np), 1), k_soil / max(0.5 * span, 1e-6)), t_inf_np
+        centers_np = np.asarray([a[0] for a in anchors], dtype=float)
+        imgs_np = np.c_[centers_np[:, 0], 2.0 * y_top - centers_np[:, 1]]
+        w_np = np.asarray([a[1] for a in anchors], dtype=float)[None, :]
+        w_np = w_np / max(float(w_np.sum()), 1e-12)
+        diff_c = xy_np[:, None, :2] - centers_np[None, :, :]
+        diff_i = xy_np[:, None, :2] - imgs_np[None, :, :]
+        r2_c = np.maximum((diff_c * diff_c).sum(axis=2), 1e-16)
+        r2_i = np.maximum((diff_i * diff_i).sum(axis=2), 1e-16)
+        g_terms = 0.5 * np.log(r2_i / r2_c)
+        grad_x = (diff_i[:, :, 0] / r2_i - diff_c[:, :, 0] / r2_c) * w_np
+        grad_y = (diff_i[:, :, 1] / r2_i - diff_c[:, :, 1] / r2_c) * w_np
+        g_val = np.maximum((g_terms * w_np).sum(axis=1, keepdims=True), 1e-12)
+        dn_g = -(grad_x.sum(axis=1, keepdims=True) * n_np[:, 0:1] + grad_y.sum(axis=1, keepdims=True) * n_np[:, 1:2])
+        h_dtn_np = np.clip(k_soil * dn_g / g_val, 0.0, 1e4)
+        return h_dtn_np, t_inf_np
+
+    def normalized_xy(self, xy: Any, mode: str = "region_coordinates") -> Any:
+        import torch
+
+        if mode == "trench_conformal":
+            return self.conformal_trench_xy(xy, bounds=self.bounds)
         x0, x1, y0, y1 = self.bounds
         return torch.cat(
             [2.0 * (xy[:, 0:1] - x0) / (x1 - x0) - 1.0, 2.0 * (xy[:, 1:2] - y0) / (y1 - y0) - 1.0],
             dim=1,
         )
 
-    def _local_tensor_coordinates(self, region: RegionSpec, xy: Any) -> Any:
+    def _local_tensor_coordinates(
+        self,
+        region: RegionSpec,
+        xy: Any,
+        mode: str = "region_coordinates",
+    ) -> Any:
         import torch
 
         s = region.shape
         if s.shape_type == "rectangle":
+            if mode == "trench_conformal" and region.kind == "soil":
+                return self.conformal_trench_xy(xy, bounds=s.bounds)  # type: ignore[attr-defined]
             x0, x1, y0, y1 = s.bounds  # type: ignore[attr-defined]
             return torch.cat(
                 [2.0 * (xy[:, 0:1] - x0) / (x1 - x0) - 1.0, 2.0 * (xy[:, 1:2] - y0) / (y1 - y0) - 1.0],
@@ -1221,21 +1561,36 @@ class ThermalProblem2D:
         log_d = 0.5 * torch.log1p(r2 / rm2)
         return [2.0 * log_d / denom - 1.0]
 
-    def coordinates(self, region: RegionSpec, xy: Any, partition: str) -> Any:
+    def coordinates(
+        self,
+        region: RegionSpec,
+        xy: Any,
+        partition: str,
+        mode: str = "region_coordinates",
+    ) -> Any:
         import torch
 
-        local = self._local_tensor_coordinates(region, xy)
+        local = self._local_tensor_coordinates(region, xy, mode=mode)
         if partition == "global":
             if local.shape[1] < 3:
                 local = torch.cat([local, xy.new_zeros((len(xy), 3 - local.shape[1]))], dim=1)
             one_hot = xy.new_zeros((len(xy), len(self.regions)))
             one_hot[:, region.id] = 1.0
-            return torch.cat([self.normalized_xy(xy), local, one_hot, *self._source_distance_features(xy, self.bounds)], dim=1)
+            return torch.cat(
+                [self.normalized_xy(xy, mode=mode), local, one_hot, *self._source_distance_features(xy, self.bounds)],
+                dim=1,
+            )
         if region.shape.shape_type == "rectangle":
             return torch.cat([local, *self._source_distance_features(xy, region.shape.bounds)], dim=1)  # type: ignore[attr-defined]
         return local
 
-    def coordinates_global_batched(self, xy: Any, region_ids: Any, unit_box: bool = False) -> Any:
+    def coordinates_global_batched(
+        self,
+        xy: Any,
+        region_ids: Any,
+        unit_box: bool = False,
+        mode: str = "region_coordinates",
+    ) -> Any:
         """Calcula coordenadas globales enriquecidas por lote agrupando regiones según tipo geométrico."""
         import torch
 
@@ -1248,6 +1603,7 @@ class ThermalProblem2D:
                 "aff_mask": torch.as_tensor(self._reg_shape_code <= 1, device=xy.device, dtype=torch.bool),
                 "ann_lin_mask": torch.as_tensor(self._reg_shape_code == 2, device=xy.device, dtype=torch.bool),
                 "ann_log_mask": torch.as_tensor(self._reg_shape_code == 3, device=xy.device, dtype=torch.bool),
+                "soil_rect_mask": torch.as_tensor(self._reg_is_soil_rect, device=xy.device, dtype=torch.bool),
                 "aff_origin": torch.as_tensor(self._reg_aff_origin, device=xy.device, dtype=xy.dtype),
                 "aff_inv_span": torch.as_tensor(self._reg_aff_inv_span, device=xy.device, dtype=xy.dtype),
                 "aff_bias": torch.as_tensor(self._reg_aff_bias, device=xy.device, dtype=xy.dtype),
@@ -1306,11 +1662,27 @@ class ThermalProblem2D:
                         radial = 2.0 * (radius - ri_sel) * inv_sel - 1.0
                     local[m_ann] = torch.cat([radial, delta / radius], dim=1)
 
+        if mode == "trench_conformal" and bool(np.any(self._reg_is_soil_rect)):
+            m_soil = cached["soil_rect_mask"].index_select(0, rids)
+            if bool(m_soil.any()):
+                if int(np.count_nonzero(self._reg_is_soil_rect)) == 1 and bool(m_soil.all()):
+                    soil_reg = self.regions[int(np.flatnonzero(self._reg_is_soil_rect)[0])]
+                    local[:, :2] = self.conformal_trench_xy(xy, bounds=soil_reg.shape.bounds)  # type: ignore[attr-defined]
+                else:
+                    local = local.clone()
+                    for rid_idx in np.flatnonzero(self._reg_is_soil_rect):
+                        soil_reg = self.regions[int(rid_idx)]
+                        m_r = rids == int(rid_idx)
+                        if bool(m_r.any()):
+                            local[m_r, :2] = self.conformal_trench_xy(
+                                xy[m_r], bounds=soil_reg.shape.bounds  # type: ignore[attr-defined]
+                            )
+
         one_hot = xy.new_zeros((n_pts, len(self.regions)))
         if n_pts:
             one_hot.scatter_(1, rids.unsqueeze(1), 1.0)
         feats = torch.cat(
-            [self.normalized_xy(xy), local, one_hot, *self._source_distance_features(xy, self.bounds)],
+            [self.normalized_xy(xy, mode=mode), local, one_hot, *self._source_distance_features(xy, self.bounds)],
             dim=1,
         )
         if unit_box:

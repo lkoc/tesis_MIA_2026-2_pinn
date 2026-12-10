@@ -1,0 +1,283 @@
+{
+  "compatibility_profile": {
+    "activation": "tanh",
+    "architecture": "CUSPR",
+    "depth": 3,
+    "domain_shape": "rectangle",
+    "exact_boundary": false,
+    "exact_constraints": false,
+    "formulation": "strong",
+    "input_normalization": "region_coordinates",
+    "mixed": false,
+    "model_kind": "cusp_region_scaled",
+    "partition": "global",
+    "region_kinds": {
+      "domain": "soil"
+    },
+    "region_names": [
+      "domain"
+    ],
+    "subnets": {
+      "global": {
+        "in_features": 3,
+        "out_features": 1,
+        "shape_signature": [
+          [
+            3,
+            24
+          ],
+          [
+            24,
+            24
+          ],
+          [
+            24,
+            24
+          ],
+          [
+            24,
+            1
+          ]
+        ]
+      }
+    },
+    "width": 24
+  },
+  "config": {
+    "accuracy_stop": null,
+    "activation": "tanh",
+    "adam_early_switch": {
+      "enabled": true,
+      "max_loss": null,
+      "min_rel_improve": 0.001,
+      "min_steps": 60,
+      "patience": 5
+    },
+    "adam_steps": 250,
+    "architecture": "CUSPR",
+    "area_quadrature": false,
+    "attention": null,
+    "base_architecture": "CUSPR",
+    "chain_from": null,
+    "chain_mode": "residual",
+    "compile_model": "auto",
+    "corner_attenuation_beta": 0.0,
+    "depth": 3,
+    "device": "xpu",
+    "divergence_stop": {
+      "check_every_adam": null,
+      "check_every_lbfgs": null,
+      "max_loss": 100000.0,
+      "patience": 3,
+      "patience_max_loss": 3
+    },
+    "dtn_farfield_sides": [],
+    "dtype": "float32",
+    "engd_damping": 0.01,
+    "engd_preconditioner": false,
+    "engd_probe_points": 16,
+    "engd_update_every": 25,
+    "exact_energy": false,
+    "fbpinn_grid_nx": 2,
+    "fbpinn_grid_ny": 2,
+    "fbpinn_overlap": 0.25,
+    "fbpinn_trench_zoom": false,
+    "first_order_optimizer": "Adam",
+    "focus_criterion": "residual",
+    "focus_surfaces": true,
+    "focused": false,
+    "freeze_chain_source": true,
+    "full_audit": true,
+    "init_seed": 11,
+    "initializer": null,
+    "initializer_settings": {},
+    "input_normalization": "region_coordinates",
+    "intra_case_workers": "auto",
+    "lbfgs_iterations": 20,
+    "lbfgs_log_every": null,
+    "lbfgs_steps": 25,
+    "log_every": 100,
+    "lr": 0.002,
+    "lr_scheduler": "cosine",
+    "multigrid_2level": false,
+    "multigrid_coarse_depth": null,
+    "multigrid_coarse_fraction": 0.25,
+    "multigrid_coarse_width": null,
+    "point_schedule_stages": 0,
+    "point_schedule_start": 0.5,
+    "points": {
+      "n_boundary": 128,
+      "n_face": 128,
+      "n_interior": 512,
+      "n_layer": 256
+    },
+    "resample_every": 0,
+    "resume_from": null,
+    "sampling": "mixed",
+    "sampling_seed": 101,
+    "soil_envelope_gain": 1.0,
+    "study": null,
+    "trace_parameterization": "standard",
+    "transfer_mode": "auto",
+    "transfer_steps": 150,
+    "use_cuda_streams": true,
+    "validation_every": 250,
+    "warm_start_from": null,
+    "weight_decay": 0.0,
+    "weights": {
+      "constitutive": 15.0,
+      "dirichlet": 100.0,
+      "energy": 0.0,
+      "interface_flux": 100.0,
+      "interface_temperature": 100.0,
+      "neumann": 10.0,
+      "pde": 1.0,
+      "robin": 10.0
+    },
+    "width": 24
+  },
+  "flux_convention": "q = -k * grad(T); normal exterior",
+  "format": "pinn-v4-artifact-1",
+  "physics_sha256": "8c5f88e1490e6d12013a94889578b2605f1837602647da20a43e1e21f533cd3a",
+  "problem": {
+    "boundaries": {
+      "bottom": {
+        "type": "dirichlet",
+        "value": {
+          "expression": "20 + where(y <= 0.5, 20*y, 10*(1+(y-0.5)/2))*sin(pi*x)"
+        }
+      },
+      "left": {
+        "type": "dirichlet",
+        "value": {
+          "expression": "20 + where(y <= 0.5, 20*y, 10*(1+(y-0.5)/2))*sin(pi*x)"
+        }
+      },
+      "right": {
+        "type": "dirichlet",
+        "value": {
+          "expression": "20 + where(y <= 0.5, 20*y, 10*(1+(y-0.5)/2))*sin(pi*x)"
+        }
+      },
+      "top": {
+        "type": "dirichlet",
+        "value": {
+          "expression": "20 + where(y <= 0.5, 20*y, 10*(1+(y-0.5)/2))*sin(pi*x)"
+        }
+      }
+    },
+    "domain": {
+      "bounds": [
+        0.0,
+        1.0,
+        0.0,
+        1.0
+      ],
+      "shape": "rectangle"
+    },
+    "family": "mms",
+    "id": "mms_layered_y",
+    "interfaces": [
+      {
+        "axis": "y",
+        "id": "material_interface",
+        "position": 0.5,
+        "regions": [
+          "domain",
+          "domain"
+        ]
+      }
+    ],
+    "metadata": {
+      "literature_references": [
+        {
+          "bibtex_key": "carslaw1959conduction",
+          "citation": "Carslaw, H. S., & Jaeger, J. C. (1959). Conduction of Heat in Solids (2nd ed.). Oxford University Press.",
+          "zotero_pdf": "zotero_offline/pdfs/carslaw1959conduction__conduction-of-heat-in-solids-carslaw-and-jaeger.pdf"
+        },
+        {
+          "bibtex_key": "kakac2018heatConduction",
+          "citation": "Kakac, S., Yener, Y., & Naveira-Cotta, C. P. (2018). Heat Conduction (5th ed.). CRC Press.",
+          "doi": "10.1201/b22157",
+          "zotero_pdf": "zotero_offline/pdfs/kakac2018heatConduction__Heat_Conduction__Fifth_Edition.pdf"
+        },
+        {
+          "bibtex_key": "patankar1980numerical",
+          "citation": "Patankar, S. V. (1980). Numerical Heat Transfer and Fluid Flow. Hemisphere / Taylor & Francis.",
+          "zotero_pdf": "zotero_offline/pdfs/patankar1980numerical__Numerical_Heat_Transfer_and_Fluid_Flow.pdf"
+        },
+        {
+          "bibtex_key": "hu2022dcsnn",
+          "citation": "Hu, W.-F., Lin, T.-S., & Lai, M.-C. (2022). A discontinuity capturing shallow neural network for elliptic interface problems. Journal of Computational Physics, 469, 111576.",
+          "doi": "10.1016/j.jcp.2022.111576"
+        },
+        {
+          "citation": "Salari, K., & Knupp, P. (2000). Code Verification by the Method of Manufactured Solutions (SAND2000-1444); Roache, P. J. (1998)."
+        }
+      ],
+      "original_definition": {},
+      "original_domain": {
+        "bounds": [
+          0.0,
+          1.0,
+          0.0,
+          1.0
+        ],
+        "interface": {
+          "axis": "y",
+          "position": 0.5
+        }
+      },
+      "paper_reported_results": {
+        "exact_Tmax_C": 32.5,
+        "interface": "y = 0.5, k1 = 0.5, k2 = 2.0 W/(m K) (contraste 4x)",
+        "stage0_fem_p2_Tmax_C": 32.5,
+        "stage0_fem_retained_mesh": "L3"
+      },
+      "source": {
+        "adaptation": "Dos materiales sin suavizado (k1=0.5, k2=2.0); continuidad exacta de temperatura y flujo en y=0.5.",
+        "citation": "Elaboracion propia (interfaz horizontal discontinua y=0.5); fundamentado en Carslaw & Jaeger (1959), Kakac et al. (2018, Sec. 3.2.6 y Cap. 13), Patankar (1980) y Hu et al. (2022).",
+        "docs_reference": "docs/trazabilidad_29_casos_estudio.md",
+        "traceability_level": "manufactured_mms_interface"
+      }
+    },
+    "reference": {
+      "exact": {
+        "expression": "20 + where(y <= 0.5, 20*y, 10*(1+(y-0.5)/2))*sin(pi*x)"
+      }
+    },
+    "regions": [
+      {
+        "conductivity": {
+          "expression": "where(y <= 0.5, 0.5, 2.0)"
+        },
+        "id": "domain",
+        "priority": 0,
+        "shape": {
+          "bounds": [
+            0.0,
+            1.0,
+            0.0,
+            1.0
+          ],
+          "type": "rectangle"
+        },
+        "source": {
+          "expression": "pi**2 * where(y <= 0.5, 0.5, 2.0) * where(y <= 0.5, 20*y, 10*(1+(y-0.5)/2)) * sin(pi*x)"
+        }
+      }
+    ],
+    "schema": "pinn-v4-problem-1",
+    "temperature_scale_K": 30.0,
+    "title": "mms_layered_y"
+  },
+  "runtime": {
+    "torch": "2.9.0+xpu"
+  },
+  "schema_version": 4,
+  "seeds": {
+    "init": 11,
+    "sampling": 101,
+    "validation": 1000104
+  }
+}
