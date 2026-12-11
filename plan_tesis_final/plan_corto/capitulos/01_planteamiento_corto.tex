@@ -6,7 +6,7 @@
 
 La máxima demanda del Sistema Eléctrico Interconectado Nacional (SEIN) pasó de \SI{4579}{\mega\watt} en 2010 a \SI{7942}{\mega\watt} en 2025 \parencite{coesMaximaDemanda}. En el mismo periodo, la participación conjunta de la generación solar y eólica aumentó hasta 9,5\,\pct{} \parencites[sec.~10.4]{minem2025anuario2024}[cuadro~4]{minem2025indicadoresDiciembre}. Estas tendencias elevan la exigencia de transportar energía y aprovechar la capacidad disponible de las redes eléctricas \parencite{iea2025transmissiongrid}.
 
-Los cables enterrados participan en redes colectoras de energía de plantas de generación renovables y en las redes de distribución urbanas. Su capacidad térmica depende del arreglo geométrico de los cables, de las características del lecho de asiento, del suelo de relleno y del suelo nativo. A su vez, la ampacidad $I_{\max}$ es la corriente máxima que produce una temperatura $T_{\max}$ por debajo del límite térmico admisible $T_{\mathrm{lim}}$ del cable \parencites[cláusulas~4--5]{iec60287}[3--5]{enescu2020}. La conductividad térmica $k(x,y)$, que es la caraceritica fundamental que define el comportamient térmico de los materiales, varía con la humedad, los estratos y las interfaces. Al reducirla a un valor único mediante una  representación homogénea simplificada, se omite zonas locales de baja disipación térmica \parencite[1,6--7]{khumalo2025}.
+Los cables enterrados participan en redes colectoras de energía de plantas de generación renovables y en las redes de distribución urbanas. Su capacidad térmica depende del arreglo geométrico de los cables, de las características del lecho de asiento, del suelo de relleno y del suelo nativo. A su vez, la ampacidad $I_{\max}$ es la corriente máxima que produce una temperatura $T_{\max}$ por debajo del límite térmico admisible $T_{\mathrm{lim}}$ del cable \parencites[cláusulas~4--5]{iec60287}[3--5]{enescu2020}. La conductividad térmica $k(x,y)$, que es la característica fundamental que define el comportamiento térmico de los materiales, varía con la humedad, los estratos y las interfaces. Al reducirla a un valor único mediante una representación homogénea simplificada, se omiten zonas locales de baja disipación térmica \parencite[1,6--7]{khumalo2025}.
 
 \begin{figure}[htbp]
 \centering
@@ -56,9 +56,9 @@ Los cables enterrados participan en redes colectoras de energía de plantas de g
 \label{fig:demanda-expansion-red-peru}
 \end{figure}
 
-Los métodos basados en elementos finitos (FEM) representan la geometría y las propiedades espaciales, pero requieren construir, mallar y recalcular para cada escenario. Las redes neuronales informadas por física (PINN) que se proponen en este trabajo, en cambio, ofrecen una formulación alternativa que incorpora la ecuación diferencial gobernante de la tranferencia de calor y las condiciones de frontera en el entrenamiento mediante la función de pérdida de la red neuronal \parencite{raissi2019}. Este estudio evalúa si una red PINN aproxima el campo térmico en dominios heterogéneos y multimateriales sin usar temperaturas FEM como etiquetas de entrenamiento, lo que permitiría reducir significativamente el tiempo y los recursos necesarios para el análisis térmico de cables enterrados en diferentes condiciones de suelo.
+Los métodos basados en elementos finitos (FEM) representan la geometría y las propiedades espaciales, pero requieren construir, mallar y recalcular para cada escenario. Las redes neuronales informadas por física (PINN) que se proponen en este trabajo, en cambio, ofrecen una formulación alternativa que incorpora la ecuación diferencial gobernante de la transferencia de calor y las condiciones de frontera en el entrenamiento mediante la función de pérdida de la red neuronal \parencite{raissi2019}. Este estudio evalúa si una red PINN aproxima el campo térmico en dominios heterogéneos y multimateriales sin usar temperaturas FEM como etiquetas de entrenamiento, lo que permitiría reducir significativamente el tiempo y los recursos necesarios para el análisis térmico de cables enterrados en diferentes condiciones de suelo.
 
-La Figura~\ref{fig:demanda-expansion-red-peru} permite comparar el crecimiento simultáneo de la demanda y la longitud de las lineas de transmisión troncales en el Perú. El gráfico muestra que la expansión de la infraestructura no ha seguido el mismo ritmo que el crecimineto de la demanda. En 2025, la participación solar y eólica alcanzó 9,5\,\pct{}, frente a un valor cercano a cero en 2010 \parencite[cuadro~4]{minem2025indicadoresDiciembre}, la Figura~\ref{fig:participacion-renovable-peru} muestra esta evolución. Estas plantas requieren grandes redes  colectoras enterradas y los enlaces urbanos incorporan circuitos subterráneos. La Central Punta Lomitas; por ejemplo,  que utilizó mas de 230 km de cables ilustra la escala de la longitud de las redes colectoras formadas por redes enterrados en las centrales de generación renovables \parencite{coes2021puntaLomitasEO}.
+La Figura~\ref{fig:demanda-expansion-red-peru} permite comparar el crecimiento simultáneo de la demanda y la longitud de las líneas de transmisión troncales en el Perú. El gráfico muestra que la expansión de la infraestructura no ha seguido el mismo ritmo que el crecimiento de la demanda. En 2025, la participación solar y eólica alcanzó 9,5\,\pct{}, frente a un valor cercano a cero en 2010 \parencite[cuadro~4]{minem2025indicadoresDiciembre}; la Figura~\ref{fig:participacion-renovable-peru} muestra esta evolución. Estas plantas requieren grandes redes colectoras enterradas y los enlaces urbanos incorporan circuitos subterráneos. La Central Punta Lomitas, por ejemplo, que utilizó más de \SI{230}{\kilo\metre} de cables, ilustra la escala de las redes colectoras enterradas en las centrales de generación renovables \parencite{coes2021puntaLomitasEO}.
 
 Además, proyectos urbanos como Chavarría--Santa Rosa--Carapongo muestran que el problema no se limita a la generación renovable \parencite{coes2022planTransmision20232032}.
 
@@ -149,7 +149,7 @@ La dificultad no se limita a conocer la conductividad del suelo. También depend
 \node[box,fill=orange!12,below=1cm of gap] (impact) {Riesgo de decisión:\\sobrecalentamiento\\o capacidad ociosa};
 \draw[arr](context)--(cables);\draw[arr](cables)--(real);\draw[arr](real)--(gap);\draw[arr](real)--(hom);\draw[arr](hom)--(gap);\draw[arr](gap)--(impact);\draw[darr](hom)--(impact);
 \end{tikzpicture}
-\caption{Relación entre crecimiento de red, heterogeneidad térmica y riesgo de decisión sobre la ampacidad. Fuente: Elaboración propia.}
+\caption[Crecimiento de red, heterogeneidad térmica y riesgo en ampacidad]{Relación entre crecimiento de red, heterogeneidad térmica y riesgo de decisión sobre la ampacidad. Fuente: Elaboración propia.}
 \label{fig:brecha}
 \end{figure}
 
@@ -167,11 +167,11 @@ El objeto de estudio es el arreglo cables--entorno térmico. La unidad de análi
 \subsection{ANTECEDENTES BIBLIOGRÁFICOS}
 \label{sec:antecedentes}
 
-Las bases históricas incluyen los métodos clásicos de resistencia térmica \parencites{neher1957}{anders2005}{thue1999electrical} y las normas IEC \parencites{iec60287}{iec6050222014}. Los estudios de \textcite{aras2005}, \textcite{oclon2015}, \textcite{ariasVelasquez2023}, \textcite{atoccsa2024}, \textcite{khumalo2025} y \textcite{kim2025} muestran el efecto del entorno sobre la ampacidad. Las revisiones de \textcite{enescu2020,enescu2021} y \textcite{mobius2025} ordenan métodos analíticos, dinámicos y de campo, mientras que \textcite{cigre2022,cigre2025} exigen verificación independiente. En PINN, \textcite{raissi2019} establecieron la formulación física general; \textcite{lawal2022} y \textcite{ren2025} revisaron sus dificultades de entrenamiento; y \textcite{xing2023}, \textcite{pan2025} y \textcite{shukla2021} mostraron aplicaciones térmicas y descomposición de dominios.
+Las bases históricas incluyen los métodos clásicos de resistencia térmica \parencites{neher1957}{anders2005}{thue1999electrical} y las normas IEC \parencites{iec60287}{iec6050222014}. Los estudios de \textcite{aras2005}, \textcite{delietovollaro2014}, \textcite{oclon2015}, \textcite{ariasVelasquez2023}, \textcite{atoccsa2024}, \textcite{khumalo2025} y \textcite{kim2025} muestran el efecto experimental y numérico de los suelos no homogéneos sobre la temperatura y la ampacidad. Las revisiones de \textcite{enescu2020,enescu2021} y \textcite{mobius2025} ordenan métodos analíticos, dinámicos y de campo, mientras que \textcite{cigre2022,cigre2025} exigen verificación independiente. En PINN, \textcite{raissi2019} establecieron la formulación física general; \textcite{lawal2022} y \textcite{ren2025} revisaron sus dificultades de entrenamiento; \textcite{xing2023}, \textcite{pan2025} y \textcite{shukla2021} mostraron aplicaciones térmicas y descomposición de dominios; y contribuciones recientes de 2026 ya aplican PINN a cables de potencia: \textcite{he2026layeraware} modelan cables XLPE HVDC multicapa con acoplamiento electrotérmico y \textcite{musoke2026gridforge} integra un gemelo digital PINN sobre balances algebraicos de la norma IEC 60287.
 
 \begingroup\footnotesize\setlength{\tabcolsep}{3pt}
-\begin{longtable}{L{1.0cm}L{3.0cm}L{7.6cm}L{2.8cm}}
-\caption{Síntesis cronológica de antecedentes relevantes. Fuente: Elaboración propia.}\label{tab:antecedentes-cronologia}\\
+\begin{longtable}{L{1.55cm}L{3.0cm}L{7.05cm}L{2.8cm}}
+\caption[Síntesis cronológica de antecedentes relevantes]{Síntesis cronológica de antecedentes relevantes. Fuente: Elaboración propia.}\label{tab:antecedentes-cronologia}\\
 \toprule
 \textbf{Año} & \textbf{Fuente} & \textbf{Aporte al problema} & \textbf{Decisión para el estudio} \\
 \midrule\endfirsthead
@@ -179,23 +179,24 @@ Las bases históricas incluyen los métodos clásicos de resistencia térmica \p
 \midrule\endhead
 1957 & \textcite{neher1957} & Pérdidas, resistencias térmicas y elevación de temperatura. & Base clásica de ampacidad. \\
 2005 & \textcite{aras2005} & Comparación analítica y FEM. & Construir referencias independientes. \\
+2014 & \textcite{delietovollaro2014} & Campo térmico experimental en suelos no homogéneos. & Validar anomalías térmicas por heterogeneidad. \\
 2007--2013 & \textcite{peffers2007}; \textcite{gregor2013} & Ciencia del diseño y evaluación de artefactos. & Aplicar DSR con verificación. \\
 2019 & \textcite{raissi2019} & PINN directas e inversas mediante residuos. & Formulación física base. \\
 2020--2021 & \textcite{enescu2020}; \textcite{enescu2021} & Influencia de suelo, humedad y secado. & Heterogeneidad como factor central. \\
 2023 & \textcite{xing2023}; \textcite{iec60287} & Conducción 3D y ecuaciones normativas. & Línea base térmica y normativa. \\
 2024 & \textcite{aldulaimi2024}; \textcite{atoccsa2024} & Modelos híbridos y relleno térmico. & Reservar FEM como referencia independiente. \\
 2025 & \textcite{khumalo2025}; \textcite{kim2025}; \textcite{pan2025}; \textcite{cigre2025} & Resistencia, relleno, campo térmico y verificación. & Casos, comparadores y convergencia FEM. \\
-2026 & \textcite{fariz2026} & Mapeo de rating térmico dinámico. & Marcar el alcance estacionario. \\
+2026 & \textcite{fariz2026}; \textcite{he2026layeraware}; \textcite{musoke2026gridforge} & Rating dinámico, PINN multicapa HVDC y gemelo IEC 60287. & Acotar el vacío en zanjas 2D de alto contraste. \\
 \bottomrule
 \end{longtable}\endgroup
 
 \subsubsection{SÍNTESIS CRÍTICA Y ALCANCE}
 
-La Tabla~\ref{tab:antecedentes-cronologia} muestra que FEM, los circuitos térmicos y las PINN cumplen funciones distintas. La Tabla~\ref{tab:antecedentes-comparativos} relaciona el límite de cada familia de métodos con una decisión verificable del estudio: FEM representa el campo y sirve como referencia; los métodos analíticos sirven para casos simples y verificación; las PINN integran la PDE y las interfaces en una sola formulación. Ningún antecedente acredita por sí solo una PINN para cables con contraste extremo.
+La Tabla~\ref{tab:antecedentes-cronologia} muestra que FEM, los circuitos térmicos y las PINN cumplen funciones distintas. La Tabla~\ref{tab:antecedentes-comparativos} relaciona el límite de cada familia con una decisión verificable: aunque la intersección entre PINN y cables de potencia ya cuenta con antecedentes recientes \parencites{he2026layeraware}{musoke2026gridforge}, ninguno resuelve zanjas 2D multicable en suelos heterogéneos y estratificados con contrastes extremos ($k_{\mathrm{Cu}}/k_{\mathrm{XLPE}}\approx 1400\times$) bajo física pura ($w_d=0$), ansätze exactos de interfaz y auditoría FEM sistemática.
 
 \begingroup\footnotesize\setlength{\tabcolsep}{3pt}
 \begin{longtable}{L{2.4cm}L{3.4cm}L{3.8cm}L{3.9cm}}
-\caption{Comparación crítica de antecedentes y consecuencias para el diseño. Fuente: Elaboración propia.}
+\caption[Comparación crítica de antecedentes y consecuencias de diseño]{Comparación crítica de antecedentes y consecuencias para el diseño. Fuente: Elaboración propia.}
 \label{tab:antecedentes-comparativos}\\
 \toprule
 \textbf{Familia de métodos} & \textbf{Geometría y datos} & \textbf{Límite para el estudio} & \textbf{Decisión metodológica} \\
@@ -208,6 +209,7 @@ Circuitos térmicos e IEC \parencites{neher1957}{iec60287} & Pérdidas y resiste
 FEM para cables \parencites{aras2005}{oclon2015}{kim2025} & Secciones multicapa y geometrías explícitas. & Un resultado depende de dominio, contornos y pérdidas. & Construir referencias independientes y verificar malla. \\
 Red supervisada con FEM \parencite{aldulaimi2024} & Temperaturas generadas numéricamente. & Depende de datos etiquetados y del dominio de entrenamiento. & Mantener $w_d=0$ y reservar FEM para evaluar. \\
 PINN térmicas \parencites{xing2023}{pan2025} & Conducción térmica con datos limitados o analíticos. & El desempeño en cables multicapa requiere verificación por arquitectura y escenario. & Comparar arquitecturas y verificar interfaces y energía. \\
+PINN en cables de potencia \parencites{he2026layeraware}{musoke2026gridforge} & Sección de cable XLPE o balances IEC 60287. & No cubren zanjas 2D multicable en suelos estratificados con salto $1400\times$ y física pura ($w_d=0$). & Diseñar ansätze físico-híbridos exactos y comparar 18 arquitecturas en 29 casos. \\
 Revisiones PINN y DSR \parencites{lawal2022}{ren2025}{gregor2013} & Síntesis de entrenamiento y evaluación de artefactos. & La viabilidad conceptual no demuestra convergencia. & Congelar el piloto y confirmar con semillas nuevas. \\
 \end{longtable}
 \endgroup
@@ -247,7 +249,7 @@ La Figura~\ref{fig:articulacion-problemas-especificos} hace visible cómo PE1--P
 \node[problema,fill=yellow!15,right=0.45cm of pe3](pe4){\textbf{PE4}\\Discrepancia de ampacidad no identificada};
 \draw[flujo](pe1)--(pe2);\draw[flujo](pe2)--(pe3);\draw[flujo](pe3)--(pe4);
 \end{tikzpicture}
-\caption{Articulación secuencial de los problemas específicos. Fuente: Elaboración propia.}
+\caption[Articulación secuencial de los problemas específicos]{Articulación secuencial de los problemas específicos. Fuente: Elaboración propia.}
 \label{fig:articulacion-problemas-especificos}
 \end{figure}
 
@@ -255,7 +257,7 @@ La Figura~\ref{fig:articulacion-problemas-especificos} hace visible cómo PE1--P
 
 \subsubsection{JUSTIFICACIÓN}
 
-La justificación práctica es reducir decisiones térmicamente inseguras o excesivamente conservadoras. La justificación tecnológica es incorporar una formulación física que pueda evaluar dominios heterogéneos sin usar el campo FEM como etiqueta. La justificación metodológica es aplicar DSR para construir, demostrar y evaluar el artefacto \parencites{peffers2007}{gregor2013}. La justificación científica es determinar cuándo y cuánto la heterogeneidad modifica temperatura y ampacidad \parencite{cigre2025}.
+La justificación práctica es reducir decisiones térmicamente inseguras o excesivamente conservadoras. La justificación científica separa la brecha física —cuantificar cuándo y cuánto la heterogeneidad modifica $T(x,y)$ y $I_{\max}$ \parencite{cigre2025}— de la brecha en inteligencia artificial científica: comprobar si una PINN puramente física ($w_d=0$) alcanza exactitud de ingeniería ante contrastes $1400\times$ y aporta capacidades más allá de FEM por escenario único, como la estimación inversa conjunta $(\theta, I)$ de ampacidad en una sola corrida y el modelo paramétrico $T(x,y;I)$ con respuesta en milisegundos. Se descartaron sustitutos puramente supervisados con FEM \parencite{aldulaimi2024} u operadores neuronales por exigir grandes bases etiquetadas y carecer de garantías locales de conservación sin datos. La justificación metodológica aplica DSR para construir, demostrar y evaluar el artefacto \parencites{peffers2007}{gregor2013}.
 
 \subsubsection{ALCANCES Y LIMITACIONES}
 

@@ -574,7 +574,9 @@ class CuspRegionScaledPINN(BasePINNModel):
         px, py = xy[:, 0:1], xy[:, 1:2]
         n_cab = len(self._cable_specs)
         p_d = 1.0 - s_env
-        p_sum = p_d.sum(dim=1, keepdim=True).clamp_min(1e-12)
+        p_total = p_d.sum(dim=1, keepdim=True)
+        # Denominador exacto >= 1.0 en todo el dominio (evita 0/0 y picos de Laplaciano en r = r_blend)
+        denom_all = psi + p_total
         f_xy = self._log_soil_real(px, py, c)
         if self._mirror_x_walls:
             f_xy = f_xy + s_env * self._log_soil_image(px, py, c) + p_d * c["f_img_diag"]
@@ -582,8 +584,7 @@ class CuspRegionScaledPINN(BasePINNModel):
             if n_cab == 1:
                 f_sub = f_xy - psi * self._coons_boundary(xy, c)
             else:
-                coons_center = (p_d @ c["coons_cc"]) / p_sum
-                coons_blended = psi * self._coons_boundary(xy, c) + (1.0 - psi) * coons_center
+                coons_blended = (psi * self._coons_boundary(xy, c) + (p_d @ c["coons_cc"])) / denom_all
                 f_sub = f_xy - coons_blended
         else:
             f_sub = f_xy
@@ -598,10 +599,11 @@ class CuspRegionScaledPINN(BasePINNModel):
                 other_cols[k] = prefix[k] * suffix
                 suffix = suffix * s_env[:, k:k + 1]
             g_other = torch.cat(other_cols, dim=1)
-            p_other = (p_d.sum(dim=1, keepdim=True) - p_d).clamp_min(1e-12)
+            p_other_raw = p_total - p_d
+            denom_other = g_other + p_other_raw
             diag_f = torch.diagonal(c["f_cc"]).unsqueeze(0)
-            f_const = ((p_d @ c["f_cc"]) - p_d * diag_f) / p_other
-            soil_phi = c["soil_coefs"] * (g_other * f_sub + (1.0 - g_other) * f_const)
+            f_const_num = (p_d @ c["f_cc"]) - p_d * diag_f
+            soil_phi = c["soil_coefs"] * ((g_other * f_sub + f_const_num) / denom_other)
         else:
             soil_phi = c["soil_coefs"] * f_sub
 
@@ -622,8 +624,10 @@ class CuspRegionScaledPINN(BasePINNModel):
             deltas = self.cable_deltas.to(dtype=xy.dtype, device=xy.device).unsqueeze(0)
             total = total + (p_d * (self._amp * deltas)).sum(dim=1, keepdim=True)
         if self._amb_slope_y != 0.0:
-            cy_avg = (p_d * (c["cy"] - self._amb_y0)).sum(dim=1, keepdim=True) / p_sum
-            amb_y = psi * (py - self._amb_y0) + (1.0 - psi) * cy_avg
+            amb_y = (
+                psi * (py - self._amb_y0)
+                + (p_d * (c["cy"] - self._amb_y0)).sum(dim=1, keepdim=True)
+            ) / denom_all
             total = total + self._amb_slope_y * amb_y
         return total, env, psi
 

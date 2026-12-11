@@ -46,6 +46,7 @@ class _TileWindow:
     x_right: tuple[float, float] | None = None
     y_left: tuple[float, float] | None = None
     y_right: tuple[float, float] | None = None
+    additive: bool = False
 
 
 @ModelRegistry.register(
@@ -282,7 +283,14 @@ class FBPINNPINN(BasePINNModel):
         y_left = (zy0, zy0 + ty_pad) if zy0 > y0 + tol else None
         y_right = (zy1 - ty_pad, zy1) if zy1 < y1 - tol else None
         net_idx = len(self.networks)
-        self.networks.append(build_mlp(in_features, self.width, self.depth, 1, self.activation))
+        zoom_net = build_mlp(in_features, self.width, self.depth, 1, self.activation)
+        linear_layers = [m for m in zoom_net.modules() if isinstance(m, nn.Linear)]
+        if linear_layers:
+            with torch.no_grad():
+                linear_layers[-1].weight.mul_(1e-3)
+                if linear_layers[-1].bias is not None:
+                    linear_layers[-1].bias.zero_()
+        self.networks.append(zoom_net)
         self._subnet_keys.append(f"fbpinn:{region.name}:trench_zoom")
         return _TileWindow(
             net_idx=net_idx,
@@ -291,6 +299,7 @@ class FBPINNPINN(BasePINNModel):
             x_right=x_right,
             y_left=y_left,
             y_right=y_right,
+            additive=True,
         )
 
     @staticmethod
@@ -299,6 +308,7 @@ class FBPINNPINN(BasePINNModel):
             "x0": [], "inv_dx": [], "y0": [], "inv_dy": [],
             "xl_a": [], "xl_inv": [], "xr_a": [], "xr_inv": [],
             "yl_a": [], "yl_inv": [], "yr_a": [], "yr_inv": [],
+            "is_additive": [],
         }
         for win in windows:
             assert win.box is not None
@@ -320,6 +330,7 @@ class FBPINNPINN(BasePINNModel):
                 else:
                     spec[key_pair[0]].append(bound[0])
                     spec[key_pair[1]].append(1.0 / max(bound[1] - bound[0], 1e-12))
+            spec["is_additive"].append(1.0 if win.additive else 0.0)
         # Nota: para left=None queremos w=1, por lo que si xl_inv==0 usamos s=1.0; para right=None s=0.0
         return spec
 
@@ -437,7 +448,9 @@ class FBPINNPINN(BasePINNModel):
         wy_l = torch.where(yl_inv > 0.0, self._smootherstep((y - yl_a) * yl_inv), 1.0)
         wy_r = 1.0 - self._smootherstep((y - yr_a) * yr_inv)
         w_all = (wx_l * wx_r) * (wy_l * wy_r)
-        w_norm = w_all / w_all.sum(dim=1, keepdim=True).clamp_min(1e-12)
+        is_add = spec["is_additive"]
+        w_coarse = w_all * (1.0 - is_add)
+        w_norm = (w_coarse / w_coarse.sum(dim=1, keepdim=True).clamp_min(1e-12)) + w_all * is_add
 
         tx_all = (x - spec["x0"]) * spec["inv_dx"] - 1.0
         ty_all = (y - spec["y0"]) * spec["inv_dy"] - 1.0

@@ -34,14 +34,14 @@
         "shape_signature": [
           [
             2,
-            20
+            24
           ],
           [
-            20,
-            20
+            24,
+            24
           ],
           [
-            20,
+            24,
             1
           ]
         ]
@@ -52,14 +52,14 @@
         "shape_signature": [
           [
             3,
-            20
+            24
           ],
           [
-            20,
-            20
+            24,
+            24
           ],
           [
-            20,
+            24,
             1
           ]
         ]
@@ -70,14 +70,14 @@
         "shape_signature": [
           [
             3,
-            20
+            24
           ],
           [
-            20,
-            20
+            24,
+            24
           ],
           [
-            20,
+            24,
             1
           ]
         ]
@@ -88,44 +88,44 @@
         "shape_signature": [
           [
             3,
-            20
+            24
           ],
           [
-            20,
-            20
+            24,
+            24
           ],
           [
-            20,
+            24,
             1
           ]
         ]
       },
       "soil_shared": {
-        "in_features": 4,
+        "in_features": 5,
         "out_features": 1,
         "shape_signature": [
           [
-            4,
-            20
+            5,
+            24
           ],
           [
-            20,
-            20
+            24,
+            24
           ],
           [
-            20,
+            24,
             1
           ]
         ]
       }
     },
-    "width": 20
+    "width": 24
   },
   "config": {
     "accuracy_stop": null,
     "activation": "tanh",
     "adam_early_switch": null,
-    "adam_steps": 20,
+    "adam_steps": 30,
     "architecture": "M1_EXACT",
     "area_quadrature": false,
     "attention": null,
@@ -149,17 +149,18 @@
     "engd_preconditioner": false,
     "engd_probe_points": 16,
     "engd_update_every": 25,
-    "exact_energy": false,
+    "exact_energy": true,
     "fbpinn_grid_nx": 2,
     "fbpinn_grid_ny": 2,
     "fbpinn_overlap": 0.25,
     "fbpinn_trench_zoom": false,
+    "final_dtype": "float64",
     "first_order_optimizer": "Adam",
     "focus_criterion": "residual",
-    "focus_surfaces": true,
+    "focus_surfaces": false,
     "focused": false,
     "freeze_chain_source": true,
-    "full_audit": true,
+    "full_audit": false,
     "init_seed": 11,
     "initializer": null,
     "initializer_settings": {
@@ -168,9 +169,10 @@
     },
     "input_normalization": "region_coordinates",
     "intra_case_workers": "auto",
-    "lbfgs_iterations": 5,
-    "lbfgs_log_every": null,
-    "lbfgs_steps": 5,
+    "lbfgs_dtype": "float64",
+    "lbfgs_iterations": 10,
+    "lbfgs_log_every": 10,
+    "lbfgs_steps": 15,
     "log_every": 20,
     "lr": 0.002,
     "lr_scheduler": "cosine",
@@ -181,10 +183,10 @@
     "point_schedule_stages": 0,
     "point_schedule_start": 0.5,
     "points": {
-      "n_boundary": 256,
-      "n_face": 256,
-      "n_interior": 1024,
-      "n_layer": 512
+      "n_boundary": 64,
+      "n_face": 64,
+      "n_interior": 256,
+      "n_layer": 128
     },
     "resample_every": 0,
     "resume_from": null,
@@ -202,18 +204,18 @@
     "weights": {
       "constitutive": 0.0,
       "dirichlet": 0.0,
-      "energy": 0.0,
+      "energy": 100.0,
       "interface_flux": 100.0,
       "interface_temperature": 0.0,
       "neumann": 0.0,
       "pde": 1.0,
       "robin": 0.0
     },
-    "width": 20
+    "width": 24
   },
   "flux_convention": "q = -k * grad(T); normal exterior",
   "format": "pinn-v4-artifact-1",
-  "physics_sha256": "d109a3132448931bf1f560ea9b9b734efe143162a4fe195b96c39cb6c6d53972",
+  "physics_sha256": "9ab46d4e87301638c374ead15312833f561ae221d671f53dd3603f2d6abeef96",
   "problem": {
     "annotations": [
       {
@@ -389,7 +391,7 @@
           "radius_m": 0.0055,
           "type": "disk"
         },
-        "source": 557900.0699860062
+        "source": 567305.1303323468
       },
       {
         "conductivity": 0.286,

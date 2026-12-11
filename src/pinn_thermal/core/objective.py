@@ -234,6 +234,7 @@ class PhysicsObjective:
         self._full_sources = self.sources
         self.point_fraction: float = 1.0
         self.optimized_pde: torch.Tensor = torch.zeros((), dtype=ref.dtype, device=ref.device)
+        self.source_scale: torch.Tensor | float = 1.0
 
         self._region_scales: tuple[dict[str, float], ...] = tuple(problem.scales(r) for r in problem.regions)
         self._region_amps: tuple[float, ...] = tuple(float(problem.amplitude(r, "region")) for r in problem.regions)
@@ -256,6 +257,14 @@ class PhysicsObjective:
 
         self._rebuild_interior_cache()
         self._rebuild_surface_cache()
+
+    def _scaled_source(self, tensor: torch.Tensor) -> torch.Tensor:
+        sc = self.source_scale
+        if isinstance(sc, (int, float)) and sc == 1.0:
+            return tensor
+        if isinstance(sc, torch.Tensor):
+            return tensor * sc.to(device=tensor.device, dtype=tensor.dtype)
+        return tensor * float(sc)
 
     def _energy_loss_from_balance(self, balance_vec: torch.Tensor) -> torch.Tensor:
         """Balance energético regional, por cada cable completo y global de frontera externa."""
@@ -1007,6 +1016,62 @@ class PhysicsObjective:
             self._rebuild_surface_cache()
         self.residuals = {}
 
+    def to_dtype(self, dtype: torch.dtype) -> None:
+        """Promueve tensores internos y cachés del objetivo a ``dtype`` sin remuestrear."""
+        ref = next(self.model.parameters())
+        device = ref.device
+        self.tensor = lambda arr: (
+            torch.as_tensor(np.asarray(arr), dtype=dtype, device=device)
+            .clone()
+            .detach()
+            .requires_grad_(True)
+        )
+        self._full_interior = {
+            k: v.to(device=device, dtype=dtype).detach().clone().requires_grad_(True)
+            for k, v in self._full_interior.items()
+        }
+        self._full_sources = {
+            k: v.to(device=device, dtype=dtype).detach()
+            for k, v in self._full_sources.items()
+        }
+        if self.point_fraction >= 1.0 - 1e-12:
+            self.interior = self._full_interior
+            self.sources = self._full_sources
+        else:
+            self.interior = {
+                k: v.to(device=device, dtype=dtype).detach().clone().requires_grad_(True)
+                for k, v in self.interior.items()
+            }
+            self.sources = {
+                k: v.to(device=device, dtype=dtype).detach()
+                for k, v in self.sources.items()
+            }
+        self.faces = [
+            (
+                face,
+                xy_f.to(device=device, dtype=dtype).detach().clone().requires_grad_(True),
+                normal_f.to(device=device, dtype=dtype).detach(),
+                xy_right_f.to(device=device, dtype=dtype).detach().clone().requires_grad_(True),
+            )
+            for face, xy_f, normal_f, xy_right_f in self.faces
+        ]
+        self.pieces = [
+            (
+                piece,
+                xy_p.to(device=device, dtype=dtype).detach().clone().requires_grad_(True),
+                normal_p.to(device=device, dtype=dtype).detach(),
+            )
+            for piece, xy_p, normal_p in self.pieces
+        ]
+        self.optimized_pde = self.optimized_pde.to(device=device, dtype=dtype).detach()
+        if self.attention is not None:
+            att_state = self.attention.state_dict()
+            probe_ref = torch.empty((), device=device, dtype=dtype)
+            self.attention.load_state_dict(att_state, ref_tensor=probe_ref)
+        self._rebuild_interior_cache()
+        self._rebuild_surface_cache()
+        self.residuals = {}
+
     def _eval_batched_global(
         self,
         xy: torch.Tensor,
@@ -1130,7 +1195,7 @@ class PhysicsObjective:
             "energy": zero,
         }
         surf_const = zero
-        balance_vec = self._init_balance_vec
+        balance_vec = self._scaled_source(self._init_balance_vec)
 
         if len(self._surf_xy_sorted) > 0:
             if self._global_batch_mode is not None:
@@ -1197,15 +1262,16 @@ class PhysicsObjective:
                     ]
                     k_int = k_parts[0] if len(k_parts) == 1 else torch.cat(k_parts, dim=0)
 
+                src_all = self._scaled_source(self._int_src)
                 if model.mixed:
                     if pred_int is None:
                         raise ValueError(f"El modelo mixto {model.architecture!r} devolvió flujo None.")
-                    residual_all, law_all = mixed_residual(T_int, pred_int, self._int_xy, k_int, self._int_src)
+                    residual_all, law_all = mixed_residual(T_int, pred_int, self._int_xy, k_int, src_all)
                     int_const = int_const + 0.5 * (
                         ((law_all * self._int_inv_flux) ** 2) * self._int_inv_counts  # type: ignore[operator]
                     ).sum()
                 else:
-                    residual_all = heat_residual(T_int, self._int_xy, k_int, self._int_src)
+                    residual_all = heat_residual(T_int, self._int_xy, k_int, src_all)
 
                 r2_all = (residual_all * self._int_inv_div) ** 2
                 if self._int_quad_weights is not None:
@@ -1237,14 +1303,15 @@ class PhysicsObjective:
                 if k is None:
                     k = problem.conductivity(region, xy)
                 scales = self._region_scales[region.id]
+                reg_src = self._scaled_source(self.sources[region.id])
                 if model.mixed:
                     if predicted is None:
                         raise ValueError(f"El modelo mixto {model.architecture!r} devolvió flujo None.")
-                    residual, law = mixed_residual(T, predicted, xy, k, self.sources[region.id])
+                    residual, law = mixed_residual(T, predicted, xy, k, reg_src)
                     if law.numel() > 0:
                         int_const = int_const + torch.mean((law / scales["flux"]) ** 2)
                 else:
-                    residual = heat_residual(T, xy, k, self.sources[region.id])
+                    residual = heat_residual(T, xy, k, reg_src)
                 r2 = (residual / scales["divergence"]) ** 2
                 wq = self._int_quad_weights_dict.get(region.id)
                 if wq is not None:

@@ -278,4 +278,44 @@ def test_ampacity_warm_start_clears_initializer_and_survives_nan(tmp_path: Path)
     assert np.isfinite(res_clean.I_mid_A) and np.isfinite(res_clean.Tmax_at_mid_C)
 
 
+def test_ampacity_inverse_pinn_converges(tmp_path: Path) -> None:
+    """Verifica optimización conjunta (theta, I) en AmpacitySolver.solve_inverse_pinn."""
+    from pinn_thermal.core.problem import load_problem
+
+    prob = load_problem(Path(__file__).resolve().parents[1] / "cases" / "thesis_curated" / "xlpe_discrete_layers" / "problem.json")
+    solver = AmpacitySolver(
+        R20_ohm_m=2.0e-4,
+        target_temp_C=90.0,
+        bisection_temp_tol_K=1.0,
+    )
+    cfg = TrainConfig(
+        adam_steps=80,
+        lbfgs_steps=15,
+        lbfgs_iterations=8,
+        width=20,
+        depth=2,
+        dtype="float32",
+        device="cpu",
+        focus_surfaces=False,
+        weights={"energy": 100.0},
+        exact_energy=True,
+        points={"n_interior": 96, "n_layer": 48, "n_face": 24, "n_boundary": 24},
+    )
+    out_inv = tmp_path / "inv_amp"
+    res = solver.solve_inverse_pinn(
+        prob,
+        architecture="M1_EXACT",
+        config=cfg,
+        initial_current_A=480.0,
+        target_weight=100.0,
+        work_dir=out_inv,
+    )
+    assert res.method == "inverse_pinn"
+    assert len(res.trace) > 0
+    assert np.isfinite(res.I_mid_A) and 420.0 <= res.I_mid_A <= 560.0
+    assert np.isfinite(res.Tmax_at_mid_C) and abs(res.Tmax_at_mid_C - 90.0) < 2.0
+    assert (out_inv / "inverse_ampacity_result.json").is_file()
+
+
+
 

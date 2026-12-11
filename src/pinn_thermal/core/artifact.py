@@ -321,7 +321,7 @@ class SolutionArtifact:
 
         problem = ThermalProblem2D.from_json(specification["problem"])
         config = specification["config"]
-        dtype = DTYPES.get(config.get("dtype", "float32"), torch.float32)
+        dtype = DTYPES.get(config.get("final_dtype") or config.get("dtype", "float32"), torch.float32)
 
         dev = torch.device(device) if not isinstance(device, torch.device) else device
         chain_cfg = specification.get("chain")

@@ -18,7 +18,7 @@ L{3.8cm}
 L{6.2cm}
 L{5.3cm}
 L{5.0cm}}
-\caption{Matriz de consistencia del plan de tesis: problema, objetivo y producto verificable. Fuente: Elaboración propia.}
+\caption[Matriz de consistencia: problema, objetivo y producto]{Matriz de consistencia del plan de tesis: problema, objetivo y producto verificable. Fuente: Elaboración propia.}
 \label{tab:matriz-consistencia-a}\\
 \toprule
 \textbf{Fase DSR / actividad} &
@@ -95,7 +95,7 @@ L{3.10cm}
 L{4.10cm}
 L{3.40cm}
 L{3.40cm}}
-\caption{Matriz de consistencia del plan de tesis: entradas discretas, salidas, hipótesis, indicadores y parámetros de caso. Fuente: Elaboración propia.}
+\caption[Matriz de consistencia: entradas, salidas, hipótesis e indicadores]{Matriz de consistencia del plan de tesis: entradas discretas, salidas, hipótesis, indicadores y parámetros de caso. Fuente: Elaboración propia.}
 \label{tab:matriz-consistencia-b}\\
 \toprule
 \textbf{Fase / objetivo} &
@@ -131,31 +131,31 @@ L{3.40cm}}
 \textbf{VI1=$P_1$. Paquete inicial de requisitos y datos.} No posee entrada heredada. &
 Básico; completo; completo documentado. Incluye, según realización, geometría, materiales, fuentes, contornos, interfaces, unidades, supuestos y procedencia. &
 \textbf{VD1. Especificación trazable:} requisitos verificables, catálogo de datos, criterios y matriz requisito--prueba. Estados: incompleta; completa pendiente de trazabilidad; trazable aceptada. &
-\textbf{HE1.} Si el paquete inicial está completo y documentado, la especificación trazable cubre más del 90\,\pct{} de los requisitos críticos y vincula cada requisito con al menos una prueba física o funcional. &
+\textbf{HE1.} Si el paquete inicial está completo y documentado, la especificación trazable cubre el 100\,\pct{} de los requisitos críticos identificados y vincula cada requisito con al menos una prueba física o funcional. &
 
 \textbf{Requisitos críticos cubiertos} 
 
 \textbf{Umbrales de aceptación} 
 
-cobertura mayor que 90\,\pct{} de los requisitos críticos identificados, con trazabilidad requisito--prueba. &
+cobertura del 100\,\pct{} de los requisitos críticos identificados, con trazabilidad requisito--prueba. &
 Parámetros del caso contenidos en el paquete: geometría, materiales, $\kx$, fuentes y contornos. Controles: norma, sistema de unidades, alcance y exclusiones. \\
 
 \midrule
 \textbf{F2 / OE2. Construcción y verificación} &
 \textbf{VI2=$\{\mathrm{VD1},R_2\}$. Expediente de construcción y verificación.} Hereda VD1 y agrega referencias. &
-VD1 trazable aceptada más $R_2$ analítico/manufacturado; FEM convergente; publicado; o mixto. Sin VD1 aceptada no se habilita OE2. &
+VD1 trazable aceptada más $R_2$ analítico/manufacturado; FEM convergente; publicado; o mixto (29 casos auditados y 18 arquitecturas, 10 candidatas principales). &
 \textbf{VD2. Artefacto verificado y expediente de aceptación:} versión, pruebas, métricas y dominio. Estados: rechazado; aceptado con restricciones; aceptado en el dominio. &
-\textbf{HE2.} Si la especificación es trazable y las referencias son válidas, el artefacto alcanza F2 cuando $E_T<\SI{0.1}{\kelvin}$, el NRMSE es menor que 1\,\pct{} y el desequilibrio no supera 2\,\pct{} en cada una de cinco semillas. &
+\textbf{HE2.} Si la especificación es trazable y las referencias son válidas, el artefacto alcanza F2 cuando $E_T<\SI{0.10}{\kelvin}$, el NRMSE es menor que 0,50\,\pct{} y el desequilibrio no supera 1,0\,\pct{} en cada una de cinco semillas (meta estricta: $E_T<\SI{0.05}{\kelvin}$, NRMSE $<0{,}25\,\pct{}$, $\varepsilon_E<0{,}5\,\pct{}$). &
 $E_T=|T_{\max}^{\mathrm{PINN}}-T_{\max}^{\mathrm{ref}}|$.
 
 \textbf{NRMSE}: Error medio cuadrático normalizado
 
 \textbf{Umbrales de aceptación}
-\textbf{$E_T$}: menor que 0,1 K;
+\textbf{$E_T$}: $<0{,}10$ K (estricto $<0{,}05$ K);
 
-\textbf{NRMSE}: menor que 1\,\pct{}; controles físicos de la Sección~\ref{subsec:protocolo-pinn}.
+\textbf{NRMSE}: $<0{,}50\,\pct{}$ (estricto $<0{,}25\,\pct{}$); $\varepsilon_E\leq 1{,}0\,\pct{}$ (estricto $<0{,}5\,\pct{}$); controles físicos de la Sección~\ref{subsec:protocolo-pinn}.
  &
-Parámetros físicos coincidentes entre artefacto y referencia. Controles/metadatos: dominio, malla y tolerancia FEM, puntos de colocación, arquitectura aceptada, pesos de pérdida y semilla. \\
+Parámetros físicos coincidentes entre artefacto y referencia. Controles/metadatos: dominio, malla $P_2$ y tolerancia FEM, puntos de colocación, precisión mixta \texttt{float32} $\to$ \texttt{float64}, pesos de pérdida y semilla. \\
 
 \midrule
 \textbf{F3 / OE3. Evaluación de escenarios} &
@@ -170,23 +170,23 @@ $\Delta T_{\max}=T_{\max}^{\mathrm{het}}-T_{\max}^{\mathrm{hom}}$: efecto físic
 \textbf{NRMSE}: Error medio cuadrático normalizado
 
 \textbf{Umbrales de aceptación}
-\textbf{$E_T$}: menor que 0,5 K;
+\textbf{$E_T$}: menor que 0,25 K;
 
-\textbf{NRMSE}: menor que 2,5\,\pct{} por semilla. Relevancia: $\delta_T=\SI{1}{\kelvin}$ y envolventes de la Sección~\ref{subsec:relevancia-decision}.
+\textbf{NRMSE}: menor que 1,5\,\pct{} y $\varepsilon_E\leq 1{,}0\,\pct{}$ por semilla. Relevancia: $\delta_T=\SI{1}{\kelvin}$ y envolventes de la Sección~\ref{subsec:relevancia-decision}.
  &
 Factores físicos del escenario: patrón homogéneo, inclusión rectangular de baja o alta $k$ y estrato horizontal; $C_k=k_h/k_{\mathrm{nativo}}\in\{0{,}25;0{,}5;2;4\}$; $w/D\in\{2;4\}$; $d_h/D\in\{0{,}5;2\}$; y $f_h$ calculada por área. Diseño: 12 escenarios por disposición C0/C1, 24 escenarios heterogéneos o de control en total. Distintos de las VI discretas de DSR. Controles: corriente o pérdidas, profundidad, disposición, $T_{\mathrm{amb}}$, dominio, contornos y configuración aceptada. \\
 
 \midrule
 \textbf{F4 / OE4. Comparación de ampacidad} &
 \textbf{VI4=$\{\mathrm{VD3},C_4\}$. Expediente de comparación de ampacidad.} Hereda VD3 y agrega representaciones pareadas. &
-VD3 con estado documentado más $C_4$: heterogénea 2D frente a homogénea por área. &
+VD3 con estado documentado más $C_4$: heterogénea 2D frente a comparadores homogéneos sobre región física de zanja. &
 \textbf{VD4. Expediente comparativo de ampacidad:} resultados, márgenes y casos críticos. Estados: sin discrepancia relevante; reducción; aumento; inconcluso/fuera del dominio. &
-\textbf{HE4.} El promedio por área del entorno sobreestima $\Imax$ ante una zona localizada de baja $k$. El estudio contrasta la reducción y la sensibilidad al contraste, extensión y proximidad. Las envolventes aceptan, rechazan o dejan inconclusa esta hipótesis. &
+\textbf{HE4.} El promedio aritmético por área sobre la zanja sobreestima $\Imax$ ante una zona localizada de baja $k$, mientras la cota armónica o normativa acota signo y magnitud. Las envolventes aceptan, rechazan o dejan inconclusa esta hipótesis. &
 \textbf{Ampacidad $I_{\max}$ (Amperios); }
 
-\textbf{$\Delta I$ (\pct{})}: cambio de ampacidad; error frente a FEM menor que 1\,\pct{} por semilla. Relevancia: $\delta_I=2\,\pct{}$ y envolventes de cinco semillas.
+\textbf{$\Delta I$ (\pct{})}: cambio de ampacidad; error frente a FEM menor que 1,0\,\pct{} por semilla. Relevancia: $\delta_I=2\,\pct{}$ y envolventes de cinco semillas.
 
 \textbf{margen respecto de la temperatura límite (K).} &
-Parámetros físicos heredados mediante VD3. Controles: $k_{eq}$ por área (Sección~\ref{subsec:homogenizacion}), $T_{\mathrm{lim}}$, misma ley $R(T)$, geometría y contornos; bisección de la Sección~\ref{subsec:busqueda-ampacidad}. \\
+Parámetros físicos heredados mediante VD3. Controles: $k_{eq}$ aritmético, armónico e IEC 60287 sobre $\Omega_{\mathrm{zanja}}$ (Sección~\ref{subsec:homogenizacion}), $T_{\mathrm{lim}}$, misma ley $R(T)$, geometría y contornos; bisección, modo inverso conjunto $(\theta,I)$ o sustituto paramétrico $T(x,y;I)$ (Sección~\ref{subsec:busqueda-ampacidad}). \\
 
 \end{longtable}

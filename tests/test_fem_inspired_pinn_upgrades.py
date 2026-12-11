@@ -213,6 +213,73 @@ def test_5_area_quadrature_corner_attenuation_and_parallel_parity(catalog: CaseC
         assert torch.allclose(par_parts["pde"], seq_parts["pde"], rtol=1e-10, atol=1e-10)
 
 
+def test_engd_direction_is_bounded_and_descent_preserving() -> None:
+    from pinn_thermal.core.trainer import _EnergyNaturalGradientPreconditioner
+
+    parameter = torch.nn.Parameter(torch.zeros(2, dtype=torch.float64))
+    parameter.grad = torch.tensor([3.0, -4.0], dtype=torch.float64)
+    gradient = parameter.grad.detach().clone()
+
+    preconditioner = object.__new__(_EnergyNaturalGradientPreconditioner)
+    preconditioner.probe_xy = torch.zeros((1, 2), dtype=torch.float64)
+    preconditioner.update_every = 100
+    preconditioner._eff_damping = 0.01
+    preconditioner._J_f64 = torch.zeros((1, 2), dtype=torch.float64)
+    preconditioner._L_f64 = torch.tensor([[0.1]], dtype=torch.float64)
+
+    preconditioner.precondition(torch.nn.Identity(), [parameter], step=1)
+    bounded = parameter.grad.detach().clone()
+    assert torch.linalg.vector_norm(bounded) <= torch.linalg.vector_norm(gradient) * (1.0 + 1e-12)
+    assert torch.dot(bounded, gradient) > 0.0
+
+    parameter.grad = gradient.clone()
+    preconditioner._eff_damping = 1.0
+    preconditioner._J_f64 = torch.eye(2, dtype=torch.float64)
+    preconditioner._L_f64 = torch.eye(2, dtype=torch.float64) / np.sqrt(2.0)
+
+    preconditioner.precondition(torch.nn.Identity(), [parameter], step=1)
+    descent_direction = parameter.grad.detach()
+    assert torch.dot(descent_direction, gradient) > 0.0
+    assert torch.linalg.vector_norm(descent_direction) <= torch.linalg.vector_norm(gradient) * (1.0 + 1e-12)
+
+
+def test_engd_refreshes_probes_and_regularizes_relative_trace(catalog: CaseCatalog) -> None:
+    from pinn_thermal.core.trainer import _EnergyNaturalGradientPreconditioner
+
+    problem = catalog.load("mms_constant")
+    model = ModelRegistry.build(problem, "M0R", width=8, depth=1).to(dtype=torch.float64)
+    objective = PhysicsObjective(
+        model,
+        n_interior=8,
+        n_layer=4,
+        n_face=4,
+        n_boundary=4,
+        seed=7,
+    )
+    preconditioner = _EnergyNaturalGradientPreconditioner(
+        objective,
+        damping=1e-2,
+        probe_points=8,
+        update_every=5,
+    )
+    parameters = [parameter for parameter in model.parameters() if parameter.requires_grad]
+
+    preconditioner._refresh(model, parameters)
+    assert preconditioner._J_f64 is not None
+    assert preconditioner._L_f64 is not None
+    gram = preconditioner._J_f64 @ preconditioner._J_f64.transpose(0, 1)
+    trace_mean = float(torch.trace(gram)) / gram.shape[0]
+    assert preconditioner._eff_damping >= 0.05 * trace_mean * (1.0 - 1e-12)
+
+    old_probe = preconditioner.probe_xy.detach().clone()
+    objective.resample(seed=29)
+    preconditioner.refresh_probe_points()
+    assert preconditioner.probe_xy is not None
+    assert not torch.equal(preconditioner.probe_xy, old_probe)
+    assert preconditioner._J_f64 is None
+    assert preconditioner._L_f64 is None
+
+
 def test_6_engd_optimizer_and_multigrid_2level(catalog: CaseCatalog, tmp_path: Path) -> None:
     prob_cd = catalog.load("cable_disk")
     prob_sym = catalog.load("symmetric_half")
@@ -343,7 +410,7 @@ def test_m1_exact_multi_stratum_soil_continuity_and_training(
     assert getattr(model_xlpe, "_multi_soil", False) is True
     assert "soil_shared" in model_xlpe.subnetwork_map()
 
-    # Verificar continuidad exacta [T] < 1e-12 K sobre la interfaz plana y = -1.0 m
+    # Verificar continuidad exacta [T] < 1e-12 K sobre la interfaz plana y = -1.0 m y bordes Dirichlet
     xs = torch.linspace(-3.5, 3.5, 25, dtype=torch.float64)
     ys = torch.full_like(xs, -1.0)
     xy_if = torch.stack([xs, ys], dim=1)
@@ -352,7 +419,34 @@ def test_m1_exact_multi_stratum_soil_continuity_and_training(
     with torch.no_grad():
         t_lo, _ = model_xlpe.field(r_lo, xy_if)
         t_hi, _ = model_xlpe.field(r_hi, xy_if)
+        x0, x1, y0, y1 = prob_xlpe.bounds
+        t_top, _ = model_xlpe.field(r_hi, torch.stack([xs, torch.full_like(xs, y1)], dim=1))
+        t_bot, _ = model_xlpe.field(r_lo, torch.stack([xs, torch.full_like(xs, y0)], dim=1))
     assert float((t_lo - t_hi).abs().max()) < 1e-12
+    assert float((t_top - prob_xlpe.T_ref).abs().max()) < 1e-12
+    assert float((t_bot - prob_xlpe.T_ref).abs().max()) < 1e-12
+
+    # Verificar salto de flujo reducido en la base analítica Carslaw-Jaeger frente al ~67% homogéneo
+    xy_if_grad = torch.tensor([[0.0, -1.0]], dtype=torch.float64, requires_grad=True)
+    with torch.no_grad():
+        saved_w = model_xlpe.soil_network[-1].weight.clone()
+        model_xlpe.soil_network[-1].weight.zero_()
+    t_lo_g, _ = model_xlpe.field(r_lo, xy_if_grad)
+    t_hi_g, _ = model_xlpe.field(r_hi, xy_if_grad)
+    g_lo = torch.autograd.grad(t_lo_g.sum(), xy_if_grad, retain_graph=True)[0][:, 1]
+    g_hi = torch.autograd.grad(t_hi_g.sum(), xy_if_grad)[0][:, 1]
+    with torch.no_grad():
+        model_xlpe.soil_network[-1].weight.copy_(saved_w)
+    flux_lo = 0.5 * g_lo
+    flux_hi = 1.0 * g_hi
+    rel_flux_jump0 = float(((flux_lo - flux_hi).abs() / flux_hi.abs().clamp_min(1e-6)).max())
+    assert rel_flux_jump0 < 0.15
+
+    # Verificar que en casos de suelo único (kim_2024_thermal_original) el modo multi-estrato e imágenes quedan inactivos
+    prob_kim = catalog.load("kim_2024_thermal_original")
+    model_kim = ModelRegistry.build(prob_kim, "M1_EXACT", width=16, depth=2)
+    assert getattr(model_kim, "_multi_soil", True) is False
+    assert getattr(model_kim, "_strat_img_cfg", None) is None
 
     # Entrenamiento corto + auditoría + guardado/recarga en xlpe_discrete_layers
     cfg = TrainConfig(
@@ -376,6 +470,7 @@ def test_m1_exact_multi_stratum_soil_continuity_and_training(
     assert art.result["status"] == "completed"
     for item in (art.result["evaluation"].get("interfaces") or []):
         assert float(item["T_jump_max_K"]) < 1e-10
+        assert float(item["flux_jump_rms_pct"]) < 5.0
     reloaded = SolutionArtifact.load(out_dir)
     t_re = reloaded.predict(np.array([[0.0, -0.7], [0.0, -1.0]], dtype=float))["T"]
     assert np.all(np.isfinite(t_re))
@@ -390,3 +485,65 @@ def test_m1_exact_multi_stratum_soil_continuity_and_training(
         t_a, _ = model_slab.field(prob_slab.region_by_name["soil"], xy_s)
         t_b, _ = model_slab.field(prob_slab.region_by_name["slab"], xy_s)
     assert float((t_a - t_b).abs().max()) < 1e-12
+
+
+def test_lbfgs_dtype_mixed_precision_promotion_and_reload(
+    catalog: CaseCatalog, tmp_path: Path
+) -> None:
+    """Verifica promoción opcional float32 en Adam -> float64 solo en L-BFGS y recarga exacta."""
+    prob = catalog.load("xlpe_discrete_layers")
+    probe_xy = np.array([[0.0, -0.7], [0.0, -1.0], [0.5, -0.5]], dtype=float)
+
+    # 1) Default conservador (lbfgs_dtype=None): mantiene float32 en ambas fases
+    cfg_default = TrainConfig(
+        adam_steps=12,
+        lbfgs_steps=4,
+        lbfgs_iterations=3,
+        width=16,
+        depth=2,
+        dtype="float32",
+        device="cpu",
+        focused=False,
+        focus_surfaces=False,
+        exact_energy=True,
+        weights={"energy": 100.0},
+        full_audit=False,
+        points={"n_interior": 64, "n_layer": 32, "n_face": 16, "n_boundary": 16},
+    )
+    assert cfg_default.lbfgs_dtype is None
+    art_f32 = PINNTrainer(cfg_default).train(prob, "M1_EXACT", tmp_path / "run_f32", overwrite=True)
+    assert art_f32.result["dtype"] == "float32"
+    assert next(art_f32.model.parameters()).dtype == torch.float32
+    assert art_f32.specification["config"].get("final_dtype") is None
+
+    # 2) Precisión mixta (dtype='float32', lbfgs_dtype='float64'): promueve al entrar a L-BFGS
+    cfg_mixed = TrainConfig(
+        adam_steps=12,
+        lbfgs_steps=6,
+        lbfgs_iterations=5,
+        width=16,
+        depth=2,
+        dtype="float32",
+        lbfgs_dtype="float64",
+        device="cpu",
+        focused=False,
+        focus_surfaces=False,
+        exact_energy=True,
+        weights={"energy": 100.0},
+        full_audit=False,
+        points={"n_interior": 64, "n_layer": 32, "n_face": 16, "n_boundary": 16},
+    )
+    out_mixed = tmp_path / "run_mixed"
+    art_mixed = PINNTrainer(cfg_mixed).train(prob, "M1_EXACT", out_mixed, overwrite=True)
+    assert art_mixed.result["status"] == "completed"
+    assert art_mixed.result["dtype"] == "float64"
+    assert art_mixed.result["config"]["dtype"] == "float32"
+    assert art_mixed.result["config"]["lbfgs_dtype"] == "float64"
+    assert art_mixed.specification["config"].get("final_dtype") == "float64"
+    assert next(art_mixed.model.parameters()).dtype == torch.float64
+
+    pred_orig = art_mixed.predict(probe_xy)["T"]
+    reloaded = SolutionArtifact.load(out_mixed, device="cpu", selection="inference")
+    assert next(reloaded.model.parameters()).dtype == torch.float64
+    pred_reloaded = reloaded.predict(probe_xy)["T"]
+    assert np.allclose(pred_orig, pred_reloaded, rtol=1e-12, atol=1e-12)

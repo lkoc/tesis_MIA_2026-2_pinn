@@ -19,7 +19,9 @@ from __future__ import annotations
 
 import copy
 from dataclasses import dataclass
+import json
 import math
+import time
 from pathlib import Path
 from typing import Any, Callable
 
@@ -390,6 +392,337 @@ class AmpacitySolver:
             return float(np.max(t_vals)), float(np.mean(t_vals))
 
         return self.find_ampacity(initial_upper_A=initial_upper_A, field_solver=_solve_for_power)
+
+    def solve_inverse_pinn(
+        self,
+        problem: Any,
+        architecture: str = "M1_EXACT",
+        config: Any | None = None,
+        base_artifact: Any | None = None,
+        initial_current_A: float = 480.0,
+        target_weight: float = 100.0,
+        adam_steps: int | None = None,
+        lbfgs_steps: int | None = None,
+        lr_current: float = 2e-2,
+        work_dir: str | Path | None = None,
+    ) -> AmpacityResult:
+        """Resuelve la ampacidad en una sola corrida conjunta (modo PINN inverso ``(theta, I)``)."""
+        import torch
+        import torch.nn as nn
+
+        import pinn_thermal.models  # noqa: F401
+        from pinn_thermal.core.artifact import SolutionArtifact, cpu_state
+        from pinn_thermal.core.base_model import ModelRegistry
+        from pinn_thermal.core.device import DeviceManager
+        from pinn_thermal.core.objective import PhysicsObjective
+        from pinn_thermal.core.problem import load_problem
+        from pinn_thermal.core.trainer import DEFAULT_POINTS, TrainConfig, _cpu_thread_scope
+        from pinn_thermal.core.transfer import CompatibilityChecker, WeightTransfer
+
+        t0 = time.perf_counter()
+        base_prob = load_problem(problem)
+        base_power = float(base_prob.power_total)
+        if not np.isfinite(base_power) or base_power <= 0.0:
+            raise ValueError(f"El modo inverso requiere potencia base positiva; obtenido {base_power!r}.")
+
+        cfg = copy.deepcopy(config) if config is not None else TrainConfig(
+            adam_steps=400,
+            lbfgs_steps=50,
+            lbfgs_iterations=10,
+            width=32,
+            depth=3,
+            dtype="float32",
+            device="cpu",
+            focus_surfaces=False,
+            weights={"energy": 100.0},
+            exact_energy=True,
+            points=dict(DEFAULT_POINTS),
+        )
+        n_adam = int(cfg.adam_steps if adam_steps is None else adam_steps)
+        n_lbfgs = int(cfg.lbfgs_steps if lbfgs_steps is None else lbfgs_steps)
+        n_lbfgs_iters = int(getattr(cfg, "lbfgs_iterations", 10) or 10)
+        device = DeviceManager.resolve(cfg.device)
+        dtype = DeviceManager.resolve_dtype(device, cfg.dtype, allow_fallback=True)
+        DeviceManager.seed_all(int(cfg.init_seed), device)
+
+        model = ModelRegistry.build(
+            problem=base_prob,
+            architecture=architecture,
+            width=int(cfg.width),
+            depth=int(cfg.depth),
+            activation=cfg.activation,
+            input_normalization=cfg.input_normalization,
+            grid_nx=int(cfg.fbpinn_grid_nx),
+            grid_ny=int(cfg.fbpinn_grid_ny),
+            overlap=float(cfg.fbpinn_overlap),
+            trench_zoom=bool(cfg.fbpinn_trench_zoom),
+            trace_parameterization=cfg.trace_parameterization,
+            soil_envelope_gain=float(cfg.soil_envelope_gain),
+        ).to(device=device, dtype=dtype)
+
+        if base_artifact is not None:
+            src_art = (
+                base_artifact
+                if isinstance(base_artifact, SolutionArtifact)
+                else SolutionArtifact.load(base_artifact, device=device, selection="inference")
+            )
+            comp = CompatibilityChecker.check(src_art, model)
+            if comp.compatible:
+                WeightTransfer.apply(src_art, model)
+
+        # Puntos de evaluación de Tmax/Tmean en el conductor agrupados por RegionSpec
+        cond_regs = [r for r in base_prob.regions if r.shape.shape_type == "disk"]
+        if not cond_regs:
+            cond_regs = [r for r in base_prob.regions if r.kind == "conductor"] or [base_prob.regions[0]]
+        probe_groups = [
+            (
+                reg,
+                torch.as_tensor(
+                    base_prob.sample_region_interior(reg, 80, rng=17 + reg.id),
+                    dtype=dtype,
+                    device=device,
+                ),
+            )
+            for reg in cond_regs
+        ]
+
+        points = dict(DEFAULT_POINTS, **(cfg.points or {}))
+        eff_weights = dict(cfg.weights or {})
+        eff_weights.setdefault("energy", 100.0)
+        objective = PhysicsObjective(
+            model=model,
+            seed=int(cfg.sampling_seed),
+            sampling=cfg.sampling,
+            weights=eff_weights,
+            exact_energy=bool(cfg.exact_energy),
+            focused=False,
+            focus_surfaces=False,
+            corner_attenuation_beta=float(cfg.corner_attenuation_beta),
+            **points,
+        )
+
+        log_i_min = math.log(max(0.1 * float(initial_current_A), 1.0))
+        log_i_max = math.log(max(10.0 * float(initial_current_A), 10.0))
+        log_i = nn.Parameter(
+            torch.tensor(math.log(max(float(initial_current_A), 1.0)), dtype=dtype, device=device)
+        )
+        inv_t_scale2 = 1.0 / (min(max(float(base_prob.T_scale), 1.0), 10.0) ** 2)
+        t_limit_t = torch.tensor(float(self.T_limit), dtype=dtype, device=device)
+        last_t_mean = float(self.T_ref)
+
+        def _evaluate_inverse() -> tuple[torch.Tensor, dict[str, Any]]:
+            nonlocal last_t_mean
+            with torch.no_grad():
+                i_est = float(torch.exp(log_i.detach().clamp(min=log_i_min, max=log_i_max)))
+                r_est = max(float(self.R20) * (1.0 + float(self.alpha20) * (last_t_mean - float(self.T_ref))), 1e-12)
+                pr_est = (i_est * i_est * r_est) / base_power
+                if hasattr(model, "power_scale_factor"):
+                    model.power_scale_factor = pr_est  # type: ignore[attr-defined]
+                objective.source_scale = pr_est
+                t_probe = torch.cat([model.field(reg, xy_t)[0].reshape(-1) for reg, xy_t in probe_groups], dim=0)
+                if torch.isfinite(t_probe).all():
+                    last_t_mean = float(t_probe.mean())
+
+            r_eff = max(float(self.R20) * (1.0 + float(self.alpha20) * (last_t_mean - float(self.T_ref))), 1e-12)
+            curr = torch.exp(log_i.clamp(min=log_i_min, max=log_i_max))
+            w_cur = (curr * curr) * r_eff
+            power_ratio = w_cur / base_power
+            objective.source_scale = power_ratio
+            if hasattr(model, "power_scale_factor"):
+                model.power_scale_factor = power_ratio  # type: ignore[attr-defined]
+            t_chunks = [model.field(reg, xy_t)[0].reshape(-1) for reg, xy_t in probe_groups]
+            t_cond = torch.cat(t_chunks, dim=0)
+            t_mean = t_cond.mean()
+            t_max = t_cond.max()
+            phys_total, parts, _ = objective()
+            # Normalización diferenciable respecto a power_ratio^2: cancela exactamente la escala I^4
+            # tanto en Adam como en L-BFGS y evita incentivar I -> 0 durante Strong Wolfe.
+            phys_denom = power_ratio.clamp_min(1e-3) ** 2
+            phys_norm = phys_total / phys_denom
+            target_loss = ((t_max - t_limit_t) ** 2) * inv_t_scale2
+            total = phys_norm + float(target_weight) * target_loss
+            info = {
+                "current_A": float(curr.detach()),
+                "power_W_m": float(w_cur.detach()),
+                "Tmax_C": float(t_max.detach()),
+                "Tmean_C": float(t_mean.detach()),
+                "target_loss": float(target_loss.detach()),
+                "pde_loss": float(parts["pde"].detach()),
+                "energy_loss": float(parts["energy"].detach()),
+                "power_ratio": float(power_ratio.detach()),
+                "total": float(total.detach()),
+            }
+            return total, info
+
+        trace: list[dict[str, float]] = []
+        best: dict[str, Any] = {
+            "total": float("inf"),
+            "state": cpu_state(model.state_dict()),
+            "log_i": float(log_i.detach()),
+            "info": None,
+        }
+
+        def _record(step_id: int, phase: str, info: dict[str, Any]) -> None:
+            tot = float(info["total"])
+            if np.isfinite(tot) and tot < best["total"]:
+                best.update(
+                    total=tot,
+                    state=cpu_state(model.state_dict()),
+                    log_i=float(log_i.detach()),
+                    info=dict(info),
+                )
+            trace.append(
+                {
+                    "step": float(step_id),
+                    "phase": 0.0 if phase == "adam" else 1.0,
+                    "phase_name": phase,  # type: ignore[dict-item]
+                    "current_A": float(info["current_A"]),
+                    "power_W_m": float(info["power_W_m"]),
+                    "Tmax_C": float(info["Tmax_C"]),
+                    "Tmean_C": float(info["Tmean_C"]),
+                    "loss_total": tot,
+                    "target_loss": float(info["target_loss"]),
+                    "pde_loss": float(info["pde_loss"]),
+                    "energy_loss": float(info["energy_loss"]),
+                    "elapsed_s": float(time.perf_counter() - t0),
+                }
+            )
+
+        with _cpu_thread_scope(device, 1, int(cfg.width), True):
+            if n_adam > 0:
+                net_params = [p for p in model.parameters() if p.requires_grad]
+                opt = torch.optim.Adam(
+                    [
+                        {"params": net_params, "lr": float(cfg.lr)},
+                        {"params": [log_i], "lr": float(lr_current)},
+                    ]
+                )
+                sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=max(n_adam, 1))
+                log_int = max(n_adam // 20, 10)
+                for step in range(n_adam):
+                    opt.zero_grad(set_to_none=True)
+                    tot, info = _evaluate_inverse()
+                    if not np.isfinite(info["total"]):
+                        break
+                    tot.backward()
+                    opt.step()
+                    sched.step()
+                    if step % log_int == 0 or step == n_adam - 1:
+                        _record(step, "adam", info)
+
+            if n_lbfgs > 0:
+                if best["info"] is not None:
+                    model.load_state_dict(best["state"])
+                    with torch.no_grad():
+                        log_i.fill_(float(best["log_i"]))
+                lbfgs_dtype = (
+                    DeviceManager.resolve_dtype(device, cfg.lbfgs_dtype, allow_fallback=True)
+                    if getattr(cfg, "lbfgs_dtype", None)
+                    else dtype
+                )
+                if lbfgs_dtype != dtype:
+                    model.to(device=device, dtype=lbfgs_dtype)
+                    objective.to_dtype(lbfgs_dtype)
+                    probe_groups = [(reg, xy_t.to(device=device, dtype=lbfgs_dtype)) for reg, xy_t in probe_groups]
+                    t_limit_t = t_limit_t.to(device=device, dtype=lbfgs_dtype)
+                    log_i = nn.Parameter(log_i.detach().to(device=device, dtype=lbfgs_dtype))
+                    best["state"] = {
+                        k: (v.to(dtype=lbfgs_dtype) if torch.is_floating_point(v) else v)
+                        for k, v in best["state"].items()
+                    }
+                with torch.no_grad():
+                    _, _init_lbfgs = _evaluate_inverse()
+                    best.update(
+                        total=float(_init_lbfgs["total"]),
+                        state=cpu_state(model.state_dict()),
+                        log_i=float(log_i.detach()),
+                        info=dict(_init_lbfgs),
+                    )
+                all_params = [p for p in model.parameters() if p.requires_grad] + [log_i]
+                lbfgs = torch.optim.LBFGS(
+                    all_params,
+                    lr=1.0,
+                    max_iter=n_lbfgs_iters,
+                    history_size=40,
+                    line_search_fn="strong_wolfe",
+                )
+                lbfgs_log_int = max(n_lbfgs // 10, 5)
+                last_info: dict[str, Any] = {}
+
+                def _closure() -> torch.Tensor:
+                    nonlocal last_info
+                    lbfgs.zero_grad()
+                    tot, info = _evaluate_inverse()
+                    last_info = info
+                    tot.backward()
+                    return tot
+
+                for step in range(n_lbfgs):
+                    try:
+                        lbfgs.step(_closure)
+                    except (FloatingPointError, RuntimeError):
+                        break
+                    with torch.no_grad():
+                        log_i.clamp_(min=log_i_min, max=log_i_max)
+                    tot_cur = float(last_info.get("total", float("nan")))
+                    if not np.isfinite(tot_cur) or tot_cur > 5.0 * max(float(best["total"]), 1.0):
+                        break
+                    if step % lbfgs_log_int == 0 or step == n_lbfgs - 1:
+                        _, cur_info = _evaluate_inverse()
+                        _record(n_adam + step, "lbfgs", cur_info)
+
+        model.load_state_dict(best["state"])
+        with torch.no_grad():
+            log_i.fill_(float(best["log_i"]))
+            _, final_info = _evaluate_inverse()
+
+        # Restaurar escala unitaria por defecto tras cerrar evaluación inversa
+        objective.source_scale = 1.0
+        if hasattr(model, "power_scale_factor"):
+            model.power_scale_factor = 1.0  # type: ignore[attr-defined]
+
+        i_star = float(final_info["current_A"])
+        tmax_star = float(final_info["Tmax_C"])
+        w_star = float(final_info["power_W_m"])
+        converged = bool(np.isfinite(tmax_star) and abs(tmax_star - self.T_limit) <= self.bisection_temp_tol_K)
+        reason = "converged_inverse_pinn" if converged else "inverse_pinn_tolerance_not_met"
+
+        if work_dir is not None:
+            wdir = Path(work_dir)
+            wdir.mkdir(parents=True, exist_ok=True)
+            (wdir / "inverse_ampacity_result.json").write_text(
+                json.dumps(
+                    {
+                        "architecture": architecture,
+                        "converged": converged,
+                        "reason": reason,
+                        "I_star_A": i_star,
+                        "power_W_m": w_star,
+                        "Tmax_C": tmax_star,
+                        "T_limit_C": float(self.T_limit),
+                        "elapsed_s": float(time.perf_counter() - t0),
+                        "final_metrics": final_info,
+                        "trace": trace,
+                    },
+                    indent=2,
+                ),
+                encoding="utf-8",
+            )
+
+        return AmpacityResult(
+            converged=converged,
+            I_lower_A=i_star,
+            I_upper_A=i_star,
+            I_mid_A=i_star,
+            Tmax_at_mid_C=tmax_star,
+            T_limit_C=self.T_limit,
+            bisection_steps=len(trace),
+            total_solves=1,
+            reason=reason,
+            trace=trace,
+            power_W_m=w_star,
+            method="inverse_pinn",
+        )
 
     def solve_with_fem(
         self,

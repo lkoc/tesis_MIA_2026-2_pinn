@@ -90,6 +90,7 @@ class TrainConfig:
     validation_every: int = 250
     device: str = "auto"
     dtype: str = "float32"
+    lbfgs_dtype: str | None = None
     sampling: str = "mixed"
     resample_every: int = 0
     attention: str | None = None
@@ -323,6 +324,7 @@ class DivergenceGuard:
         self.prev_loss: float | None = None
         self.max_loss_streak: int = 0
         self._last_max_loss_key: tuple[str, int] | None = None
+        self._last_max_loss_val: float | None = None
         self.explosion_streak: int = 0
         self.growth_streak: int = 0
         self.lbfgs_best_loss: float = float("inf")
@@ -379,8 +381,14 @@ class DivergenceGuard:
         if loss_val > max_loss:
             step_key = (phase, int(step))
             if self._last_max_loss_key != step_key:
-                self.max_loss_streak += 1
+                # Durante warmup_steps en Adam, caídas >= 50 % indican convergencia rápida y no divergencia
+                in_warmup = phase == "adam" and int(step) < int(self.settings["warmup_steps"])
+                if in_warmup and self._last_max_loss_val is not None and loss_val <= 0.5 * self._last_max_loss_val:
+                    self.max_loss_streak = 1
+                else:
+                    self.max_loss_streak += 1
                 self._last_max_loss_key = step_key
+                self._last_max_loss_val = float(loss_val)
             patience_max_loss = int(self.settings["patience_max_loss"])
             if self.max_loss_streak >= patience_max_loss:
                 return self._trip(
@@ -396,6 +404,7 @@ class DivergenceGuard:
         else:
             self.max_loss_streak = 0
             self._last_max_loss_key = None
+            self._last_max_loss_val = None
         return False
 
     def check_gradients(self, step: int, phase: str, model: BasePINNModel) -> bool:
@@ -658,20 +667,28 @@ class _EnergyNaturalGradientPreconditioner:
         probe_points: int = 32,
         update_every: int = 10,
     ) -> None:
+        self.objective = objective
         self.damping = max(float(damping), 1e-6)
         self.update_every = max(int(update_every), 1)
-        m_max = max(4, int(probe_points))
-        problem = objective.problem
-        ref = objective._int_xy
+        self.m_max = max(4, int(probe_points))
+        self._J_f64: torch.Tensor | None = None
+        self._L_f64: torch.Tensor | None = None
+        self._eff_damping: float = self.damping
+        self.refresh_probe_points()
+
+    def refresh_probe_points(self) -> None:
+        """Reconstruye los puntos sonda desde el muestreo vigente del objetivo."""
+        problem = self.objective.problem
+        ref = self.objective._int_xy
 
         pts_list: list[torch.Tensor] = []
         rids_list: list[torch.Tensor] = []
         w_list: list[torch.Tensor] = []
-        non_empty = [r for r in problem.regions if len(objective.interior[r.id]) > 0]
+        non_empty = [r for r in problem.regions if len(self.objective.interior[r.id]) > 0]
         if non_empty:
-            per_reg = max(2, m_max // len(non_empty))
+            per_reg = max(2, self.m_max // len(non_empty))
             for reg in non_empty:
-                pts_r = objective.interior[reg.id]
+                pts_r = self.objective.interior[reg.id]
                 take = min(len(pts_r), per_reg)
                 idx = torch.linspace(0, len(pts_r) - 1, steps=take, device=ref.device).long()
                 sel = pts_r.index_select(0, idx).detach()
@@ -686,22 +703,22 @@ class _EnergyNaturalGradientPreconditioner:
             xy_all = torch.cat(pts_list, dim=0)
             rids_all = torch.cat(rids_list, dim=0)
             w_all = torch.cat(w_list, dim=0)
-            if len(xy_all) > m_max:
-                idx = torch.linspace(0, len(xy_all) - 1, steps=m_max, device=ref.device).long()
+            if len(xy_all) > self.m_max:
+                idx = torch.linspace(0, len(xy_all) - 1, steps=self.m_max, device=ref.device).long()
                 xy_all = xy_all.index_select(0, idx)
                 rids_all = rids_all.index_select(0, idx)
                 w_all = w_all.index_select(0, idx)
-            self.probe_xy: torch.Tensor | None = xy_all.detach()
-            self.probe_rids: torch.Tensor | None = rids_all.detach()
-            self.probe_weights: torch.Tensor | None = (w_all / w_all.mean().clamp_min(1e-12)).detach()
+            self.probe_xy = xy_all.detach()
+            self.probe_rids = rids_all.detach()
+            self.probe_weights = (w_all / w_all.mean().clamp_min(1e-12)).detach()
         else:
             self.probe_xy = None
             self.probe_rids = None
             self.probe_weights = None
 
-        self._J_f64: torch.Tensor | None = None
-        self._L_f64: torch.Tensor | None = None
-        self._eff_damping: float = self.damping
+        self._J_f64 = None
+        self._L_f64 = None
+        self._eff_damping = self.damping
 
     def _refresh(self, model: BasePINNModel, params: list[torch.nn.Parameter]) -> None:
         if self.probe_xy is None or self.probe_rids is None or self.probe_weights is None or not params:
@@ -742,7 +759,7 @@ class _EnergyNaturalGradientPreconditioner:
 
         gram = jac @ jac.transpose(0, 1)
         trace_mean = float(torch.trace(gram).clamp_min(0.0)) / max(k_rows, 1)
-        eff_lam = max(self.damping, 1e-3 * trace_mean, 1e-8)
+        eff_lam = max(self.damping, 0.05 * trace_mean, 1e-8)
         mat = gram + eff_lam * torch.eye(k_rows, dtype=torch.float64, device=jac.device)
         try:
             chol = torch.linalg.cholesky(mat)
@@ -789,8 +806,15 @@ class _EnergyNaturalGradientPreconditioner:
         d_norm = float(d_vec.norm())
         if d_norm <= 1e-18:
             return
-        scale = min(g_norm / d_norm, 10.0)
-        d_vec = d_vec * scale
+        d_vec = d_vec * min(g_norm / d_norm, 1.0)
+
+        d_norm_limited = float(d_vec.norm())
+        if d_norm_limited > 1e-18:
+            cosine = float(torch.dot(g_vec, d_vec) / (g_norm * d_norm_limited))
+            if cosine <= 0.0:
+                d_vec = g_vec.clone()
+            elif cosine < 0.5:
+                d_vec = 0.5 * g_vec + 0.5 * d_vec
 
         offset = 0
         for p in params:
@@ -894,6 +918,8 @@ class PINNTrainer:
         accuracy_stop: AccuracyStop | None = None,
         divergence_guard: DivergenceGuard | None = None,
         adam_switch: AdamStagnationSwitch | None = None,
+        lbfgs_dtype: torch.dtype | None = None,
+        val_objective: PhysicsObjective | None = None,
     ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
         history: list[dict[str, Any]] = copy.deepcopy(resume_state["history"]) if resume_state else []
         best: dict[str, Any] = (
@@ -962,6 +988,8 @@ class PINNTrainer:
         if resume_state is not None:
             model.load_state_dict(resume_state["model"])
             objective.load_state_dict(resume_state["objective"])
+            if engd is not None:
+                engd.refresh_probe_points()
             DeviceManager.restore_rng(resume_state["rng"])
             if resume_state["phase"] == "adam":
                 optimizer.load_state_dict(resume_state["optimizer"])
@@ -1006,6 +1034,8 @@ class PINNTrainer:
                 for step in range(adam_start, int(cfg.adam_steps)):
                     if cfg.resample_every and step > 0 and step % int(cfg.resample_every) == 0:
                         objective.resample()
+                        if engd is not None:
+                            engd.refresh_probe_points()
                         best.update(total=float("inf"), state=None, step=-1)
                         if divergence_guard is not None:
                             divergence_guard.notify_resample()
@@ -1089,6 +1119,18 @@ class PINNTrainer:
                     continuing_lbfgs = resume_state is not None and resume_state["phase"] == "lbfgs"
                     if best["state"] is not None and not continuing_lbfgs:
                         model.load_state_dict(best["state"])
+                    if lbfgs_dtype is not None:
+                        cur_dtype = next(model.parameters()).dtype
+                        if lbfgs_dtype != cur_dtype:
+                            model.to(device=device, dtype=lbfgs_dtype)
+                            objective.to_dtype(lbfgs_dtype)
+                            if val_objective is not None:
+                                val_objective.to_dtype(lbfgs_dtype)
+                            if best["state"] is not None:
+                                best["state"] = {
+                                    k: (v.to(dtype=lbfgs_dtype) if torch.is_floating_point(v) else v)
+                                    for k, v in best["state"].items()
+                                }
                     trainable_params = [p for p in model.parameters() if p.requires_grad]
                     lbfgs = torch.optim.LBFGS(
                         trainable_params,
@@ -1201,6 +1243,16 @@ class PINNTrainer:
         device = DeviceManager.resolve(cfg.device)
         dtype = DeviceManager.resolve_dtype(device, cfg.dtype, allow_fallback=True)
         dtype_name = "float64" if dtype == torch.float64 else "float32"
+        lbfgs_torch_dtype = (
+            DeviceManager.resolve_dtype(device, cfg.lbfgs_dtype, allow_fallback=True)
+            if cfg.lbfgs_dtype
+            else dtype
+        )
+        lbfgs_dtype_name = (
+            ("float64" if lbfgs_torch_dtype == torch.float64 else "float32")
+            if cfg.lbfgs_dtype
+            else None
+        )
         DeviceManager.seed_all(cfg.init_seed, device)
 
         out.mkdir(parents=True, exist_ok=True)
@@ -1239,7 +1291,8 @@ class PINNTrainer:
                 raise ValueError("La reanudación exacta exige exactamente la misma física (physics_sha256).")
             resume_state = src_art.training_state
             if src_art.model is not None:
-                model = src_art.model.to(device=device, dtype=dtype)
+                resume_dtype = lbfgs_torch_dtype if resume_state.get("phase") == "lbfgs" else dtype
+                model = src_art.model.to(device=device, dtype=resume_dtype)
             if src_art.specification.get("chain") is not None:
                 chain_meta = copy.deepcopy(src_art.specification["chain"])
             transfer_report = {"method": "exact_resume", "source": str(cfg.resume_from)}
@@ -1389,6 +1442,7 @@ class PINNTrainer:
                     chain_meta["base_architecture"] if chain_meta and "base_architecture" in chain_meta else architecture
                 ),
                 "dtype": dtype_name,
+                "lbfgs_dtype": lbfgs_dtype_name,
                 "device": str(device),
                 "weights": eff_weights,
                 "points": points,
@@ -1523,6 +1577,8 @@ class PINNTrainer:
                 accuracy_stop=monitor,
                 divergence_guard=div_guard,
                 adam_switch=adam_switch,
+                lbfgs_dtype=lbfgs_torch_dtype,
+                val_objective=val_objective,
             )
             if best.get("diverged") and div_guard is not None and div_guard.triggered:
                 status = "diverged"
@@ -1557,6 +1613,10 @@ class PINNTrainer:
             error_info = {"type": type(exc).__name__, "message": str(exc), "traceback": traceback.format_exc()}
             write_json_atomic(out / "failure.json", {"error": error_info, "history": history, "config": config_record})
 
+        final_dtype_name = "float64" if next(model.parameters()).dtype == torch.float64 else "float32"
+        if final_dtype_name != dtype_name:
+            config_record["final_dtype"] = final_dtype_name
+            specification["config"]["final_dtype"] = final_dtype_name
         total_loss = float(best["total"]) if best.get("state") is not None else float("nan")
         result: dict[str, Any] = {
             "format": ARTIFACT_FORMAT,
@@ -1565,7 +1625,7 @@ class PINNTrainer:
             "model_kind": model.model_kind,
             "parameters": model.parameter_count(),
             "device": str(device),
-            "dtype": dtype_name,
+            "dtype": final_dtype_name,
             "status": status,
             "config": config_record,
             "seeds": seeds,

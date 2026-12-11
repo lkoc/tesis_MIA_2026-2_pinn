@@ -434,6 +434,61 @@ def _angular_trace_basis_batched(diff: torch.Tensor, radii: torch.Tensor, harmon
     return torch.stack(cols, dim=-1)
 
 
+def _coons_boundary(
+    u: torch.Tensor,
+    v: torch.Tensor,
+    f_l: torch.Tensor,
+    f_r: torch.Tensor,
+    f_b: torch.Tensor,
+    f_t: torch.Tensor,
+    fc: torch.Tensor,
+) -> torch.Tensor:
+    """Interpolación transfinita de Coons (Gordon & Hall, 1973) sobre los 4 bordes del rectángulo."""
+    bilin = (
+        (1.0 - u) * (1.0 - v) * fc[0:1]
+        + u * (1.0 - v) * fc[1:2]
+        + (1.0 - u) * v * fc[2:3]
+        + u * v * fc[3:4]
+    )
+    return (1.0 - u) * f_l + u * f_r + (1.0 - v) * f_b + v * f_t - bilin
+
+
+def _stratified_image_h(
+    px: torch.Tensor,
+    py: torch.Tensor,
+    dist_plane: torch.Tensor,
+    u: torch.Tensor,
+    v: torch.Tensor,
+    bounds: tuple[float, float, float, float],
+    img_axis: int,
+    img_pos: float,
+    perp_c: torch.Tensor,
+    d_if: torch.Tensor,
+    r_effs: torch.Tensor,
+    fc_img: torch.Tensor,
+) -> torch.Tensor:
+    """Potencial armónico de imagen Carslaw–Jaeger (1959) con anulación Coons en bordes externos."""
+    x0, x1, y0, y1 = bounds
+    perp_pts = py if img_axis == 0 else px
+    r_img = torch.sqrt((perp_pts - perp_c) ** 2 + (dist_plane + d_if) ** 2).clamp_min(1e-12)
+    f_img = torch.log(r_effs / r_img)
+    if img_axis == 1:
+        b_low = abs(y0 - img_pos)
+        b_high = abs(y1 - img_pos)
+        f_l = torch.log(r_effs / torch.sqrt((x0 - perp_c) ** 2 + (dist_plane + d_if) ** 2).clamp_min(1e-12))
+        f_r = torch.log(r_effs / torch.sqrt((x1 - perp_c) ** 2 + (dist_plane + d_if) ** 2).clamp_min(1e-12))
+        f_b = torch.log(r_effs / torch.sqrt((px - perp_c) ** 2 + (b_low + d_if) ** 2).clamp_min(1e-12))
+        f_t = torch.log(r_effs / torch.sqrt((px - perp_c) ** 2 + (b_high + d_if) ** 2).clamp_min(1e-12))
+    else:
+        b_low = abs(x0 - img_pos)
+        b_high = abs(x1 - img_pos)
+        f_l = torch.log(r_effs / torch.sqrt((py - perp_c) ** 2 + (b_low + d_if) ** 2).clamp_min(1e-12))
+        f_r = torch.log(r_effs / torch.sqrt((py - perp_c) ** 2 + (b_high + d_if) ** 2).clamp_min(1e-12))
+        f_b = torch.log(r_effs / torch.sqrt((y0 - perp_c) ** 2 + (dist_plane + d_if) ** 2).clamp_min(1e-12))
+        f_t = torch.log(r_effs / torch.sqrt((y1 - perp_c) ** 2 + (dist_plane + d_if) ** 2).clamp_min(1e-12))
+    return f_img - _coons_boundary(u, v, f_l, f_r, f_b, f_t, fc_img)
+
+
 class ExactInterfaceCablePINN(BasePINNModel):
     """PINN exacta para cables subterráneos concéntricos (``M1_EXACT`` cuando aplica).
 
@@ -490,6 +545,7 @@ class ExactInterfaceCablePINN(BasePINNModel):
         )
         self.exact_boundary = bool(self._use_hard_natural_bcs)
         self.exact_constraints = bool(self._use_hard_natural_bcs)
+        self.power_scale_factor: torch.Tensor | float = 1.0
 
         x0, x1, y0, y1 = problem.bounds
         dx_dom = max(x1 - x0, 1e-12)
@@ -498,6 +554,22 @@ class ExactInterfaceCablePINN(BasePINNModel):
             (int(ax), float(pos), 1.0 / (dx_dom if int(ax) == 0 else dy_dom))
             for ax, pos in zip(problem._ls_plane_axes, problem._ls_plane_pos)
         )
+        self._region_plane_signs: dict[tuple[int, int], float] = {}
+        if self._multi_soil:
+            for rid in self._soil_region_ids:
+                r_bounds = getattr(problem.regions[rid].shape, "bounds", problem.bounds)
+                for p_idx, (ax, pos, _) in enumerate(self._soil_cusp_planes):
+                    r_min, r_max = (
+                        (float(r_bounds[0]), float(r_bounds[1]))
+                        if ax == 0
+                        else (float(r_bounds[2]), float(r_bounds[3]))
+                    )
+                    if r_min >= pos - 1e-9:
+                        self._region_plane_signs[(rid, p_idx)] = 1.0
+                    elif r_max <= pos + 1e-9:
+                        self._region_plane_signs[(rid, p_idx)] = -1.0
+                    else:
+                        self._region_plane_signs[(rid, p_idx)] = 0.0
         self._soil_amplitude: float = (
             max(float(problem.amplitude(problem.regions[rid], "region")) for rid in self._soil_region_ids)
             if self._soil_region_ids
@@ -512,12 +584,13 @@ class ExactInterfaceCablePINN(BasePINNModel):
                 in_features = problem.input_size(region, "region")
                 self.networks.append(build_mlp(in_features, self.width, self.depth, 1, self.activation))
         if self._multi_soil:
-            soil_in = 2 + len(problem.source_disks) + len(self._soil_cusp_planes)
+            soil_in = 2 + len(problem.source_disks) + len(self._soil_cusp_planes) * (1 + len(problem.cable_layout))
             self.soil_network: nn.Module | None = build_mlp(soil_in, self.width, self.depth, 1, self.activation)
             last_soil = self.soil_network[-1]
             if isinstance(last_soil, nn.Linear):
                 with torch.no_grad():
                     last_soil.weight.mul_(0.05)
+                    last_soil.bias.zero_()
         else:
             self.soil_network = None
 
@@ -720,13 +793,7 @@ class ExactInterfaceCablePINN(BasePINNModel):
                 torch.cat([px_c, torch.full_like(py_c, y1)], dim=1)[:, None, :] - c_arr.unsqueeze(0), dim=2
             ).clamp_min(1e-12)
         )
-        bilin_c = (
-            (1.0 - u_c) * (1.0 - v_c) * fc_arr[0:1]
-            + u_c * (1.0 - v_c) * fc_arr[1:2]
-            + (1.0 - u_c) * v_c * fc_arr[2:3]
-            + u_c * v_c * fc_arr[3:4]
-        )
-        b_coons_cc = (1.0 - u_c) * f_l_c + u_c * f_r_c + (1.0 - v_c) * f_b_c + v_c * f_t_c - bilin_c
+        b_coons_cc = _coons_boundary(u_c, v_c, f_l_c, f_r_c, f_b_c, f_t_c, fc_arr)
         r_cc = torch.linalg.vector_norm(c_arr[:, None, :] - c_arr.unsqueeze(0), dim=2).clamp_min(r_arr)
         f_cc = torch.log(r_effs_arr / r_cc)
         w_cc = (f_cc - b_coons_cc) / (ls_arr - b_coons_cc).clamp_min(1e-6)
@@ -738,8 +805,68 @@ class ExactInterfaceCablePINN(BasePINNModel):
             for c in range(n_cab)
         ]
         cj_outer = (w_cc @ torch.tensor(alphas, dtype=torch.float64)).tolist()
+        cj_outer_init = list(cj_outer)
+
+        self._strat_img_cfg: tuple[int, float, tuple[float, ...], tuple[float, ...]] | None = None
+        if self._multi_soil and len(self._soil_region_ids) == 2 and len(self._soil_cusp_planes) == 1 and n_cab > 0:
+            img_axis, img_pos, _ = self._soil_cusp_planes[0]
+            rid_pos = next((rid for rid in self._soil_region_ids if self._region_plane_signs.get((rid, 0), 0.0) > 0.0), None)
+            rid_neg = next((rid for rid in self._soil_region_ids if self._region_plane_signs.get((rid, 0), 0.0) < 0.0), None)
+            if rid_pos is not None and rid_neg is not None:
+                strat_amps: list[float] = []
+                strat_d_ifs: list[float] = []
+                for c_idx in range(n_cab):
+                    cx_c, cy_c = cab_centers[c_idx]
+                    c_coord = cx_c if img_axis == 0 else cy_c
+                    cab_side = 1.0 if c_coord >= img_pos else -1.0
+                    other_rid = rid_neg if cab_side > 0.0 else rid_pos
+                    other_reg = problem.regions[other_rid]
+                    ob0, ob1, ob2, ob3 = getattr(other_reg.shape, "bounds", problem.bounds)
+                    eps_p = min(0.05 * ((ob1 - ob0) if img_axis == 0 else (ob3 - ob2)), max(cab_radii[c_idx], 1e-3))
+                    px_o = (img_pos - cab_side * eps_p) if img_axis == 0 else min(max(cx_c, ob0 + 1e-6), ob1 - 1e-6)
+                    py_o = min(max(cy_c, ob2 + 1e-6), ob3 - 1e-6) if img_axis == 0 else (img_pos - cab_side * eps_p)
+                    if img_axis == 0:
+                        px_o = min(max(px_o, ob0 + 1e-9), ob1 - 1e-9)
+                    else:
+                        py_o = min(max(py_o, ob2 + 1e-9), ob3 - 1e-9)
+                    k2 = max(
+                        float(other_reg.conductivity_spec.evaluate_numpy(np.array([px_o]), np.array([py_o]))[0]),
+                        1e-12,
+                    )
+                    k1 = cab_k_soils[c_idx]
+                    gamma = (k1 - k2) / max(k1 + k2, 1e-12)
+                    strat_amps.append((cab_powers[c_idx] / (2.0 * math.pi * k1)) * gamma)
+                    strat_d_ifs.append(abs(c_coord - img_pos))
+
+                perp_c = (c_arr[:, 1] if img_axis == 0 else c_arr[:, 0]).unsqueeze(0)
+                d_if_arr = torch.tensor(strat_d_ifs, dtype=torch.float64).unsqueeze(0)
+                c_perp = corners_arr[:, 1:2] if img_axis == 0 else corners_arr[:, 0:1]
+                c_dist = (corners_arr[:, 0:1] if img_axis == 0 else corners_arr[:, 1:2]).sub(img_pos).abs()
+                fc_img_arr = torch.log(
+                    r_effs_arr / torch.sqrt((c_perp - perp_c) ** 2 + (c_dist + d_if_arr) ** 2).clamp_min(1e-12)
+                )
+                dist_cc = (px_c if img_axis == 0 else py_c).sub(img_pos).abs()
+                h_img_cc = _stratified_image_h(
+                    px_c,
+                    py_c,
+                    dist_cc,
+                    u_c,
+                    v_c,
+                    problem.bounds,
+                    img_axis,
+                    img_pos,
+                    perp_c,
+                    d_if_arr,
+                    r_effs_arr,
+                    fc_img_arr,
+                )
+                delta_strat = (h_img_cc @ torch.tensor(strat_amps, dtype=torch.float64)).tolist()
+                for c_idx in range(n_cab):
+                    cj_outer_init[c_idx] += float(delta_strat[c_idx])
+                self._strat_img_cfg = (img_axis, img_pos, tuple(strat_amps), tuple(strat_d_ifs))
+
         for c_idx, t_outer_idx in enumerate(cab_outer_idx):
-            cj_deltas[t_outer_idx] = float(cj_outer[c_idx])
+            cj_deltas[t_outer_idx] = float(cj_outer_init[c_idx])
 
         self.trace_coefficients = nn.Parameter(torch.zeros((n_traces, n_coeffs), dtype=torch.float32))
         self._cable_centers: tuple[tuple[float, float], ...] = tuple(cab_centers)
@@ -786,12 +913,33 @@ class ExactInterfaceCablePINN(BasePINNModel):
             "ang_scales": torch.tensor(self._ang_scales_tuple, device=device, dtype=dtype).unsqueeze(1),
             "ang_mode_w": torch.tensor(self._ang_mode_weights_tuple, device=device, dtype=dtype).unsqueeze(0),
         }
+        if self._strat_img_cfg is not None:
+            img_axis, img_pos, strat_amps, strat_d_ifs = self._strat_img_cfg
+            perp_c = (centers[:, :, 1] if img_axis == 0 else centers[:, :, 0])
+            d_if_t = torch.tensor(strat_d_ifs, device=device, dtype=dtype).unsqueeze(0)
+            c_perp = corners_xy[:, 1:2] if img_axis == 0 else corners_xy[:, 0:1]
+            c_dist = (corners_xy[:, 0:1] if img_axis == 0 else corners_xy[:, 1:2]).sub(img_pos).abs()
+            fc_img = torch.log(
+                r_effs / torch.sqrt((c_perp - perp_c) ** 2 + (c_dist + d_if_t) ** 2).clamp_min(1e-12)
+            )
+            cached["strat_A"] = torch.tensor(strat_amps, device=device, dtype=dtype).unsqueeze(0)
+            cached["strat_d_if"] = d_if_t
+            cached["strat_perp_c"] = perp_c
+            cached["strat_fc_img"] = fc_img
         self._geom_cache[key] = cached
         return cached
 
+    def _scale_power_term(self, tensor: torch.Tensor) -> torch.Tensor:
+        pf = self.power_scale_factor
+        if isinstance(pf, (int, float)) and pf == 1.0:
+            return tensor
+        if isinstance(pf, torch.Tensor):
+            return tensor * pf.to(device=tensor.device, dtype=tensor.dtype)
+        return tensor * float(pf)
+
     def _effective_traces(self, c: dict[str, torch.Tensor]) -> torch.Tensor:
         tc = self.trace_coefficients.to(dtype=c["t_scales"].dtype, device=c["t_scales"].device)
-        iso_raw = tc[:, 0:1] * c["t_scales"] + c["cj_deltas"]
+        iso_raw = tc[:, 0:1] * c["t_scales"] + self._scale_power_term(c["cj_deltas"])
         iso_rows: list[torch.Tensor | None] = [None] * self._n_traces
         for trace_seq in self._cable_trace_seqs:
             cur = iso_raw[trace_seq[-1]:trace_seq[-1] + 1]
@@ -864,7 +1012,7 @@ class ExactInterfaceCablePINN(BasePINNModel):
 
         def _soil_dirichlet_base(pts: torch.Tensor) -> torch.Tensor:
             if self._multi_soil and self.soil_network is not None:
-                raw_pts = self.soil_network(self._soil_features(pts))
+                raw_pts = self.soil_network(self._soil_features(pts, region))
             else:
                 feats = self.input_coordinates(region, pts)
                 raw_pts = self.networks[region.id](feats)
@@ -899,11 +1047,11 @@ class ExactInterfaceCablePINN(BasePINNModel):
             f_r = f_edges[n_pts:2 * n_pts]
             f_b = f_edges[2 * n_pts:3 * n_pts]
             f_t = f_edges[3 * n_pts:4 * n_pts]
-            bilin = (1.0 - u) * (1.0 - v) * fc[0:1] + u * (1.0 - v) * fc[1:2] + (1.0 - u) * v * fc[2:3] + u * v * fc[3:4]
-            b_coons = (1.0 - u) * f_l + u * f_r + (1.0 - v) * f_b + v * f_t - bilin
+            b_coons = _coons_boundary(u, v, f_l, f_r, f_b, f_t, fc)
             w_coons = (f_xy - b_coons) / (log_span - b_coons).clamp_min(1e-6)
 
             n_cab = eta.shape[1]
+            g_other: torch.Tensor | None = None
             if n_cab == 1:
                 base_pts = (1.0 - w_coons) * g_d + (w_coons * cable_temps).sum(dim=1, keepdim=True)
             else:
@@ -922,11 +1070,54 @@ class ExactInterfaceCablePINN(BasePINNModel):
                 p_other = (p_d.sum(dim=1, keepdim=True) - p_d).clamp_min(1e-6)
                 diag_w = torch.diagonal(c["w_cc"]).unsqueeze(0)
                 w_const = ((p_d @ c["w_cc"]) - p_d * diag_w) / p_other
-                phi_soil = (c["alphas"] * (g_other * w_coons + (1.0 - g_other) * w_const)).sum(dim=1, keepdim=True)
-                delta_trace = cable_temps - (self.problem.T_ref + c["cj_outer_t"])
+                alphas_eff = self._scale_power_term(c["alphas"])
+                cj_outer_eff = self._scale_power_term(c["cj_outer_t"])
+                phi_soil = (alphas_eff * (g_other * w_coons + (1.0 - g_other) * w_const)).sum(dim=1, keepdim=True)
+                delta_trace = cable_temps - (self.problem.T_ref + cj_outer_eff)
                 base_pts = g_d + phi_soil + (
                     w_coons * g_other * (delta_trace + (self.problem.T_ref - g_d))
                 ).sum(dim=1, keepdim=True)
+
+            if self._strat_img_cfg is not None:
+                img_axis, img_pos, _, _ = self._strat_img_cfg
+                dist_plane = self._plane_distance(pts, region.id, 0, img_axis, img_pos)
+                h_img = _stratified_image_h(
+                    px,
+                    py,
+                    dist_plane,
+                    u,
+                    v,
+                    self.problem.bounds,
+                    img_axis,
+                    img_pos,
+                    c["strat_perp_c"],
+                    c["strat_d_if"],
+                    r_effs,
+                    c["strat_fc_img"],
+                )
+                x_on_cab = centers + radii.unsqueeze(2) * (diff / r_all.unsqueeze(2))
+                cab_x = x_on_cab[..., 0]
+                cab_y = x_on_cab[..., 1]
+                cab_dist = (cab_x if img_axis == 0 else cab_y).sub(img_pos).abs()
+                h_img_cab = _stratified_image_h(
+                    cab_x,
+                    cab_y,
+                    cab_dist,
+                    (cab_x - x0) / dx_dom,
+                    (cab_y - y0) / dy_dom,
+                    self.problem.bounds,
+                    img_axis,
+                    img_pos,
+                    c["strat_perp_c"],
+                    c["strat_d_if"],
+                    r_effs,
+                    c["strat_fc_img"],
+                )
+                strat_a_eff = self._scale_power_term(c["strat_A"])
+                img_corr = strat_a_eff * (h_img - w_coons * h_img_cab)
+                if g_other is not None:
+                    img_corr = img_corr * g_other
+                base_pts = base_pts + img_corr.sum(dim=1, keepdim=True)
 
             cable_bubble = torch.tanh(eta).prod(dim=1, keepdim=True)
             amp_soil = self._soil_amplitude if self._multi_soil else amplitude
@@ -948,13 +1139,36 @@ class ExactInterfaceCablePINN(BasePINNModel):
         )
         return temp, None
 
-    def _soil_features(self, pts: torch.Tensor) -> torch.Tensor:
+    def _plane_distance(
+        self,
+        pts: torch.Tensor,
+        region_id: int,
+        plane_idx: int,
+        axis: int,
+        pos: float,
+    ) -> torch.Tensor:
+        raw = pts[:, axis:axis + 1] - pos
+        side_sign = self._region_plane_signs.get((region_id, plane_idx), 0.0)
+        if side_sign == 0.0:
+            return torch.abs(raw)
+        signed = side_sign * raw
+        # Vecindad de la región y plano: lineal unilateral sin ambigüedad de subgradiente;
+        # proyecciones externas ocasionales (p. ej. Hermite en bordes) conservan |raw| positivo.
+        return torch.where(signed >= -1e-4, signed, torch.abs(raw))
+
+    def _soil_features(self, pts: torch.Tensor, region: RegionSpec) -> torch.Tensor:
         parts = [
             self.problem.normalized_xy(pts, mode=self.input_normalization),
             *self.problem._source_distance_features(pts, self.problem.bounds),
         ]
-        for axis, pos, inv_span in self._soil_cusp_planes:
-            parts.append(torch.abs(pts[:, axis:axis + 1] - pos) * inv_span)
+        for p_idx, (axis, pos, inv_span) in enumerate(self._soil_cusp_planes):
+            dist_plane = self._plane_distance(pts, region.id, p_idx, axis, pos)
+            parts.append(dist_plane * inv_span)
+            for (cx, cy), r_c in zip(self._cable_centers, self._cable_radii):
+                d_if = max(abs((cx if axis == 0 else cy) - pos), r_c)
+                proj_x, proj_y = (pos, cy) if axis == 0 else (cx, pos)
+                r_loc = torch.sqrt((pts[:, 0:1] - proj_x) ** 2 + (pts[:, 1:2] - proj_y) ** 2 + d_if * d_if)
+                parts.append(dist_plane / r_loc)
         return torch.cat(parts, dim=1)
 
     def subnetwork_map(self) -> dict[str, nn.Module]:

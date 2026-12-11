@@ -14,7 +14,7 @@ from pinn_thermal.core.fields import evaluate_field_numpy
 from pinn_thermal.core.objective import PhysicsObjective
 from pinn_thermal.core.physics import derived_flux
 from pinn_thermal.core.problem import CaseCatalog, ThermalProblem2D
-from pinn_thermal.core.trainer import TrainConfig
+from pinn_thermal.core.trainer import DivergenceGuard, TrainConfig
 import pinn_thermal.models  # noqa: F401
 
 
@@ -207,3 +207,77 @@ def test_p31_kim_layered_and_v5_summer_soil_strata_conductivity(catalog: CaseCat
         assert len(prob._level_set_specs()) == 54
         k_vals = prob.field_numpy("conductivity", pts[:, 0], pts[:, 1]).ravel()
         np.testing.assert_allclose(k_vals, [1.804, 1.351, 1.517, 2.094], atol=1e-3)
+
+
+def test_multicable_cuspr_and_cusp_exact_step0_no_r_blend_singularity(catalog: CaseCatalog) -> None:
+    """CUSPR y CUSP_EXACT en aras_flat no deben disparar picos ~1e10 en el borde r=r_blend."""
+    aras = catalog.load("aras_flat")
+    for arch in ("CUSPR", "CUSP_EXACT"):
+        torch.manual_seed(11)
+        np.random.seed(11)
+        model = ModelRegistry.build(aras, arch, width=24, depth=2)
+        obj = PhysicsObjective(
+            model,
+            n_interior=512,
+            n_layer=256,
+            n_face=128,
+            n_boundary=128,
+            focused=True,
+            focus_surfaces=False,
+            corner_attenuation_beta=1.0,
+            seed=101,
+        )
+        total, terms = obj()[:2]
+        assert torch.isfinite(total)
+        assert float(terms["pde"].detach()) < 2.5e4
+
+
+def test_fbpinn_trench_zoom_additive_step0_smooth_and_receives_grads(catalog: CaseCatalog) -> None:
+    """trench_zoom aditivo en xlpe_single evita pico de Laplaciano y mantiene gradientes activos."""
+    xlpe = catalog.load("xlpe_single")
+    torch.manual_seed(11)
+    np.random.seed(11)
+    model = ModelRegistry.build(xlpe, "FBPINN", width=24, depth=2, trench_zoom=True)
+    obj = PhysicsObjective(
+        model,
+        n_interior=512,
+        n_layer=256,
+        n_face=128,
+        n_boundary=128,
+        focused=True,
+        focus_surfaces=False,
+        corner_attenuation_beta=1.0,
+        seed=101,
+    )
+    total, terms = obj()[:2]
+    assert torch.isfinite(total)
+    assert float(terms["pde"].detach()) < 5e4
+    total.backward()
+    zoom_net = next(net for key, net in model.subnetwork_map().items() if key.endswith(":trench_zoom"))
+    for p in zoom_net.parameters():
+        assert p.grad is not None and torch.isfinite(p.grad).all()
+        assert float(p.grad.abs().max()) > 0.0
+
+
+def test_divergence_guard_allows_rapid_monotonic_decay_above_max_loss() -> None:
+    """Caidas >= 50 % durante warmup no disparan max_loss, pero sí tras warmup o estancamiento."""
+    g_decay = DivergenceGuard({"max_loss": 1e5, "patience": 3, "warmup_steps": 150})
+    assert g_decay.check_step(0, "adam", 1e8) is False
+    assert g_decay.check_step(50, "adam", 1e7) is False
+    assert g_decay.check_step(100, "adam", 1e6) is False
+    assert g_decay.max_loss_streak == 1
+    assert g_decay.check_step(140, "adam", 5e4) is False
+    assert g_decay.max_loss_streak == 0
+
+    # Tras warmup_steps, superar max_loss por patience pasos consecutivos sí dispara
+    g_post = DivergenceGuard({"max_loss": 1e5, "patience": 3, "warmup_steps": 5})
+    assert g_post.check_step(0, "adam", 1e8) is False
+    assert g_post.check_step(10, "adam", 1e7) is False
+    assert g_post.check_step(20, "adam", 1e6) is True
+    assert g_post.reason == "loss_exceeded_max_loss"
+
+    g_stall = DivergenceGuard({"max_loss": 1e5, "patience": 3})
+    assert g_stall.check_step(0, "adam", 2e6) is False
+    assert g_stall.check_step(50, "adam", 2e6) is False
+    assert g_stall.check_step(100, "adam", 2e6) is True
+    assert g_stall.reason == "loss_exceeded_max_loss"

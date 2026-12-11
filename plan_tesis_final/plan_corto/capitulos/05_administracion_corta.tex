@@ -7,24 +7,24 @@ La ejecución del estudio requiere coordinación entre el calendario, los recurs
 \section{CRONOGRAMA}
 \label{sec:cronograma-corto}
 
-El estudio se ejecuta de julio de 2026 a junio de 2027. La Tabla~\ref{tab:cronograma-corto} diferencia el trabajo documentado de la programación vigente. El corte del 28 de noviembre de 2026 distingue ambas situaciones y sitúa las actividades restantes dentro del calendario.
+El estudio se ejecuta de julio de 2026 a junio de 2027. La Tabla~\ref{tab:cronograma-corto} diferencia el trabajo documentado de la programación vigente. El corte del 10 de diciembre de 2026 distingue ambas situaciones y sitúa las actividades restantes dentro del calendario.
 
 \providecommand{\gc}{\cellcolor{darkblue}}
 \providecommand{\gp}{\cellcolor{darkblue!35}}
 \begin{table}[htbp]
 \centering
-\caption{Cronograma resumido. El color azul oscuro identifica la actividad documentada y el azul claro la programación pendiente. Fuente: Elaboración propia.}
+\caption[Cronograma resumido]{Cronograma resumido. El color azul oscuro identifica la actividad documentada y el azul claro la programación pendiente. Fuente: Elaboración propia.}
 \label{tab:cronograma-corto}
 \scriptsize
 \setlength{\tabcolsep}{2.5pt}
 \begin{tabular}{C{0.7cm}L{4.3cm}*{10}{C{0.82cm}}}
 \toprule
-& & \multicolumn{3}{c}{\textbf{2026}} & \multicolumn{6}{c}{\textbf{2027}} \\
-\cmidrule(lr){3-5}\cmidrule(lr){6-11}
+& & \multicolumn{4}{c}{\textbf{2026}} & \multicolumn{6}{c}{\textbf{2027}} \\
+\cmidrule(lr){3-6}\cmidrule(lr){7-12}
 \textbf{Fase} & \textbf{Actividad} & \textbf{Jul--Sep} & \textbf{Oct} & \textbf{Nov} & \textbf{Dic} & \textbf{Ene} & \textbf{Feb} & \textbf{Mar} & \textbf{Abr} & \textbf{May} & \textbf{Jun} \\
 \midrule
-1 & Especificación y cierre & \gp & & \gc & \gp & & & & & & \\
-2 & Diseño y prototipo & \gp & \gc & \gc & \gp & & & & & & \\
+1 & Especificación y cierre & \gp & & \gc & \gc & & & & & & \\
+2 & Diseño y prototipo & \gp & \gc & \gc & \gc & & & & & & \\
 3 & Piloto y confirmación F2 & & \gc & \gc & \gp & & & & & & \\
 4 & Evaluación térmica F3 & & & & \gp & \gp & & & & & \\
 5 & Comparación de ampacidad F4 & & & & & \gp & \gp & & & & \\
@@ -34,11 +34,60 @@ El estudio se ejecuta de julio de 2026 a junio de 2027. La Tabla~\ref{tab:cronog
 \end{tabular}
 \end{table}
 
-Las campañas de octubre y noviembre compararon diez variantes. De ese cribado permanecieron M0R, M1, FBPINN, M2 y DCSNN; M0R y M1 quedaron como finalistas exploratorias. La evidencia definida para cada hito en la Tabla~\ref{tab:hitos-corto} convierte el avance computacional en una decisión documentada.
+Al corte del 10 de diciembre de 2026, el prototipo \texttt{pinn\_thermal} opera con 18 arquitecturas registradas, 29 referencias FEM $P_2$ convergentes auditadas en Etapa 0, 40 pruebas unitarias automatizadas aprobadas y una campaña reproducible en embudo de cinco etapas (\texttt{00\_}--\texttt{05\_}) sobre CPU multiparalelo, ilustrada en la Figura~\ref{fig:embudo-campana}, junto con cuadernos curados (\texttt{04\_}, \texttt{04A\_}, \texttt{05\_}).
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[
+  st/.style={draw,rounded corners=3pt,align=center,text width=2.12cm,minimum height=1.42cm,font=\scriptsize,inner sep=3pt},
+  arr/.style={-{Stealth[length=2.3mm]},thick}
+]
+\node[st,fill=lightgray] (s0) {\textbf{00. Auditoría}\\29/29 FEM $P_2$\\Margen $4\times$};
+\node[st,fill=lightblue,right=0.32cm of s0] (s1) {\textbf{01. Smoke}\\10 arq. $\times$ 4\\40/40 sin div.};
+\node[st,fill=lightblue,right=0.32cm of s1] (s2) {\textbf{02. Selección}\\\textbf{sistemática}\\Dual energía\\1200+50 pasos};
+\node[st,fill=green!12,right=0.32cm of s2] (s3) {\textbf{03. Multicaso}\\29 casos $\times$ 3\\FP32 $\to$ FP64};
+\node[st,fill=yellow!15,right=0.32cm of s3] (s4) {\textbf{04. Profundo}\\4A adaptativa\\4B 8000+100};
+\node[st,fill=orange!15,right=0.32cm of s4] (s5) {\textbf{05. Cierre}\\Compuerta \texttt{STRICT}\\y \texttt{Score\_total}};
+\draw[arr](s0)--(s1);\draw[arr](s1)--(s2);\draw[arr](s2)--(s3);\draw[arr](s3)--(s4);\draw[arr](s4)--(s5);
+\end{tikzpicture}
+\caption[Embudo experimental de cinco etapas]{Flujo computacional en embudo de la campaña reproducible (\texttt{00\_}--\texttt{05\_}) en CPU multiparalelo con compuerta \texttt{STRICT}. Fuente: Elaboración propia.}
+\label{fig:embudo-campana}
+\end{figure}
+
+En la selección sistemática preliminar de Etapa 1 (Figura~\ref{fig:ranking-preliminar-etapa1}), las correcciones de estabilidad en \texttt{CUSPR}/\texttt{CUSP\_EXACT} y \texttt{FBPINN} eliminaron las divergencias iniciales ($40/40$ corridas completadas): \textbf{M0R} ($\mathrm{Score}=28{,}2$), \textbf{CUSPR} ($39{,}7$), \textbf{DCSNN} ($41{,}6$), \textbf{M1} ($41{,}8$) y \textbf{CUSP\_EXACT} ($42{,}1$) lideran el ranking, mientras las versiones canónicas \textbf{CUSP} ($152{,}6$) y \textbf{M0} ($159{,}5$) exhiben errores $> \SI{100}{\kelvin}$ en cables de alto contraste.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.98\textwidth]{stage1_preliminary_ranking.png}
+\caption[Ranking preliminar multicriterio de Etapa 1]{Ranking preliminar \texttt{Score\_total} (40/40 corridas sin divergencias) y compromiso entre peor $|\Delta T_{\max}|$ físico y tiempo acumulado en Etapa 1. Fuente: Elaboración propia.}
+\label{fig:ranking-preliminar-etapa1}
+\end{figure}
+
+La Tabla~\ref{tab:evidencia-preliminar} consolida el conjunto de evidencia preliminar verificada al corte, incluyendo el avance en \texttt{annulus}, \texttt{xlpe\_discrete\_layers} y los modos de ampacidad en \texttt{04A\_}.
 
 \begin{table}[htbp]
 \centering
-\caption{Hitos y evidencia de cierre. Fuente: Elaboración propia.}
+\scriptsize\setlength{\tabcolsep}{4pt}
+\caption[Síntesis de evidencia preliminar verificada]{Síntesis cuantitativa de la evidencia computacional preliminar verificada al 10 de diciembre de 2026. Fuente: Elaboración propia.}
+\label{tab:evidencia-preliminar}
+\begin{tabularx}{\textwidth}{L{3.3cm}L{3.3cm}Y L{2.4cm}}
+\toprule
+\textbf{Frente verificado} & \textbf{Configuración / modelo} & \textbf{Resultado cuantitativo medido} & \textbf{Respaldo} \\
+\midrule
+Auditoría FEM $P_2$ (Etapa 0) & 29/29 casos, DOLFINx + MUMPS & $|\Delta T_{\max}|_{\mathrm{par}}\le \SI{0.0121}{\kelvin}$; $\mathrm{NRMSE}_{\mathrm{par}}\le 0{,}0587\,\pct{}$ & Figs.~\ref{fig:convergencia-malla-fem}--\ref{fig:verificacion-exacta-fem} \\
+Selección sistemática inicial (Etapa 1) & 10 arqs. $\times$ 4 pivotes (40/40) & 0 divergencias; líderes \texttt{M0R} (28,2), \texttt{CUSPR} (39,7), \texttt{CUSP\_EXACT} (42,1) vs. \texttt{M0} (159,5) & Fig.~\ref{fig:ranking-preliminar-etapa1} \\
+Escala logarítmica (\texttt{annulus}) & \texttt{CUSPR}, \texttt{M1} ($r_o/r_i=333$) & NRMSE $0{,}023\,\pct{}$ y $0{,}026\,\pct{}$ (vs. $10{,}3\text{--}52{,}6\,\pct{}$ línea base) & \texttt{pinn\_thermal} \\
+Suelo multi-estrato (\texttt{xlpe\_\-discrete\_\-layers}) & \texttt{M1\_EXACT} (imágenes C--J, \texttt{float32->64}) & $E_T=\SI{0.139}{\kelvin}$, NRMSE $0{,}87\,\pct{}$, $\varepsilon_E=0{,}005\,\pct{}$, salto flujo $<1{,}2\,\pct{}$ ($\sim 3{,}7\,\mathrm{min}$) & Cuaderno \texttt{04\_} \\
+Ampacidad inversa y paramétrica & \texttt{solve\_inverse\_pinn} y $T(x,y;I)$ & Modo inverso $I^*\approx \SI{475.2}{\ampere}$ vs. FEM $\SI{471.5}{\ampere}$ ($<0{,}8\,\pct{}$); paramétrica $\sim 4{,}3\,\mathrm{ms}$/consulta & Cuaderno \texttt{04A\_} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Ambos tesistas asumen corresponsabilidad íntegra: Luis Enrique Koc Góngora lidera la formulación física, arquitectura PINN, verificación FEM y campaña numérica; Herbert Antonio Meléndez García lidera la especificación DSR, trazabilidad de casos, automatización experimental y evaluación de ampacidad. La Tabla~\ref{tab:hitos-corto} convierte el avance computacional en decisiones documentadas.
+
+\begin{table}[htbp]
+\centering
+\caption[Hitos y evidencia de cierre]{Hitos y evidencia de cierre. Fuente: Elaboración propia.}
 \label{tab:hitos-corto}
 \begin{tabularx}{\textwidth}{L{1.1cm}L{2.4cm}Y}
 \toprule
@@ -61,7 +110,7 @@ Los recursos se agrupan por necesidad y por tipo de desembolso. La Tabla~\ref{ta
 
 \begin{table}[htbp]
 \centering
-\caption{Presupuesto resumido en soles. Fuente: Elaboración propia.}
+\caption[Presupuesto resumido en soles]{Presupuesto resumido en soles. Fuente: Elaboración propia.}
 \label{tab:presupuesto-corto}
 \scriptsize
 \begin{tabularx}{\textwidth}{L{3.0cm}Y L{2.2cm}}
@@ -85,14 +134,14 @@ Contingencia & 20\,\pct{} & 588.00 \\
 \end{tabularx}
 \end{table}
 
-El presupuesto total asciende a S/ 3528 e incluye una contingencia del 20\,\pct{}. Cada gasto se registra contra su rubro y se autoriza con el monto asignado. El equipo y las herramientas disponibles sostienen el trabajo con desembolso cero. La reserva de cómputo atiende una necesidad validada por el piloto.
+El presupuesto total asciende a S/ 3528 e incluye una contingencia del 20\,\pct{}. Cada gasto se registra contra su rubro y se autoriza con el monto asignado. El equipo y las herramientas disponibles sostienen el trabajo con desembolso cero. La capacidad de cómputo está dimensionada sobre CPU multiparalelo (12 trabajadores en selección sistemática y 4 trabajadores diferenciados Adam/L-BFGS en Etapa 4, acotando corridas de F4 mediante arranque en caliente, modo inverso y modelo paramétrico); la reserva de S/ 300 cubre cómputo externo en la nube como plan B en caso de requerir GPU dedicada.
 
 \subsection{RIESGOS Y CONTINGENCIA}
 El control de continuidad abarca la capacidad de cómputo, la convergencia, la referencia FEM, los datos, los archivos y los plazos. La Tabla~\ref{tab:riesgos-corto} relaciona cada condición con una prevención y una acción. Las respuestas de continuidad ajustan la secuencia de trabajo y mantienen vigentes los criterios físicos y los umbrales de aceptación.
 
 \begin{table}[htbp]
 \centering
-\caption{Riesgos principales y continuidad. Fuente: Elaboración propia.}
+\caption[Riesgos principales y continuidad]{Riesgos principales y continuidad. Fuente: Elaboración propia.}
 \label{tab:riesgos-corto}
 \begin{tabularx}{\textwidth}{L{3.1cm}Y Y}
 \toprule

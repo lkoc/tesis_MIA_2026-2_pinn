@@ -5,8 +5,9 @@ Estos cinco cuadernos interactivos siguen el flujo completo de trabajo importand
 1. **`01_introduccion_y_formato_json.ipynb`**: exploración del catálogo, construcción guiada de problemas heterogéneos (`table` 1D/2D, `piecewise`, expresiones `(x, y)`), anotaciones y visor Plotly.
 2. **`02_entrenamiento_modelos_pinn_y_fem.ipynb`**: entrenamiento comparativo (`M1`, `CUSPR`), detección automática de aceleradores (`CPU`/`CUDA`/`XPU`) e integración FEniCSx WSL2/nativo.
 3. **`03_transferencia_continuacion_y_encadenamiento.ipynb`**: perturbación de fuente térmica en `1.5×`, comparación justa en un mismo dispositivo frente a entrenar desde cero (tabla de ahorro/*speedup* y figura comparativa `2×2`), transferencia de pesos (`WeightTransfer`), transferencia funcional cruzada entre arquitecturas distintas (`FunctionalTransfer`), encadenamiento (`ChainedPINN` que conserva ambas subredes `source_model` + `target_model`) y verificación multi-arquitectura (`M1`, `CUSPR`, `FBPINN`, `M0R`, `M2`).
-4. **`04_casos_curados_tesis_y_ampacidad.ipynb`**: cables XLPE multicapa en suelos estratificados (`xlpe_discrete_layers`), inicialización RBF-FD y cálculo de ampacidad admisible.
-5. **`05_paralelismo_y_campana_multicaso.ipynb`**: campañas multi-caso y multi-modelo en paralelo mediante `ParallelRunner`.
+4. **`04_casos_curados_tesis_y_ampacidad.ipynb`**: cables XLPE multicapa en suelos estratificados (`xlpe_discrete_layers`), inicialización RBF-FD y cálculo de ampacidad admisible (`AmpacitySolver` Newton-FD).
+5. **`04A_ampacidad_inversa_y_parametrica.ipynb`**: comparativa experimental entre FEM $P_2$ acoplado, Newton-FD, **PINN en modo inverso** (`solve_inverse_pinn`, optimización conjunta de pesos y corriente $I$) y **PINN paramétrica** $T(x, y; I)$.
+6. **`05_paralelismo_y_campana_multicaso.ipynb`**: campañas multi-caso y multi-modelo en paralelo mediante `ParallelRunner`.
 
 ## Configuración Centralizada y Aceleración Automática
 

@@ -117,11 +117,11 @@
         ]
       },
       "soil_shared": {
-        "in_features": 4,
+        "in_features": 5,
         "out_features": 1,
         "shape_signature": [
           [
-            4,
+            5,
             32
           ],
           [
@@ -145,15 +145,15 @@
     "accuracy_stop": null,
     "activation": "tanh",
     "adam_early_switch": {
-      "enabled": false,
+      "enabled": true,
       "max_loss": null,
       "min_rel_improve": 0.001,
-      "min_steps": 60,
+      "min_steps": 200,
       "patience": 5
     },
-    "adam_steps": 1600,
+    "adam_steps": 800,
     "architecture": "M1_EXACT",
-    "area_quadrature": false,
+    "area_quadrature": true,
     "attention": null,
     "base_architecture": "M1_EXACT",
     "chain_from": null,
@@ -170,9 +170,9 @@
       "patience_max_loss": 3
     },
     "dtn_farfield_sides": [],
-    "dtype": "float64",
+    "dtype": "float32",
     "engd_damping": 0.01,
-    "engd_preconditioner": true,
+    "engd_preconditioner": false,
     "engd_probe_points": 16,
     "engd_update_every": 25,
     "exact_energy": true,
@@ -180,6 +180,7 @@
     "fbpinn_grid_ny": 2,
     "fbpinn_overlap": 0.25,
     "fbpinn_trench_zoom": true,
+    "final_dtype": "float64",
     "first_order_optimizer": "Adam",
     "focus_criterion": "residual",
     "focus_surfaces": false,
@@ -191,9 +192,10 @@
     "initializer_settings": {},
     "input_normalization": "region_coordinates",
     "intra_case_workers": "auto",
-    "lbfgs_iterations": 20,
-    "lbfgs_log_every": null,
-    "lbfgs_steps": 100,
+    "lbfgs_dtype": "float64",
+    "lbfgs_iterations": 10,
+    "lbfgs_log_every": 10,
+    "lbfgs_steps": 150,
     "log_every": 100,
     "lr": 0.002,
     "lr_scheduler": "cosine",

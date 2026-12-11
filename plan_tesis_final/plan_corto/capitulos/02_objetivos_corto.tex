@@ -12,26 +12,26 @@ El objetivo general consiste en diseñar y evaluar un artefacto computacional ba
 La Figura~\ref{fig:articulacion-objetivos-especificos} encadena los objetivos y muestra cómo cada producto heredado habilita la etapa siguiente: la especificación permite construir y verificar el artefacto, este permite evaluar escenarios térmicos y el expediente térmico permite comparar la ampacidad.
 
 \begin{enumerate}[label=OE\arabic*.]
-\item Elaborar una especificación trazable de entradas físicas, requisitos funcionales y criterios de calidad para representar dominios multicapa, fuentes, contornos, interfaces y conductividad térmica $k(x,y)$. \textit{Indicador:} cobertura superior a 90\,\pct{} de los requisitos críticos y trazabilidad requisito--prueba.
-\item Construir y verificar el artefacto con soluciones analíticas o manufacturadas, benchmarks FEM convergentes y casos publicados. \textit{Indicador:} $E_T<0.1$ K y NRMSE menor que 1\,\pct{} en cada semilla de confirmación.
-\item Aplicar el artefacto verificado a escenarios controlados de contraste, patrón, extensión y proximidad. Consolidar $T(x,y)$, $T_{\max}$, punto caliente y efecto pareado $\Delta T_{\max}$ frente al entorno homogéneo. \textit{Indicador:} $E_T<0.5$ K y NRMSE menor que 2.5\,\pct{} por semilla.
-\item Comparar la ampacidad heterogénea con una representación homogénea equivalente y clasificar las condiciones que producen mayor discrepancia. \textit{Indicador:} error relativo de $I_{\max}$ menor que 1\,\pct{} por semilla, $\Delta I$ y efecto mínimo de 2\,\pct{}.
+\item Elaborar una especificación trazable de entradas físicas, requisitos funcionales y criterios de calidad para representar dominios multicapa, fuentes, contornos, interfaces y conductividad térmica $k(x,y)$. \textbf{Indicador:} cobertura del 100\,\pct{} de los requisitos críticos identificados y trazabilidad requisito--prueba.
+\item Construir y verificar el artefacto con soluciones analíticas o manufacturadas, benchmarks FEM convergentes y casos publicados. \textbf{Indicador:} puerta mínima de aceptación F2 ($E_T<\SI{0.10}{\kelvin}$, NRMSE menor que 0,50\,\pct{} y desequilibrio $\leq 1{,}0\,\pct{}$) y meta estricta de campaña ($E_T<\SI{0.05}{\kelvin}$, NRMSE menor que 0,25\,\pct{} y desequilibrio $<0{,}5\,\pct{}$) por semilla de confirmación.
+\item Aplicar el artefacto verificado a escenarios controlados de contraste, patrón, extensión y proximidad. Consolidar $T(x,y)$, $T_{\max}$, punto caliente y efecto pareado $\Delta T_{\max}$ frente al entorno homogéneo. \textbf{Indicador:} $E_T<\SI{0.25}{\kelvin}$, NRMSE menor que 1,5\,\pct{} y desequilibrio $\leq 1{,}0\,\pct{}$ por semilla, asegurando detectabilidad frente a $\delta_T=\SI{1}{\kelvin}$.
+\item Comparar la ampacidad heterogénea con comparadores homogéneos equivalentes sobre la región física de zanja y clasificar las condiciones que producen mayor discrepancia. \textbf{Indicador:} error relativo de $I_{\max}$ menor que 1\,\pct{} por semilla, $\Delta I$ y efecto mínimo de 2\,\pct{}.
 \end{enumerate}
 
 \begin{figure}[htbp]
 \centering
-\begin{tikzpicture}[objetivo/.style={draw,rounded corners=3pt,minimum height=1.7cm,text width=3.45cm,align=center,font=\small},flujo/.style={-{Stealth[length=3mm]},thick}]
+\begin{tikzpicture}[objetivo/.style={draw,rounded corners=3pt,minimum height=1.7cm,text width=2.95cm,align=center,font=\small},flujo/.style={-{Stealth[length=3mm]},thick}]
 \node[objetivo,fill=lightgray](oe1){\textbf{OE1}\\Especificar entradas y criterios};
-\node[objetivo,fill=lightblue,right=0.55cm of oe1](oe2){\textbf{OE2}\\Construir y verificar};
-\node[objetivo,fill=green!10,right=0.55cm of oe2](oe3){\textbf{OE3}\\Evaluar escenarios};
-\node[objetivo,fill=yellow!15,right=0.55cm of oe3](oe4){\textbf{OE4}\\Comparar ampacidad};
+\node[objetivo,fill=lightblue,right=0.45cm of oe1](oe2){\textbf{OE2}\\Construir y verificar};
+\node[objetivo,fill=green!10,right=0.45cm of oe2](oe3){\textbf{OE3}\\Evaluar escenarios};
+\node[objetivo,fill=yellow!15,right=0.45cm of oe3](oe4){\textbf{OE4}\\Comparar ampacidad};
 \draw[flujo](oe1)--node[font=\scriptsize,fill=white]{VD1}(oe2);
 \draw[flujo](oe2)--node[font=\scriptsize,fill=white]{VD2}(oe3);
 \draw[flujo](oe3)--node[font=\scriptsize,fill=white]{VD3}(oe4);
 \node[objetivo,fill=red!8,below=0.8cm of oe4](vd4){\textbf{VD4}\\Expediente comparativo};
 \draw[flujo](oe4)--(vd4);
 \end{tikzpicture}
-\caption{Articulación secuencial de los objetivos específicos. Fuente: Elaboración propia.}
+\caption[Articulación secuencial de los objetivos específicos]{Articulación secuencial de los objetivos específicos. Fuente: Elaboración propia.}
 \label{fig:articulacion-objetivos-especificos}
 \end{figure}
 
@@ -44,10 +44,10 @@ La Figura~\ref{fig:articulacion-hipotesis-especificas} relaciona HE1--HE4 con su
 \subsection{HIPÓTESIS ESPECÍFICAS}
 
 \begin{enumerate}[label=HE\arabic*.]
-\item Si el paquete inicial está completo y documentado, la especificación trazable cubre más del 90\,\pct{} de los requisitos críticos identificados y vincula cada requisito con al menos una prueba física o funcional.
-\item Si la especificación es trazable y las referencias son válidas, el artefacto alcanza F2 cuando $E_T<0.1$ K, el NRMSE es menor que 1\,\pct{} y el desequilibrio no supera 2\,\pct{} en cada semilla.
-\item Ante pérdidas iguales, una región de baja $k$ próxima al conductor eleva $T_{\max}$, mientras un relleno de alta $k$ reduce el valor máximo. El estudio clasifica el sentido y la relevancia mediante envolventes de cinco semillas y $\delta_T=1$ K.
-\item Ante una zona localizada de baja $k$, el entorno homogéneo por área sobreestima $I_{\max}$ respecto del comparador heterogéneo. El estudio contrasta la reducción con $\delta_I=2\,\pct{}$ y envolventes de cinco semillas.
+\item Si el paquete inicial está completo y documentado, la especificación trazable cubre el 100\,\pct{} de los requisitos críticos identificados y vincula cada requisito con al menos una prueba física o funcional.
+\item Si la especificación es trazable y las referencias son válidas, el artefacto alcanza F2 cuando $E_T<\SI{0.10}{\kelvin}$, el NRMSE es menor que 0,50\,\pct{} y el desequilibrio no supera 1,0\,\pct{} en cada semilla (apuntando a la meta estricta de campaña $E_T<\SI{0.05}{\kelvin}$, NRMSE $<0{,}25\,\pct{}$ y desequilibrio $<0{,}5\,\pct{}$).
+\item Ante pérdidas iguales, una región de baja $k$ próxima al conductor eleva $T_{\max}$, mientras un relleno de alta $k$ reduce el valor máximo. El estudio clasifica el sentido y la relevancia mediante envolventes de cinco semillas y $\delta_T=\SI{1}{\kelvin}$ (con error numérico acotado a $E_T<\SI{0.25}{\kelvin}$).
+\item Ante una zona localizada de baja $k$, el promedio aritmético por área sobre la región de zanja sobreestima $I_{\max}$ respecto del comparador heterogéneo, mientras la cota armónica o normativa acota la discrepancia en magnitud y signo. El estudio contrasta el cambio con $\delta_I=2\,\pct{}$ y envolventes de cinco semillas.
 \end{enumerate}
 
 \begin{figure}[htbp]
@@ -63,7 +63,7 @@ La Figura~\ref{fig:articulacion-hipotesis-especificas} relaciona HE1--HE4 con su
 \node[indic,below=0.55cm of he4]{$I_{\max}$, $\Delta I$, margen};
 \draw[flujo](he1)--(he2);\draw[flujo](he2)--(he3);\draw[flujo](he3)--(he4);
 \end{tikzpicture}
-\caption{Articulación de hipótesis e indicadores principales. Fuente: Elaboración propia.}
+\caption[Articulación de hipótesis e indicadores principales]{Articulación de hipótesis e indicadores principales. Fuente: Elaboración propia.}
 \label{fig:articulacion-hipotesis-especificas}
 \end{figure}
 
@@ -81,7 +81,7 @@ La operacionalización se organiza como una cadena de productos discretos:
 \qquad\mathrm{VI4}=\{\mathrm{VD3},C_4\}.
 \]
 
-VD1, VD2 y VD3 se heredan como entradas de las etapas siguientes. La Figura~\ref{fig:modelo-conceptual} resume esa herencia y separa los objetos discretos de DSR de los factores físicos controlados. El contraste, la extensión y la proximidad son factores físicos controlados, no las VI o VD de DSR.
+VD1, VD2 y VD3 se heredan como entradas de las etapas siguientes. La Figura~\ref{fig:modelo-conceptual} resume esa herencia y separa estrictamente los artefactos discretos de DSR (VI1--VI4 / VD1--VD4 en OE1--OE2) de los factores físicos controlados del experimento pareado (patrón, contraste $C_k$, extensión $w/D$ y proximidad $d_h/D$ en OE3--OE4).
 
 \begin{figure}[htbp]
 \centering
@@ -92,23 +92,23 @@ VD1, VD2 y VD3 se heredan como entradas de las etapas siguientes. La Figura~\ref
 \node[etapa,fill=yellow!15,right=0.45cm of v3](v4){\textbf{VI4/VD4}\\Ampacidad};
 \draw[arr](v1)--(v2);\draw[arr](v2)--(v3);\draw[arr](v3)--(v4);
 \end{tikzpicture}
-\caption{Modelo entrada--proceso--producto de las dimensiones operativas. Fuente: Elaboración propia.}
+\caption[Modelo entrada--proceso--producto de dimensiones operativas]{Modelo entrada--proceso--producto de las dimensiones operativas. Fuente: Elaboración propia.}
 \label{fig:modelo-conceptual}
 \end{figure}
 
 \begin{table}[htbp]
 \centering
-\caption{Síntesis de entradas, estados y productos por objetivo. Fuente: Elaboración propia.}
+\caption[Síntesis de entradas, estados y productos por objetivo]{Síntesis de entradas, estados y productos por objetivo. Fuente: Elaboración propia.}
 \label{tab:dimensiones-operativas}
 \scriptsize
 \begin{tabularx}{\textwidth}{L{1.2cm}L{3.7cm}L{3.3cm}L{5.0cm}}
 \toprule
 \textbf{Etapa} & \textbf{Entrada} & \textbf{Producto/estados} & \textbf{Indicadores y controles} \\
 \midrule
-OE1 & $P_1$: requisitos y datos & VD1: incompleta; pendiente; trazable aceptada & Cobertura, trazabilidad y unidades \\
+OE1 & $P_1$: requisitos y datos & VD1: incompleta; pendiente; trazable aceptada & Cobertura (100\,\pct{}), trazabilidad y unidades \\
 OE2 & $\{\mathrm{VD1},R_2\}$: referencia & VD2: rechazado; restringido; aceptado & $E_T$, NRMSE, residuos, balance, semillas \\
 OE3 & $\{\mathrm{VD2},E_3\}$: escenarios & VD3: inconcluso; sin efecto; efecto relevante; crítico & $T(x,y)$, $T_{\max}$, $\Delta T_{\max}$, punto caliente \\
-OE4 & $\{\mathrm{VD3},C_4\}$: pares & VD4: sin discrepancia; reducción; aumento; inconcluso & $I_{\max}$, $\Delta I$, margen, cobertura \\
+OE4 & $\{\mathrm{VD3},C_4\}$: pares & VD4: sin discrepancia; reducción; aumento; inconcluso & $I_{\max}$, $\Delta I$, margen, comparadores \\
 \bottomrule
 \end{tabularx}
 \end{table}

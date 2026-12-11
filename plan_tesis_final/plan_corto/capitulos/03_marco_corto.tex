@@ -15,7 +15,7 @@ La teoría de conducción parte de que el calor fluye desde zonas de mayor tempe
 \label{for:fourier-heterogeneo}
 \mathbf{q}_{\mathrm{cond}}(x,y)=-k(x,y)\nabla T(x,y).
 \end{equation}
-\caption{Ley de Fourier en un medio heterogéneo. Fuente: Elaboración propia.}
+\caption[Ley de Fourier en un medio heterogéneo]{Ley de Fourier en un medio heterogéneo. Fuente: Adaptado de \textcite{carslaw1959conduction}.}
 \end{formula}
 
 La conducción en una sección bidimensional estacionaria se gobierna por la Fórmula~\ref{for:calor-estacionario-marco}, que permite evaluar el equilibrio térmico cuando el campo alcanza régimen permanente:
@@ -26,7 +26,7 @@ La conducción en una sección bidimensional estacionaria se gobierna por la Fó
 \label{for:calor-estacionario-marco}
 \nabla\cdot\left(k(x,y)\nabla T(x,y)\right)+Q(x,y)=0.
 \end{equation}
-\caption{Conducción estacionaria con conductividad variable. Fuente: Elaboración propia a partir de \textcite{carslaw1959conduction,kakac2018heatConduction,hahn2012heatConduction}.}
+\caption[Conducción estacionaria con conductividad variable]{Conducción estacionaria con conductividad variable. Fuente: Elaboración propia a partir de \textcite{carslaw1959conduction,kakac2018heatConduction,hahn2012heatConduction}.}
 \end{formula}
 
 En su forma transitoria, la conducción incorpora el almacenamiento térmico:
@@ -42,7 +42,7 @@ En su forma transitoria, la conducción incorpora el almacenamiento térmico:
 \frac{\partial}{\partial y}\left(k(x,y)\frac{\partial T}{\partial y}\right)
 +Q(x,y,t).
 \end{equation}
-\caption{Ecuación de conducción de calor 2D transitoria. Fuente: Elaboración propia.}
+\caption[Ecuación de conducción de calor 2D transitoria]{Ecuación de conducción de calor 2D transitoria. Fuente: Adaptado de \textcite{carslaw1959conduction}.}
 \end{formula}
 
 La Fórmula~\ref{for:calor-transitorio} incluye el almacenamiento térmico temporal. La Figura~\ref{fig:cadena-termica-metodologica} resume cómo las ecuaciones anteriores conectan $k(x,y)$ con el campo térmico y la ampacidad. En esta ecuación, $k(x,y)$ representa la conductividad, $T$ la temperatura y $Q$ la generación de calor por pérdida Joule. Las condiciones de contorno pueden ser Dirichlet, Neumann o Robin; en las interfaces se exige continuidad de temperatura y flujo normal \parencites{iec60853}{enescu2021}{patankar1980numerical}.
@@ -56,7 +56,7 @@ La Fórmula~\ref{for:calor-transitorio} incluye el almacenamiento térmico tempo
 \node[bloque,fill=yellow!15,right=0.65cm of t](imax){Ampacidad\\$T_{\max}\leq T_{\lim}$};
 \draw[flecha](k)--(q);\draw[flecha](q)--(t);\draw[flecha](t)--(imax);
 \end{tikzpicture}
-\caption{Cadena física metodológica. Fuente: Elaboración propia.}
+\caption[Cadena física metodológica]{Cadena física metodológica. Fuente: Elaboración propia.}
 \label{fig:cadena-termica-metodologica}
 \end{figure}
 
@@ -92,7 +92,7 @@ Las Figuras~\ref{fig:cable-multicapa} y \ref{fig:zanja-cable} representan las do
 \begingroup\footnotesize
 \begin{table}[htbp]
 \centering
-\caption{Función de los métodos térmicos. Fuente: Elaboración propia.}
+\caption[Función de los métodos térmicos]{Función de los métodos térmicos. Fuente: Elaboración propia.}
 \label{tab:metodos-corto}
 \begin{tabularx}{\textwidth}{L{2.7cm}Y L{5.0cm}}
 \toprule
@@ -119,7 +119,7 @@ Una PINN aproxima $T(x,y)$ con una red neuronal y calcula derivadas mediante dif
 \label{for:residuo-pinn-calor}
 r_f(x,y)=\nabla\cdot(k(x,y)\nabla T(x,y))+Q(x,y).
 \end{equation}
-\caption{Residuo físico de una PINN para conducción estacionaria. Fuente: Elaboración propia.}
+\caption[Residuo físico de una PINN para conducción estacionaria]{Residuo físico de una PINN para conducción estacionaria. Fuente: Elaboración propia.}
 \end{formula}
 
 La Fórmula~\ref{for:residuo-pinn-calor} formaliza ese residuo y explica por qué una aproximación debe reducir el incumplimiento local. Penaliza la ecuación gobernante. Los residuos de contorno, interfaz y energía forman parte de una pérdida compuesta. La revisión de dificultades en PINN destaca gradientes desbalanceados, mínimos de optimización y problemas multiescala \parencites{lawal2022}{ren2025}{pan2025}. Por ello, el plan congela pesos y presupuestos antes de confirmar el modelo.
@@ -133,7 +133,7 @@ La Fórmula~\ref{for:residuo-pinn-calor} formaliza ese residuo y explica por qu�
 \node[nodo,fill=yellow!15,right=0.65cm of der](loss){Pérdida física\\PDE, bordes e interfaces};
 \draw[flecha](in)--(nn);\draw[flecha](nn)--(der);\draw[flecha](der)--(loss);
 \end{tikzpicture}
-\caption{Arquitectura conceptual de una PINN térmica. Fuente: Elaboración propia a partir de \textcite{raissi2019} y \textcite{lawal2022}.}
+\caption[Arquitectura conceptual de una PINN térmica]{Arquitectura conceptual de una PINN térmica. Fuente: Elaboración propia a partir de \textcite{raissi2019} y \textcite{lawal2022}.}
 \label{fig:arquitectura-pinn-lawal}
 \end{figure}
 
@@ -146,16 +146,16 @@ La Fórmula~\ref{for:residuo-pinn-calor} formaliza ese residuo y explica por qu�
 \node[nodo,fill=yellow!15,right=0.5cm of res](per){Pérdida\\PDE, contorno e interfaz};
 \draw[flecha](caso)--(red);\draw[flecha](red)--(res);\draw[flecha](res)--(per);
 \end{tikzpicture}
-\caption{Esquema de funcionamiento de una PINN aplicada a conducción de calor. Fuente: Elaboración propia a partir de \textcite{raissi2019,lawal2022,pan2025}.}
+\caption[Funcionamiento de una PINN aplicada a conducción de calor]{Esquema de funcionamiento de una PINN aplicada a conducción de calor. Fuente: Elaboración propia a partir de \textcite{raissi2019,lawal2022,pan2025}.}
 \label{fig:esquema-pinn-calor}
 \end{figure}
 
-La Figura~\ref{fig:arquitectura-pinn-lawal} y la Figura~\ref{fig:esquema-pinn-calor} muestran dos niveles de la solución PINN; la primera muestra la arquitectura y la segunda el flujo físico. La Tabla~\ref{tab:arquitecturas-pinn-corto} resume las diez variantes evaluadas:
+La Figura~\ref{fig:arquitectura-pinn-lawal} y la Figura~\ref{fig:esquema-pinn-calor} muestran dos niveles de la solución PINN; la primera muestra la arquitectura y la segunda el flujo físico. La Tabla~\ref{tab:arquitecturas-pinn-corto} sintetiza las diez arquitecturas principales evaluadas (de un registro total de 18 variantes implementadas, incluyendo adaptadores DeepXDE \parencites{lu2021deepxde}{sheng2021pfnn} y variantes de contorno exacto \parencite{sukumar2022exact}):
 
 \begingroup\footnotesize
 \begin{table}[htbp]
 \centering
-\caption{Arquitecturas PINN evaluadas, procedencia y grado de innovación. Fuente: Elaboración propia.}
+\caption[Arquitecturas PINN evaluadas, procedencia e innovación]{Arquitecturas PINN evaluadas, procedencia y grado de innovación. Fuente: Elaboración propia.}
 \label{tab:arquitecturas-pinn-corto}
 \begin{tabularx}{\textwidth}{L{2.2cm}Y L{5.0cm}}
 \toprule
@@ -164,14 +164,39 @@ La Figura~\ref{fig:arquitectura-pinn-lawal} y la Figura~\ref{fig:esquema-pinn-ca
 Global & M0: red única; M0R: amplitud regional. & \textbf{Fiel al paper fundacional} (M0, \textcite{raissi2019}); \textbf{Variante afinada} (M0R: escalado térmico por subregión). \\
 Descompuesta & M1: subred por material; M2: temperatura y flujo de primer orden. & \textbf{Fiel al paper fundacional} (M1: cPINN/XPINN \parencites{jagtap2020cpinn}{jagtap2020xpinn}; M2 base: FO-PINN \parencite{gladstone2022fopinn}) y \textbf{Variante afinada} (M2 con base radial $1/r$ en coronas). \\
 Captura de discontinuidad & DCSNN: indicador de región y funciones de nivel. & \textbf{Fiel al paper fundacional} de \textcite{hu2022dcsnn}, con características log-radiales en suelo y mapeo log-polar en coronas. \\
-Descomposición solapada & FBPINN: subdominios con partición suave. & \textbf{Fiel al paper fundacional} de \textcite{moseley2023fbpinn}; \textbf{Variante afinada} en partición log-radial y ventana focal opcional en zanja. \\
-Interfaz enriquecida y exacta & CUSP; \textbf{CUSPR}; \textbf{CUSP\_EXACT}; \textbf{M1\_EXACT}. & \textbf{Fiel al paper fundacional} (CUSP de \textcite{tseng2023cusp}). \textbf{Propuestas de arquitecturas mejoradas}: \textbf{CUSPR/CUSP\_EXACT} (base analítica multicapa \parencites{carslaw1959conduction}{neher1957}, desacople multicable, envolvente $C^2$, simetrías especulares, Coons selectivo, perfil ambiente y guardia híbrida \textcite{sukumar2022exact}) y \textbf{M1\_EXACT} (trazas armónicas Sobolev y mezcla Shepard log-radial). \\
+Descomposición solapada & FBPINN: subdominios con partición suave. & \textbf{Fiel al paper fundacional} de \textcite{moseley2023fbpinn}; \textbf{Variante afinada} en partición log-radial \parencite{boyd2001spectral} y ventana focal aditiva de zanja (\texttt{trench\_zoom}, inspirada en FBPINN multinivel \parencite{dolean2024multilevel}). \\
+Interfaz enriquecida y exacta & CUSP; \textbf{CUSPR}; \textbf{CUSP\_EXACT}; \textbf{M1\_EXACT}. & \textbf{Fiel al paper fundacional} (CUSP de \textcite{tseng2023cusp}). \textbf{Propuestas de arquitecturas mejoradas}: \textbf{CUSPR/CUSP\_EXACT} (base analítica multicapa \parencites{carslaw1959conduction}{neher1957}, Coons selectivo \parencite{gordon1973transfinite}, desacople multicable regularizado con denominadores $\geq 1$, envolvente $C^2$ \parencite{perlin2002noise} y guardia híbrida \parencite{sukumar2022exact}) y \textbf{M1\_EXACT} (trazas armónicas Sobolev, imágenes Carslaw--Jaeger multi-estrato y cúspides 2D localizadas). \\
 \bottomrule
 \end{tabularx}
 \end{table}
 \endgroup
 
-Las variantes candidatas se diferencian explícitamente según su cercanía a la literatura: M0, M1, M2 base, CUSP, DCSNN y FBPINN base reproducen las formulaciones fundacionales sin cambios estructurales sustanciales bajo una misma pérdida adimensional; M0R y las extensiones log-radiales/ventanas focales de M2 y FBPINN constituyen variantes afinadas al dominio multiescala; mientras que \textbf{CUSPR/CUSP\_EXACT} y \textbf{M1\_EXACT} representan \textbf{propuestas de arquitecturas físico-híbridas mejoradas}, diseñadas específicamente para cables subterráneos multicapa. Transversalmente y sin aumentar las arquitecturas registradas, el núcleo incorpora mapeo conforme de zanja con soporte Dirichlet-to-Neumann, cuadratura ponderada por área con atenuación en esquinas incompatibles y precondicionamiento ENGD/Multigrid de dos niveles. M1\_EXACT y CUSP\_EXACT imponen restricciones analíticas en contornos e interfaces; en todas las familias el flujo normal de interfaz y el balance energético global se auditan por separado.
+La Figura~\ref{fig:taxonomia-arquitecturas-pinn} ordena esas 18 arquitecturas en tres niveles de novedad y muestra cómo comparten el núcleo común $w_d=0$ y los tres modos de salida térmica y de ampacidad.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[
+  col/.style={draw,rounded corners=3pt,align=left,text width=4.35cm,font=\scriptsize,inner sep=4pt},
+  arr/.style={-{Stealth[length=2.5mm]},thick}
+]
+\node[col,fill=lightgray] (c1) {\textbf{1. Canónicas fieles (8)}\\M0, M1, M2 base, DCSNN, CUSP, FBPINN base, DeepXDE\_FNN, DeepXDE\_PFNN};
+\node[col,fill=lightblue,below=0.22cm of c1] (c2) {\textbf{2. Variantes afinadas (7)}\\M0R, M2 ($1/r$), FBPINN (\texttt{trench\_zoom} aditivo), M0\_EXACT/BC, M1\_EXACT\_BC, DCSNN\_EXACT/BC, FBPINN\_EXACT};
+\node[col,fill=green!12,below=0.22cm of c2] (c3) {\textbf{3. Propuestas de tesis (3)}\\\textbf{CUSPR / CUSP\_EXACT} (multicapa + Coons + $\ge 1$); \textbf{M1\_EXACT} (Sobolev + imágenes multi-estrato)};
+
+\node[col,fill=yellow!12,right=0.6cm of c2,text width=3.9cm] (core) {\textbf{Núcleo común ($w_d=0$)}\\-- Mapeo conforme + DtN\\-- Cuadratura área + $d_{\mathrm{esquina}}^\beta$\\-- ENGD / Multigrid 2-niveles\\-- \texttt{float32} $\to$ \texttt{float64} L-BFGS};
+
+\node[col,fill=orange!12,right=0.6cm of core,text width=3.45cm] (out) {\textbf{Salidas verificables}\\-- Campo $T(x,y)$ y $\varepsilon_E$\\-- Ampacidad directa e inversa $(\theta, I)$\\-- Surrogate $T(x,y;I)$};
+
+\draw[arr] (c1.east) -- (core.west);
+\draw[arr] (c2.east) -- (core.west);
+\draw[arr] (c3.east) -- (core.west);
+\draw[arr] (core.east) -- (out.west);
+\end{tikzpicture}
+\caption[Taxonomía de las 18 arquitecturas PINN]{Taxonomía de las 18 arquitecturas PINN registradas, mejoras transversales y modos de ampacidad del artefacto. Fuente: Elaboración propia.}
+\label{fig:taxonomia-arquitecturas-pinn}
+\end{figure}
+
+Las variantes candidatas se diferencian explícitamente según su cercanía a la literatura: M0, M1, M2 base, CUSP, DCSNN, FBPINN base y los adaptadores DeepXDE (\texttt{DeepXDE\_FNN}, \texttt{DeepXDE\_PFNN}) reproducen formulaciones fundacionales bajo una misma pérdida adimensional; M0R, las variantes de contorno exacto (\texttt{M0\_EXACT}, \texttt{DCSNN\_EXACT}, \texttt{FBPINN\_EXACT}) y las extensiones log-radiales/ventanas aditivas de M2 y FBPINN constituyen variantes afinadas al dominio multiescala; mientras que \textbf{CUSPR/CUSP\_EXACT} y \textbf{M1\_EXACT} representan \textbf{propuestas de arquitecturas físico-híbridas mejoradas}, diseñadas específicamente para cables subterráneos multicapa en suelos estratificados. Transversalmente y sin aumentar las 18 arquitecturas registradas, el núcleo incorpora mapeo conforme de zanja con soporte Dirichlet-to-Neumann, cuadratura ponderada por área con atenuación $d_{\mathrm{esquina}}^\beta$ en esquinas incompatibles, precondicionamiento ENGD \parencite{mueller2023engd}, protocolo Multigrid de dos niveles vía \texttt{ChainedPINN} y precisión mixta \texttt{float32} (Adam) $\to$ \texttt{float64} (L-BFGS). M1\_EXACT y CUSP\_EXACT imponen restricciones analíticas en contornos e interfaces; en todas las familias el flujo normal de interfaz y el balance energético global se auditan por separado.
 
 \section{CIENCIA DEL DISEÑO}
 
@@ -179,7 +204,7 @@ La metodología adapta las seis actividades de \textcite[54--56]{peffers2007}: i
 
 \subsection{CONTRIBUCIÓN ESPERADA}
 
-La contribución científica cuantificará cuándo y cuánto el contraste, el patrón, la extensión y la proximidad modifican temperatura y ampacidad en arreglos 2D heterogéneos. La contribución tecnológica consistirá en un artefacto PINN trazable que contrasta arquitecturas fieles a los artículos fundacionales frente a variantes afinadas y nuevas arquitecturas físico-híbridas propuestas (\textbf{CUSPR/CUSP\_EXACT} y \textbf{M1\_EXACT}) especializadas para cables enterrados multicapa, verificando interfaces, campo térmico y ampacidad frente a referencias independientes. La contribución práctica ofrecerá especificaciones, fichas de casos, puertas de aceptación, reglas de reproducibilidad y principios de diseño respaldados por evidencia. El cierre DSR integrará estos tres niveles sin presentar el artefacto como una validación experimental de instalaciones reales.
+La contribución científica cuantificará cuándo y cuánto el contraste, el patrón, la extensión y la proximidad modifican temperatura y ampacidad en arreglos 2D heterogéneos. Frente a antecedentes recientes en PINN para cables \parencites{he2026layeraware}{musoke2026gridforge}, la contribución tecnológica aporta: (i) dos arquitecturas físico-híbridas especializadas en zanjas 2D multicable y suelos estratificados de alto contraste (\textbf{CUSPR/CUSP\_EXACT} y \textbf{M1\_EXACT}), (ii) un protocolo reproducible bajo física pura ($w_d=0$) sobre 29 casos auditados y 18 arquitecturas con ranking unificado, y (iii) capacidades de ampacidad inversa conjunta $(\theta,I)$ y sustituto paramétrico $T(x,y;I)$ en milisegundos. La contribución práctica ofrecerá especificaciones, fichas de casos, puertas de aceptación, reglas de reproducibilidad y principios de diseño respaldados por evidencia. El cierre DSR integrará estos tres niveles sin presentar el artefacto como una validación experimental de instalaciones reales.
 
 \section{DEFINICIÓN DE TÉRMINOS}
 
@@ -191,5 +216,5 @@ La contribución científica cuantificará cuándo y cuánto el contraste, el pa
 \item[Heterogeneidad térmica.] Variación espacial de conductividad caracterizada por contraste, patrón, extensión y proximidad \parencites{farouki1981thermal}{devries1966thermal}{khumalo2025}{kim2025}.
 \item[Interfaz térmica.] Frontera interna donde se conserva temperatura y flujo normal.
 \item[PINN.] Red neuronal que penaliza residuos de una PDE y condiciones auxiliares \parencites{raissi2019}{lawal2022}{pan2025}.
-\item[Verificación.] Evaluación de si el código y la formulación resuelven correctamente el problema especificado \parencites{cigre2025}{gregor2013}{delport2024}.
+\item[Verificación.] Evaluación de si el código y la formulación resuelven correctamente el problema especificado \parencites{roache2002mms}{oberkampf2010vv}{cigre2025}.
 \end{description}

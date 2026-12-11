@@ -24,24 +24,24 @@
         "shape_signature": [
           [
             2,
-            20
+            32
           ],
           [
-            20,
-            20
+            32,
+            32
           ],
           [
-            20,
-            20
+            32,
+            32
           ],
           [
-            20,
+            32,
             1
           ]
         ]
       }
     },
-    "width": 20
+    "width": 32
   },
   "config": {
     "accuracy_stop": null,
@@ -50,32 +50,43 @@
       "enabled": true,
       "max_loss": null,
       "min_rel_improve": 0.001,
-      "min_steps": 60,
+      "min_steps": 100,
       "patience": 5
     },
-    "adam_steps": 120,
+    "adam_steps": 250,
     "architecture": "M1",
+    "area_quadrature": false,
     "attention": null,
     "base_architecture": "M1",
     "chain_from": null,
     "chain_mode": "residual",
     "compile_model": "auto",
+    "corner_attenuation_beta": 1.0,
     "depth": 3,
-    "device": "xpu",
+    "device": "cpu",
     "divergence_stop": {
-      "check_every_adam": null,
+      "check_every_adam": 50,
       "check_every_lbfgs": null,
-      "patience": 3
+      "max_loss": 100000.0,
+      "patience": 3,
+      "patience_max_loss": 3
     },
+    "dtn_farfield_sides": [],
     "dtype": "float32",
-    "exact_energy": false,
+    "engd_damping": 0.01,
+    "engd_preconditioner": false,
+    "engd_probe_points": 16,
+    "engd_update_every": 25,
+    "exact_energy": true,
     "fbpinn_grid_nx": 2,
     "fbpinn_grid_ny": 2,
     "fbpinn_overlap": 0.25,
+    "fbpinn_trench_zoom": true,
+    "final_dtype": "float64",
     "first_order_optimizer": "Adam",
     "focus_criterion": "residual",
-    "focus_surfaces": true,
-    "focused": false,
+    "focus_surfaces": false,
+    "focused": true,
     "freeze_chain_source": true,
     "full_audit": true,
     "init_seed": 11,
@@ -83,20 +94,26 @@
     "initializer_settings": {},
     "input_normalization": "region_coordinates",
     "intra_case_workers": 1,
-    "lbfgs_iterations": 20,
-    "lbfgs_steps": 10,
-    "log_every": 100,
+    "lbfgs_dtype": "float64",
+    "lbfgs_iterations": 10,
+    "lbfgs_log_every": 5,
+    "lbfgs_steps": 25,
+    "log_every": 50,
     "lr": 0.002,
     "lr_scheduler": "cosine",
+    "multigrid_2level": false,
+    "multigrid_coarse_depth": null,
+    "multigrid_coarse_fraction": 0.25,
+    "multigrid_coarse_width": null,
     "point_schedule_stages": 0,
     "point_schedule_start": 0.5,
     "points": {
-      "n_boundary": 128,
-      "n_face": 128,
-      "n_interior": 512,
-      "n_layer": 256
+      "n_boundary": 64,
+      "n_face": 64,
+      "n_interior": 256,
+      "n_layer": 128
     },
-    "resample_every": 0,
+    "resample_every": 100,
     "resume_from": null,
     "sampling": "mixed",
     "sampling_seed": 101,
@@ -112,14 +129,14 @@
     "weights": {
       "constitutive": 15.0,
       "dirichlet": 100.0,
-      "energy": 0.0,
+      "energy": 100.0,
       "interface_flux": 100.0,
       "interface_temperature": 100.0,
       "neumann": 10.0,
       "pde": 1.0,
       "robin": 10.0
     },
-    "width": 20
+    "width": 32
   },
   "flux_convention": "q = -k * grad(T); normal exterior",
   "format": "pinn-v4-artifact-1",
@@ -163,6 +180,32 @@
     "family": "mms",
     "id": "mms_constant",
     "metadata": {
+      "literature_references": [
+        {
+          "bibtex_key": "carslaw1959conduction",
+          "citation": "Carslaw, H. S., & Jaeger, J. C. (1959). Conduction of Heat in Solids (2nd ed.). Oxford University Press.",
+          "zotero_pdf": "zotero_offline/pdfs/carslaw1959conduction__conduction-of-heat-in-solids-carslaw-and-jaeger.pdf"
+        },
+        {
+          "bibtex_key": "kakac2018heatConduction",
+          "citation": "Kakac, S., Yener, Y., & Naveira-Cotta, C. P. (2018). Heat Conduction (5th ed.). CRC Press.",
+          "doi": "10.1201/b22157",
+          "zotero_pdf": "zotero_offline/pdfs/kakac2018heatConduction__Heat_Conduction__Fifth_Edition.pdf"
+        },
+        {
+          "bibtex_key": "hahn2012heatConduction",
+          "citation": "Hahn, D. W., & Ozisik, M. N. (2012). Heat Conduction (3rd ed.). John Wiley & Sons.",
+          "doi": "10.1002/9781118411285",
+          "zotero_pdf": "zotero_offline/pdfs/hahn2012heatConduction__Heat_Conduction__Third_Edition.pdf"
+        },
+        {
+          "citation": "Cole, K. D., Beck, J. V., Haji-Sheikh, A., & Litkouhi, B. (2011). Heat Conduction Using Green's Functions (2nd ed.). CRC Press.",
+          "zotero_pdf": "zotero_offline/pdfs/cole2011greenFunctions__Heat_Conduction_Using_Green_s_Functions__2nd_Edition.pdf"
+        },
+        {
+          "citation": "Salari, K., & Knupp, P. (2000). Code Verification by the Method of Manufactured Solutions (SAND2000-1444); Roache, P. J. (1998)."
+        }
+      ],
       "original_definition": {},
       "original_domain": {
         "bounds": [
@@ -172,8 +215,17 @@
           1.0
         ]
       },
+      "paper_reported_results": {
+        "conductivity_W_mK": "1.0 (constante)",
+        "exact_Tmax_C": 50.0,
+        "stage0_fem_p2_Tmax_C": 49.996,
+        "stage0_fem_retained_mesh": "L1"
+      },
       "source": {
-        "citation": "Plan/envío_rev1/04_Datos_objeto_estudio; MMS-2D-01/02; Robin de elaboración propia"
+        "citation": "Elaboracion propia (MMS Poisson 2D homogeneo); fundamentado en Carslaw & Jaeger (1959), Kakac et al. (2018) y Salari & Knupp (2000).",
+        "docs_reference": "docs/trazabilidad_29_casos_estudio.md",
+        "legacy_citation": "Plan/envio_rev1/04_Datos_objeto_estudio; MMS-2D-01/02; Robin de elaboracion propia",
+        "traceability_level": "manufactured_mms_pde"
       }
     },
     "reference": {
