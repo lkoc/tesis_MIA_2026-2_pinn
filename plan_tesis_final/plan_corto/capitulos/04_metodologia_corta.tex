@@ -494,17 +494,17 @@ Las campañas exploratorias, con otras pérdidas, referencias, semillas o reglas
 \label{subsec:relevancia-decision}
 
 
-Antes de la confirmación se adoptan como efectos mínimos de interés $\delta_T=\SI{1}{\kelvin}$ para $\Delta T_{\max}$ y $\delta_I=2\,\pct$ para $\Delta I$. Son decisiones de diseño del estudio para distinguir cambios de ingeniería de discrepancias numéricas, no límites normativos. Cada caso y cada par se ejecuta con las cinco semillas de confirmación 101, 211, 307, 401 y 503, sin descartar ejecuciones desfavorables. Se conservan la mediana, el mínimo, el máximo y el número de ejecuciones aceptadas de cada indicador pareado $z_s$. Para incorporar la incertidumbre numérica se construye la envolvente conservadora
+Antes de la confirmación se adoptan como efectos mínimos de interés $\delta_T=\SI{1}{\kelvin}$ para $\Delta T_{\max}$ y $\delta_I=2\,\pct$ para $\Delta I$. Son criterios de diseño del estudio para distinguir cambios de ingeniería de cualquier tipo de discrepancias numéricas. Cada caso y cada par se ejecuta con las cinco semillas de confirmación 101, 211, 307, 401 y 503, sin descartar ejecuciones desfavorables. Se conservan la mediana, el mínimo, el máximo y el número de ejecuciones aceptadas de cada indicador pareado $z_s$. Para incorporar la incertidumbre numérica se construye la envolvente conservadora
 \[
 J_z=[\min_s z_s-b_z,\ \max_s z_s+b_z],
 \]
-donde $b_z$ estima el error numérico de la diferencia a partir de FEM y de la incertidumbre de referencia. La regla de dispersión exige $(\max_s z_s-\min_s z_s)/2+b_z<\delta_z$. Si esta condición no se cumple, alguna semilla falla o la envolvente cruza un límite de clasificación, el expediente se declara inconcluso; no se sustituyen ni reclasifican ejecuciones.
+donde $b_z$ estima el error numérico de la diferencia a partir de los casos FEM y de la incertidumbre de referencia. La regla de dispersión exige $(\max_s z_s-\min_s z_s)/2+b_z<\delta_z$. Si esta condición no se cumple, alguna semilla falla o la envolvente cruza un límite de clasificación, el expediente se declara inconcluso, sin sustituir ni reclasificar ejecuciones.
 
 
-En VD3 hay ausencia de efecto relevante si $J_T\subseteq[-\SI{1}{\kelvin},\SI{1}{\kelvin}]$ y efecto relevante si toda la envolvente supera 1 K o queda por debajo de $-1$ K. Hay condición crítica numérica si, a pérdidas iguales, la cota inferior de la temperatura heterogénea supera $T_{\lim}$ a corriente fija; si la envolvente cruza el límite admisible, el estado es inconcluso. Por ejemplo, una envolvente de $[1{,}2;1{,}6]$ K indica efecto relevante; $[0{,}2;0{,}7]$ K, ausencia de efecto; y $[0{,}8;1{,}3]$ K, resultado inconcluso.
+En VD3 hay ausencia de efecto relevante cuando $J_T\subseteq[-\SI{1}{\kelvin},\SI{1}{\kelvin}]$ y un efecto relevante si toda la envolvente supera 1 K o queda por debajo de $-1$ K. Hay condición crítica numérica si, a un nivel de pérdidas similares, la cota inferior de la temperatura heterogénea supera $T_{\lim}$ a corriente fija; si la envolvente cruza el límite admisible, el estado es inconcluso. Por ejemplo, una envolvente de $[1{,}2;1{,}6]$ K indica efecto relevante; $[0{,}2;0{,}7]$ K, ausencia de efecto; y $[0{,}8;1{,}3]$ K, resultado inconcluso.
 
 
-En VD4 hay ausencia de discrepancia relevante si $J_I\subseteq[-2\,\pct,2\,\pct]$, reducción si su extremo superior es menor que $-2\,\pct$ y aumento si su extremo inferior es mayor que $2\,\pct$. HE3 y HE4 pueden no sostenerse; por ello, el análisis admite resultados sin efecto, con efecto, críticos o inconclusos. La ausencia de efecto en un caso es un resultado válido, no un fallo del artefacto.
+En VD4 hay ausencia de discrepancia relevante si $J_I\subseteq[-2\,\pct,2\,\pct]$, reducción si su extremo superior es menor que $-2\,\pct$ y aumento si su extremo inferior es mayor que $2\,\pct$. HE3 y HE4 pueden no sostenerse; por ello, el análisis admite resultados sin efecto, con efecto, críticos o inconclusos. La ausencia de efecto en un caso es un resultado válido y no imlica en si mismo un fallo del artefacto.
 
 
 \section{ETAPAS DE INTERVENCIÓN}
