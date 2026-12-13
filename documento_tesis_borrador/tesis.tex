@@ -49,6 +49,15 @@
 \captionsetup{font=small,labelfont=bf,justification=centering}
 \captionsetup[table]{font=footnotesize}
 \AtBeginEnvironment{table}{\footnotesize}
+\renewcommand{\topfraction}{0.9}
+\renewcommand{\bottomfraction}{0.8}
+\renewcommand{\textfraction}{0.07}
+\renewcommand{\floatpagefraction}{0.8}
+\setcounter{topnumber}{3}
+\setcounter{bottomnumber}{2}
+\setcounter{totalnumber}{5}
+\raggedbottom
+
 \usepackage[hidelinks]{hyperref}
 \hypersetup{
   pdftitle={DISEÑO Y EVALUACIÓN DE UNA RED NEURONAL INFORMADA POR FÍSICA PARA ESTIMAR LA TEMPERATURA Y LA AMPACIDAD DE CABLES ELÉCTRICOS ENTERRADOS EN ENTORNOS HETEROGÉNEOS},
@@ -61,10 +70,70 @@
 \DeclareFieldFormat{postnote}{#1}
 \DeclareDelimFormat{postnotedelim}{\addcolon\space}
 \providecommand{\BLTXAPAifInParensTF}[3]{#3}
+% Las instituciones conservan el nombre completo en la bibliografía APA7 y usan siglas en las citas.
+\makeatletter
+\renewbibmacro*{cite}{%
+  \iffieldequals{namehash}{\cbx@lasthash}
+    {\setunit{\compcitedelim}%
+     \usebibmacro{cite:plabelyear+extradate}}
+    {\ifnameundef{labelname}
+       {\usebibmacro{cite:noname}%
+        \setunit{\printdelim{nameyeardelim}}%
+        \usebibmacro{cite:plabelyear+extradate}%
+        \savefield{namehash}{\cbx@lasthash}}
+       {\ifnameundef{shortauthor}
+          {\printnames{labelname}}
+          {\printnames{shortauthor}}%
+        \setunit{\printdelim{nameyeardelim}}%
+        \usebibmacro{cite:plabelyear+extradate}%
+        \savefield{namehash}{\cbx@lasthash}}}%
+     \setunit{\multicitedelim}}
+\renewbibmacro*{cite:author}{%
+  \iffieldequals{namehash}{\cbx@lasthash}
+    {\setunit{\compcitedelim}%
+     \usebibmacro{cite:plabelyear+extradate}}
+    {\ifnameundef{labelname}
+       {\usebibmacro{cite:noname}%
+        \savefield{namehash}{\cbx@lasthash}}
+       {\ifnameundef{shortauthor}
+          {\printnames{labelname}}
+          {\printnames{shortauthor}}%
+        \savefield{namehash}{\cbx@lasthash}}}%
+     \setunit{\multicitedelim}}
+\renewbibmacro*{textcite}{%
+  \iffieldequals{namehash}{\cbx@lasthash}
+    {\setunit{\compcitedelim}%
+     \usebibmacro{cite:plabelyear+extradate}}
+    {\ifbool{cbx:parens}
+       {\bibcloseparen\global\boolfalse{cbx:parens}}
+       {}%
+     \setunit{\textcitedelim}%
+     \ifnameundef{labelname}
+       {\iffieldundef{shorthand}
+          {\usebibmacro{cite:noname}%
+           \setunit{\global\booltrue{cbx:parens}%
+                    \printdelim{nonameyeardelim}%
+                    \bibopenparen}%
+           \usebibmacro{cite:plabelyear+extradate}}
+          {\usebibmacro{cite:shorthand}}}
+       {\ifnameundef{shortauthor}
+          {\printnames{labelname}}
+          {\printnames{shortauthor}}%
+        \setunit{\global\booltrue{cbx:parens}%
+                 \printdelim{nameyeardelim}%
+                 \bibopenparen}%
+        \ifnumequal{\value{citecount}}{1}
+           {\usebibmacro{prenote}}
+           {}%
+        \usebibmacro{cite:plabelyear+extradate}%
+        \savefield{namehash}{\cbx@lasthash}}%
+     \stepcounter{textcitecount}}}
+\makeatother
 \addbibresource{referencias.bib}
-\addbibresource{../Benchmarks/references_selection.bib}
+\setlength{\bibitemsep}{0.75\baselineskip}
+\setlength{\bibparsep}{0pt}
 
-\setcounter{tocdepth}{4}
+\setcounter{tocdepth}{2}
 \setcounter{secnumdepth}{4}
 \setlength{\parindent}{0pt}
 \setlength{\parskip}{12pt}
@@ -174,7 +243,7 @@
 
 {\bfseries\fontsize{14}{17}\selectfont TESIS\par}
 \vspace{0.25cm}
-{\bfseries\fontsize{12}{14.4}\selectfont\MakeUppercase{\tituloTesis}\par}
+{\bfseries\fontsize{14}{20}\selectfont\MakeUppercase{\tituloTesis}\par}
 
 \vfill
 {\fontsize{12}{14.4}\selectfont
@@ -237,7 +306,7 @@ Tipo de tesis & Maestría de especialización o profesionalizante. \\
 \addlinespace[5pt]
 Objeto de estudio & Arreglo de cables eléctricos enterrados y su entorno térmico. \\
 \addlinespace[5pt]
-Artefacto de\newline investigación & Modelo y prototipo computacional 2D basado en redes neuronales informadas por física para analizar campos térmicos y ampacidad en entornos heterogéneos. \\
+Artefacto de\newline investigación & Modelo y prototipo computacional 2D (\texttt{PINN\_V4}) basado en redes neuronales informadas por física para estimar campos térmicos y ampacidad acoplada (directa, inversa y paramétrica) en 29 casos de cables eléctricos enterrados en entornos heterogéneos. \\
 \addlinespace[5pt]
 Lugar de desarrollo & Entorno computacional de la Facultad de Ingeniería Industrial y de Sistemas de la Universidad Nacional de Ingeniería (FIIS-UNI) y casos de referencia documentados de instalaciones de cables eléctricos enterrados. \\
 \addlinespace[5pt]
@@ -254,9 +323,15 @@ Duración estimada & Doce meses. \\
 \input{capitulos/00_agradecimientos}
 \input{capitulos/00_copia_documentos}
 
+% Índices preliminares en opción totalmente compacta (espacio simple, Arial 11,
+% sin saltos de página forzados entre el índice general y los listados).
 \begingroup
 \singlespacing
+\setlength{\parskip}{0pt}
 \tableofcontents
+\let\clearpage\relax
+\let\cleardoublepage\relax
+\titlespacing*{\chapter}{0pt}{2.2\baselineskip}{0.65\baselineskip}
 \listoffigures
 \listoftables
 \listofformulas
@@ -266,6 +341,13 @@ Duración estimada & Doce meses. \\
 \input{capitulos/00_resumen_abstract}
 
 \clearpage
+% En el cuerpo principal (numeración arábiga desde Introducción), la primera página
+% de cada capítulo, Referencias y Anexos se cuenta pero no muestra número visible.
+\fancypagestyle{plain}{
+  \fancyhf{}
+  \renewcommand{\headrulewidth}{0pt}
+  \renewcommand{\footrulewidth}{0pt}
+}
 \pagenumbering{arabic}
 \input{capitulos/00_introduccion}
 

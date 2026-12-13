@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass, asdict
+import json
+from pathlib import Path
 from typing import Any
 
 import numpy as np
@@ -523,3 +525,271 @@ def aggregate_stage_ranking(
         row["Rank"] = idx
 
     return ranking_rows, case_detail_rows
+
+
+def _load_json_dict(path: Path) -> dict[str, Any]:
+    if not path.is_file():
+        return {}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8-sig"))
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def _stage_case_weight_sum(
+    cases: tuple[str, ...] | list[str],
+    catalog_entries: dict[str, dict[str, Any]] | None,
+    cfg: RankingConfig,
+) -> float:
+    return float(
+        sum(
+            cfg.weight_phys_case if is_physical_case(c, catalog_entries) else cfg.weight_mms_case
+            for c in cases
+        )
+    )
+
+
+def _select_latest_stage_tag(records: list[dict[str, Any]]) -> str | None:
+    counts: dict[str, int] = {}
+    for rec in records:
+        tag = rec.get("campaign_tag")
+        if tag:
+            t_str = str(tag)
+            counts[t_str] = counts.get(t_str, 0) + 1
+    if not counts:
+        return None
+    return max(counts.items(), key=lambda kv: (kv[1], kv[0]))[0]
+
+
+def aggregate_integrated_funnel_ranking(
+    workspace_dir: Path | str,
+    architectures: list[str] | tuple[str, ...],
+    catalog_entries: dict[str, dict[str, Any]] | None = None,
+    strict_criteria: dict[str, float] | None = None,
+    config: RankingConfig | None = None,
+    *,
+    promoted_energy_config: dict[str, dict[str, Any]] | None = None,
+    include_stage4a: bool = True,
+    stage3_campaign_tag: str | None = None,
+    stage4a_campaign_tag: str | None = None,
+    stage4a_expected_sigs: dict[str, str] | None = None,
+    stage4a_cases: tuple[str, ...] | list[str] | None = None,
+    stage4a_seeds: tuple[int, ...] | list[int] | None = None,
+    finalist_count: int = 3,
+) -> dict[str, Any]:
+    """Calcula el ranking acumulado integrado (Etapas 01 + 02 + 03 + 4A) con peso físico 3x."""
+    ws = Path(workspace_dir)
+    cfg = config or DEFAULT_RANKING_CONFIG
+    criteria = strict_criteria or DEFAULT_STRICT_CRITERIA
+    archs = list(dict.fromkeys(str(a) for a in architectures if a))
+    if not archs:
+        return {
+            "ranking": [],
+            "finalists": [],
+            "stages_included": [],
+            "stage_meta": {},
+            "stage4a_complete": False,
+            "stage4a_closed_cases": 0,
+            "stage4a_total_cases": len(stage4a_cases) if stage4a_cases else (len(catalog_entries) if catalog_entries else 0),
+        }
+
+    stage_tables: dict[str, dict[str, dict[str, Any]]] = {}
+    stage_weights: dict[str, float] = {}
+    stage_meta: dict[str, dict[str, Any]] = {}
+    stages_included: list[str] = []
+
+    # --- Etapa 1: Smoke test ---
+    d1 = _load_json_dict(ws / "stage1_smoke_summary.json")
+    if d1:
+        c1_all = tuple(dict.fromkeys(str(v.get("case")) for v in d1.values() if isinstance(v, dict) and v.get("case")))
+        c1_closed = tuple(
+            c for c in c1_all
+            if all((d1.get(f"{c}:{a}") or {}).get("status") in ("completed", "diverged") for a in archs)
+        )
+        if c1_closed:
+            tref1 = compute_case_time_refs(
+                [(str(v.get("case")), v) for v in d1.values() if isinstance(v, dict) and v.get("case")],
+                c1_all,
+            )
+            rec1 = {(a, c): [d1.get(f"{c}:{a}")] for a in archs for c in c1_closed}
+            r1, _ = aggregate_stage_ranking(rec1, archs, c1_closed, tref1, catalog_entries, criteria, cfg)
+            w1 = _stage_case_weight_sum(c1_closed, catalog_entries, cfg)
+            if w1 > 0.0:
+                stages_included.append("Etapa 1")
+                stage_tables["Etapa 1"] = {row["Arquitectura"]: row for row in r1}
+                stage_weights["Etapa 1"] = w1
+                stage_meta["Etapa 1"] = {"closed_cases": len(c1_closed), "total_cases": len(c1_all), "seeds": 1, "weight": w1}
+
+    # --- Etapa 2: Screening dual ---
+    d2 = _load_json_dict(ws / "stage2_selection_summary.json")
+    if d2:
+        exp2 = [v for k, v in d2.items() if isinstance(v, dict) and str(k).count(":") >= 2]
+        c2_all = tuple(dict.fromkeys(str(v.get("case")) for v in exp2 if v.get("case")))
+        mode_by_arch = {
+            a: str((promoted_energy_config or {}).get(a, {}).get("energy_mode", "with_energy"))
+            for a in archs
+        }
+        c2_closed = tuple(
+            c for c in c2_all
+            if all((d2.get(f"{c}:{a}:{mode_by_arch[a]}") or {}).get("status") in ("completed", "diverged") for a in archs)
+        )
+        if c2_closed:
+            tref2 = compute_case_time_refs([(str(v.get("case")), v) for v in exp2 if v.get("case")], c2_all)
+            rec2 = {(a, c): [d2.get(f"{c}:{a}:{mode_by_arch[a]}")] for a in archs for c in c2_closed}
+            r2, _ = aggregate_stage_ranking(rec2, archs, c2_closed, tref2, catalog_entries, criteria, cfg)
+            w2 = _stage_case_weight_sum(c2_closed, catalog_entries, cfg)
+            if w2 > 0.0:
+                stages_included.append("Etapa 2")
+                stage_tables["Etapa 2"] = {row["Arquitectura"]: row for row in r2}
+                stage_weights["Etapa 2"] = w2
+                stage_meta["Etapa 2"] = {"closed_cases": len(c2_closed), "total_cases": len(c2_all), "seeds": 1, "weight": w2}
+
+    # --- Etapa 3: Multicaso multi-semilla ---
+    d3 = _load_json_dict(ws / "stage3_multicase_smoke" / "summary.json")
+    if d3:
+        vals3 = [v for v in d3.values() if isinstance(v, dict) and v.get("architecture") and v.get("case") and v.get("seed") is not None]
+        if stage3_campaign_tag is not None:
+            vals3 = [v for v in vals3 if v.get("campaign_tag") == stage3_campaign_tag]
+        by_acs3 = {(str(v["architecture"]), str(v["case"]), int(v["seed"])): v for v in vals3}
+        seeds_3 = tuple(sorted({int(v["seed"]) for v in vals3})) or (0, 1, 2)
+        c3_all = tuple(catalog_entries.keys()) if catalog_entries else tuple(dict.fromkeys(str(v["case"]) for v in vals3))
+        c3_closed = tuple(
+            c for c in c3_all
+            if all((by_acs3.get((a, c, s)) or {}).get("status") in ("completed", "diverged") for a in archs for s in seeds_3)
+        )
+        if c3_closed:
+            tp3 = [(c, by_acs3[(a, c, s)]) for a in archs for c in c3_closed for s in seeds_3 if (a, c, s) in by_acs3]
+            tref3 = compute_case_time_refs(tp3, c3_closed)
+            rec3 = {(a, c): [by_acs3.get((a, c, s)) for s in seeds_3] for a in archs for c in c3_closed}
+            r3, _ = aggregate_stage_ranking(rec3, archs, c3_closed, tref3, catalog_entries, criteria, cfg)
+            w3 = float(len(seeds_3)) * _stage_case_weight_sum(c3_closed, catalog_entries, cfg)
+            if w3 > 0.0:
+                stages_included.append("Etapa 3")
+                stage_tables["Etapa 3"] = {row["Arquitectura"]: row for row in r3}
+                stage_weights["Etapa 3"] = w3
+                stage_meta["Etapa 3"] = {"closed_cases": len(c3_closed), "total_cases": len(c3_all), "seeds": len(seeds_3), "weight": w3}
+
+    # --- Etapa 4A: Campaña adaptativa ---
+    c4a_all = tuple(stage4a_cases) if stage4a_cases else (tuple(catalog_entries.keys()) if catalog_entries else ())
+    seeds_4a = tuple(int(s) for s in stage4a_seeds) if stage4a_seeds else (0, 1, 2)
+    stage4a_closed_count = 0
+    stage4a_complete = False
+    if include_stage4a:
+        d4a = _load_json_dict(ws / "stage4_adaptive_campaign" / "summary.json")
+        if d4a:
+            vals4a_raw = []
+            for k, v in d4a.items():
+                if not isinstance(v, dict):
+                    continue
+                arch = v.get("architecture")
+                cid = v.get("case") or str(k).split(":", 1)[0]
+                sd = v.get("seed")
+                if sd is None and ":seed" in str(k):
+                    try:
+                        sd = int(str(k).split(":seed", 1)[1].split(":", 1)[0])
+                    except Exception:
+                        sd = None
+                if arch and cid and sd is not None:
+                    vals4a_raw.append((str(arch), str(cid), int(sd), v))
+
+            active_tag_4a = stage4a_campaign_tag
+            if active_tag_4a is None:
+                active_tag_4a = _select_latest_stage_tag([v for _, _, _, v in vals4a_raw])
+
+            by_acs4a: dict[tuple[str, str, int], dict[str, Any]] = {}
+            for arch, cid, sd, v in vals4a_raw:
+                if active_tag_4a is not None and v.get("campaign_tag") != active_tag_4a:
+                    continue
+                if stage4a_expected_sigs is not None and arch in stage4a_expected_sigs:
+                    if v.get("config_sig") != stage4a_expected_sigs[arch]:
+                        continue
+                by_acs4a[(arch, cid, sd)] = v
+
+            if not c4a_all:
+                c4a_all = tuple(dict.fromkeys(cid for _, cid, _ in by_acs4a))
+            if not stage4a_seeds and by_acs4a:
+                seeds_4a = tuple(sorted({sd for _, _, sd in by_acs4a})) or (0, 1, 2)
+
+            c4a_closed = tuple(
+                c for c in c4a_all
+                if all((by_acs4a.get((a, c, s)) or {}).get("status") in ("completed", "diverged") for a in archs for s in seeds_4a)
+            )
+            stage4a_closed_count = len(c4a_closed)
+            stage4a_complete = bool(c4a_all) and (stage4a_closed_count == len(c4a_all))
+            if c4a_closed:
+                tp4a = [(c, by_acs4a[(a, c, s)]) for a in archs for c in c4a_closed for s in seeds_4a if (a, c, s) in by_acs4a]
+                tref4a = compute_case_time_refs(tp4a, c4a_closed)
+                rec4a = {(a, c): [by_acs4a.get((a, c, s)) for s in seeds_4a] for a in archs for c in c4a_closed}
+                r4a, _ = aggregate_stage_ranking(rec4a, archs, c4a_closed, tref4a, catalog_entries, criteria, cfg)
+                w4a = float(len(seeds_4a)) * _stage_case_weight_sum(c4a_closed, catalog_entries, cfg)
+                if w4a > 0.0:
+                    stages_included.append("Etapa 4A")
+                    stage_tables["Etapa 4A"] = {row["Arquitectura"]: row for row in r4a}
+                    stage_weights["Etapa 4A"] = w4a
+                    stage_meta["Etapa 4A"] = {"closed_cases": len(c4a_closed), "total_cases": len(c4a_all), "seeds": len(seeds_4a), "weight": w4a}
+
+    if not stages_included:
+        finalists = archs[: max(1, int(finalist_count))]
+        return {
+            "ranking": [],
+            "finalists": finalists,
+            "stages_included": [],
+            "stage_meta": {},
+            "stage4a_complete": stage4a_complete,
+            "stage4a_closed_cases": stage4a_closed_count,
+            "stage4a_total_cases": len(c4a_all),
+        }
+
+    total_w = sum(stage_weights[st] for st in stages_included)
+    latest_stage = stages_included[-1]
+    rows: list[dict[str, Any]] = []
+    for arch in archs:
+        w_sum = 0.0
+        comp_sum = 0
+        strict_sum = 0
+        div_sum = 0
+        tot_sum = 0
+        per_stage_scores: dict[str, float] = {}
+        for st in stages_included:
+            r_st = stage_tables[st][arch]
+            per_stage_scores[st] = float(r_st["Score_total"])
+            w_sum += stage_weights[st] * float(r_st["Score_total"])
+            c_ok, c_tot = (int(x) for x in str(r_st["Completados"]).split("/"))
+            s_ok, _ = (int(x) for x in str(r_st["Strict"]).split("/"))
+            comp_sum += c_ok
+            strict_sum += s_ok
+            div_sum += int(r_st["Divergidas"])
+            tot_sum += c_tot
+
+        r_last = stage_tables[latest_stage][arch]
+        rows.append({
+            "Arquitectura": arch,
+            "Score_acumulado": float(w_sum / max(total_w, 1e-12)),
+            "Score_E1": per_stage_scores.get("Etapa 1", float("nan")),
+            "Score_E2": per_stage_scores.get("Etapa 2", float("nan")),
+            "Score_E3": per_stage_scores.get("Etapa 3", float("nan")),
+            "Score_E4A": per_stage_scores.get("Etapa 4A", float("nan")),
+            "Completados_total": f"{comp_sum}/{tot_sum}",
+            "Strict_total": f"{strict_sum}/{tot_sum}",
+            "Strict_rate_total_%": 100.0 * strict_sum / max(tot_sum, 1),
+            "Divergidas_total": div_sum,
+            "_sort_latest": float(r_last["Score_total"]),
+            "_sort_dtmax": float(r_last["_sort_dtmax"]),
+            "_sort_time": float(r_last["_sort_time"]),
+        })
+
+    rows.sort(key=lambda r: (r["Score_acumulado"], r["_sort_latest"], r["_sort_dtmax"], r["_sort_time"]))
+    for idx, row in enumerate(rows, start=1):
+        row["Rank"] = idx
+
+    finalists = [row["Arquitectura"] for row in rows[: max(1, int(finalist_count))]]
+    return {
+        "ranking": rows,
+        "finalists": finalists,
+        "stages_included": stages_included,
+        "stage_meta": stage_meta,
+        "stage4a_complete": stage4a_complete,
+        "stage4a_closed_cases": stage4a_closed_count,
+        "stage4a_total_cases": len(c4a_all),
+    }

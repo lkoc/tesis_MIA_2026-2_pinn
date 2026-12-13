@@ -963,3 +963,76 @@ def test_f7_bibtex_parser_handles_comments_and_parentheses(tmp_path: Path) -> No
     bad_bib.write_text("@article{broken, title = {unclosed}", encoding="utf-8")
     with pytest.raises(AssertionError):
         _parse_bibtex_entries(bad_bib)
+
+
+def test_integrated_funnel_ranking_excludes_stale_4a_and_aggregates(tmp_path: Path) -> None:
+    import json
+    from pinn_thermal.core.ranking import aggregate_integrated_funnel_ranking
+
+    ws = tmp_path / "ws"
+    (ws / "stage3_multicase_smoke").mkdir(parents=True)
+    (ws / "stage4_adaptive_campaign").mkdir(parents=True)
+
+    archs = ["A", "B", "C", "D"]
+    cat_entries = {
+        "cable_disk": {"id": "cable_disk", "family": "cable", "category": "thesis_curated"},
+        "mms_sine": {"id": "mms_sine", "family": "mms", "category": "benchmark"},
+    }
+
+    def _rec(case_id: str, arch: str, dt: float, nr: float, bal: float, status: str = "completed", **extra) -> dict:
+        return {
+            "case": case_id,
+            "architecture": arch,
+            "status": status,
+            "error_Tmax_abs_K": dt,
+            "nrmse_pct": nr,
+            "balance_pct": bal,
+            "elapsed_s": 10.0,
+            **extra,
+        }
+
+    # Etapa 1 y 2: A, B, C, D completos
+    s1 = {f"{c}:{a}": _rec(c, a, 0.02 if a != "D" else 1.5, 0.1 if a != "D" else 3.0, 0.2) for c in cat_entries for a in archs}
+    (ws / "stage1_smoke_summary.json").write_text(json.dumps(s1), encoding="utf-8")
+    s2 = {f"{c}:{a}:with_energy": _rec(c, a, 0.02 if a != "D" else 1.5, 0.1 if a != "D" else 3.0, 0.2) for c in cat_entries for a in archs}
+    (ws / "stage2_selection_summary.json").write_text(json.dumps(s2), encoding="utf-8")
+
+    # Etapa 3: cerrada para 2 casos x 2 semillas
+    s3 = {}
+    for c in cat_entries:
+        for a in archs:
+            for sd in (0, 1):
+                s3[f"{c}:{a}:seed{sd}"] = _rec(c, a, 0.03 if a != "D" else 2.0, 0.15 if a != "D" else 4.0, 0.2, seed=sd)
+    (ws / "stage3_multicase_smoke" / "summary.json").write_text(json.dumps(s3), encoding="utf-8")
+
+    # Etapa 4A: mezcla de registros viejos sin tag (solo para D) y registros nuevos con tag/sig (solo 1 caso cerrado)
+    s4a = {
+        "cable_disk:D:seed0": _rec("cable_disk", "D", 0.001, 0.01, 0.01, seed=0),  # obsoleto sin tag
+    }
+    sigs = {a: f"sig_{a}" for a in archs}
+    for a in archs:
+        for sd in (0, 1):
+            s4a[f"cable_disk:{a}:seed{sd}"] = _rec(
+                "cable_disk", a, 0.01 if a == "C" else (0.04 if a in ("A", "B") else 3.0),
+                0.05 if a == "C" else 0.2, 0.1,
+                seed=sd, campaign_tag="tag_new", config_sig=sigs[a],
+            )
+        # mms_sine aún en adam_completed (no debe cerrar ni penalizar)
+        s4a[f"mms_sine:{a}:seed0"] = _rec("mms_sine", a, 0.5, 1.0, 1.0, status="adam_completed", seed=0, campaign_tag="tag_new", config_sig=sigs[a])
+    (ws / "stage4_adaptive_campaign" / "summary.json").write_text(json.dumps(s4a), encoding="utf-8")
+
+    res = aggregate_integrated_funnel_ranking(
+        ws, archs, cat_entries,
+        include_stage4a=True,
+        stage4a_campaign_tag="tag_new",
+        stage4a_expected_sigs=sigs,
+        stage4a_cases=("cable_disk", "mms_sine"),
+        stage4a_seeds=(0, 1),
+        finalist_count=3,
+    )
+    assert res["stages_included"] == ["Etapa 1", "Etapa 2", "Etapa 3", "Etapa 4A"]
+    assert res["stage4a_closed_cases"] == 1
+    assert res["stage4a_total_cases"] == 2
+    assert res["stage4a_complete"] is False
+    assert set(res["finalists"]) == {"A", "B", "C"}
+    assert "D" not in res["finalists"]

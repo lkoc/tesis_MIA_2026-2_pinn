@@ -1,0 +1,15 @@
+\begin{table}[htbp]
+\centering
+\caption[Comparativa de métodos de ampacidad acoplada en \texttt{xlpe\_discrete\_layers}]{Comparativa de estimación de ampacidad acoplada ($T_{\lim}=90{,}0\;^\circ\si{\celsius}$) sobre \texttt{xlpe\_discrete\_layers} usando \texttt{M1\_EXACT} frente a FEM~$P_2$ \texttt{L3}. Fuente: Elaboración propia.}
+\label{tab:nb04a-ampacidad}
+\begin{tabular}{l r r r r r l}
+\toprule
+\textbf{Método} & \textbf{$I^*$ [A]} & \textbf{Error [A]} & \textbf{Error [\pct]} & \textbf{$W^*$ [W/m]} & \textbf{Entreno [s]} & \textbf{Consulta extra} \\
+\midrule
+FEM~$P_2$ \texttt{L3} (exacto) & 471,49 & 0,00 & 0,00\pct & 56,69 & 0,005 & $\sim 0{,}001\;\si{\milli\second}$ \\
+PINN Inversa $(\theta, I)$ & 478,87 & $+7{,}38$ & 1,57\pct & 58,48 & 233,0 & Reoptimizar ($\sim t$) \\
+PINN Paramétrica $T(x,y;I)$ & 479,43 & $+7{,}95$ & 1,69\pct & 58,52 & 186,5 & $11{,}09\;\si{\milli\second}/I$ \\
+Newton-FD desacoplado & 494,82 & $+23{,}33$ & 4,95\pct & 62,47 & 401,8 & Reoptimizar ($\sim t$) \\
+\bottomrule
+\end{tabular}
+\end{table}

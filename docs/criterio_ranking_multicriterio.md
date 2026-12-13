@@ -95,6 +95,16 @@ Adicionalmente, el término $+0.35\,\max_{c \in \mathcal{C}_{\text{fis}}} S_{a,c
 
 ---
 
+## 5.1 Ranking Acumulado Integrado (`Etapas 01 + 02 + 03 + 4A`) para Selección de Finalistas `4B`
+
+Para elegir los `3` finalistas que avanzan a las corridas largas de la **Etapa 4B** sin depender únicamente de una etapa aislada ni de promedios lineales heredados, `aggregate_integrated_funnel_ranking()` en `src/pinn_thermal/core/ranking.py` combina las etapas cerradas (`Etapa 1`, `Etapa 2`, `Etapa 3` y `Etapa 4A`) ponderando cada etapa $e$ por su **peso efectivo caso × semilla**:
+
+$$W_e = N_{\text{semillas},e} \sum_{c \in \mathcal{C}_{e,\text{cerr}}} w_c, \qquad S_{\text{acum}}(a) = \frac{\sum_{e \in \mathcal{E}_{\text{activas}}} W_e \, S_{\text{total},e}(a)}{\sum_{e \in \mathcal{E}_{\text{activas}}} W_e}$$
+
+En campaña completa (`full_campaign`), esto asigna $W_{\text{E1}} = 10$, $W_{\text{E2}} = 10$, $W_{\text{E3}} = 3 \times 67 = 201$ y $W_{\text{E4A}} = 3 \times 67 = 201$, de modo que la generalización multicaso multi-semilla (`03` y `4A`) concentra el peso dominante mientras conserva la trazabilidad histórica desde `01` y `02`.
+
+---
+
 ## 6. Parámetros exactos de `RankingConfig`
 
 | Campo en `RankingConfig` | Valor por defecto | Rol en el cálculo |

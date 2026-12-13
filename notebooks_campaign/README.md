@@ -25,10 +25,10 @@ Cada cuaderno declara al inicio la variable `RUN_MODE`:
 | :--- | :--- | :--- |
 | Casos evaluados en Etapas 0, 3, 4 | Subconjunto representativo (`2–4` casos) | Catálogo completo (`29` casos) |
 | Modelos en Etapa 1 / 2 | Subconjunto base (`5–6` modelos) | Abanico completo (`10` arquitecturas) |
-| Presupuesto Screening (Etapa 2) | `120 Adam + 15 L-BFGS` | `1200 Adam + 50 L-BFGS` |
+| Presupuesto Screening (Etapa 2) | `400 Adam + 15 L-BFGS` | `4000 Adam + 200 L-BFGS` |
 | Semillas multi-corrida (Etapa 3 y 4A) | `(0,)` | `(0, 1, 2)` |
-| Bloques Adaptativos (Etapa 4A) | `ADAM=(60, 60)`, `LBFGS=(10, 10)` | `ADAM=(500, 500, 500)`, `LBFGS=(50, 50, 50, 50)` |
-| Corrida Larga Profunda (Etapa 4B) | `120 Adam + 15 L-BFGS` | `8000 Adam + 20 L-BFGS` con `AccuracyStop` |
+| Bloques Adaptativos (Etapa 4A) | `ADAM=(60, 60)`, `LBFGS=(10, 10)` | `ADAM=(500, 500, 500)`, `LBFGS=(50, 50, 50)` |
+| Corrida Larga Profunda (Etapa 4B) | `120 Adam + 15 L-BFGS` | `8000 Adam + 100 L-BFGS` con `AccuracyStop` |
 
 ## Paralelismo y Selección de Dispositivo (`USE_PARALLEL`) y Controles de Celda 1
 
