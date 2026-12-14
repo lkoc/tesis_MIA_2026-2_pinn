@@ -1,0 +1,40 @@
+%%{init: {'theme': 'base', 'themeVariables': {'fontFamily': 'Arial, sans-serif', 'fontSize': '13px', 'actorBkg': '#DCE6F1', 'actorBorder': '#17365D', 'signalColor': '#17365D', 'noteBkgColor': '#FEF7E0', 'noteBorderColor': '#B06000'}}}%%
+sequenceDiagram
+    autonumber
+    actor U as Usuario / Cuaderno
+    participant P as ThermalProblem2D (Capa 1A)
+    participant T as PINNTrainer & Registry (1B/2)
+    participant O as PhysicsObjective (Autograd)
+    participant A as PhysicsAuditor & Artifact
+    participant S as AmpacitySolver / IEC
+
+    U->>P: load_problem("problem.json")
+    P-->>U: Valida esquema, k>0 y cobertura 100%
+
+    U->>T: PINNTrainer(cfg).train(prob, arch)
+    T->>O: Muestrea dominio, fronteras e interfaces
+
+    rect rgb(230, 244, 234)
+        Note over T,O: Fase 1 — Exploración (float32: Adam / NAdam + ENGD)
+        loop adam_steps
+            T->>O: compute_losses(model, batch)
+            O-->>T: L_total (PDE + BC + interfaces + balance)
+            T->>T: Paso optimizador + DivergenceGuard
+        end
+    end
+
+    rect rgb(220, 230, 241)
+        Note over T,O: Fase 2 — Pulido de precisión (float64: L-BFGS Strong Wolfe)
+        loop lbfgs_steps
+            T->>O: closure() en doble precisión
+            O-->>T: Gradientes exactos y actualización
+        end
+    end
+
+    T->>A: audit_regions_and_interfaces() + save()
+    A-->>U: SolutionArtifact (model.pt, result.json, ε_E, STRICT)
+
+    opt Cálculo de ampacidad y contraste normativo
+        U->>S: solve_with_pinn / solve_inverse_pinn / compare_iec
+        S-->>U: I_max [A], T_max [°C] y tabla IEC 60287 / 60502-2
+    end

@@ -1,0 +1,55 @@
+%%{init: {'theme': 'base', 'themeVariables': {'fontFamily': 'Arial, sans-serif', 'fontSize': '14px', 'primaryColor': '#DCE6F1', 'primaryBorderColor': '#17365D', 'primaryTextColor': '#111111', 'lineColor': '#17365D', 'secondaryColor': '#E6F4EA', 'tertiaryColor': '#FEF7E0'}}}%%
+flowchart TB
+    subgraph L4["Capa 4 — Interfaces de Usuario y Orquestación"]
+        direction LR
+        UI_ST["frontend/app.py\n(Streamlit Multipágina)"]
+        UI_CLI["cli.py / __init__.py\n(API Pública & CLI)"]
+        UI_NB["notebooks/ & notebooks_campaign/\n(Campañas 00–06 y Casos Curados)"]
+    end
+
+    subgraph L3["Capa 3 — Visualización (visualization/)"]
+        direction LR
+        V_GRIDS["grids.py & plots.py\n(Muestreo 2D, Plotly/Matplotlib)"]
+        V_EDIT["geometry_editor.py\n(Constructor Fluido JSON)"]
+    end
+
+    subgraph L2["Capa 2 — Registro de Arquitecturas PINN (models/)"]
+        direction LR
+        M_A["baseline.py & dcsnn.py\n(M0, M0R, M1, M2, DCSNN)"]
+        M_B["cusp.py & exact.py\n(CUSP, CUSPR, M1_EXACT, CUSP_EXACT)"]
+        M_C["fbpinn.py, rbf_init.py & deepxde_adapter.py\n(FBPINN, RBF, DeepXDE FNN/PFNN)"]
+    end
+
+    subgraph L1B["Capa 1B — Núcleo de Entrenamiento y Evaluación en PyTorch (core/)"]
+        direction LR
+        C_A["base_model.py, objective.py & physics.py\n(ModelRegistry, PhysicsObjective, Autograd)"]
+        C_B["trainer.py & transfer.py\n(PINNTrainer, float32→float64, ENGD, ChainedPINN)"]
+        C_C["ampacity.py, parallel.py, evaluation.py & artifact.py\n(AmpacitySolver, ParallelRunner, PhysicsAuditor)"]
+    end
+
+    subgraph FEM["Motor Externo FEM P2 (fem/, Libre de PyTorch)"]
+        direction LR
+        F_A["runner.py & mesh_resolution.py\n(FEniCSxAdapter, Mallas L1–L6)"]
+        F_B["worker.py & ufl_backend.py\n(Gmsh + DOLFINx P2)"]
+    end
+
+    subgraph L1A["Capa 1A — Dominio Matemático, Geometría y Normativa Libre de PyTorch (core/)"]
+        direction LR
+        G_A["schema.py, expressions.py, shapes.py & fields.py\n(pinn-v4-problem-1, Shape2D, FieldSpec)"]
+        G_B["problem.py, ranking.py & iec60287.py\n(ThermalProblem2D, Ranking, IEC 60287 / 60502-2)"]
+    end
+
+    L4 --> L3
+    L4 --> L2
+    L4 --> FEM
+    L3 --> L1A
+    L2 --> L1B
+    L1B --> L1A
+    FEM --> L1A
+
+    style L4 fill:#F2F2F2,stroke:#17365D,stroke-width:1.5px
+    style L3 fill:#FEF7E0,stroke:#B06000,stroke-width:1.5px
+    style L2 fill:#DCE6F1,stroke:#17365D,stroke-width:1.5px
+    style L1B fill:#E6F4EA,stroke:#137333,stroke-width:1.5px
+    style FEM fill:#FCE8E6,stroke:#8B1A1A,stroke-width:1.5px
+    style L1A fill:#E8EAED,stroke:#3C4043,stroke-width:1.5px
