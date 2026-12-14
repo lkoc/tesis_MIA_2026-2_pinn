@@ -4,6 +4,8 @@
 
 \setcounter{section}{0}
 \renewcommand{\thesection}{Anexo \arabic{section}}
+\renewcommand{\theHsection}{anexo.\arabic{section}}
+\renewcommand{\thesubsection}{\arabic{section}.\arabic{subsection}}
 
 \begin{landscape}
 \section{MATRIZ DE CONSISTENCIA}
@@ -273,10 +275,13 @@ OE4 & Ampacidad acoplada PINN vs. \texttt{IEC 60287} ($k_{eq}$, $k_{\mathrm{harm
 \section{PROTOCOLO REPRODUCIBLE DE SOFTWARE Y CONFIGURACIONES ÓPTIMAS}
 \label{sec:anexo-protocolo}
 
-El artefacto \texttt{PINN\_V4} se distribuye como paquete Python modular (\texttt{src/pinn\_thermal/}) acompañado de pruebas automatizadas (\texttt{pytest}, $44$ pruebas aprobadas, incluyendo \texttt{test\_iec60287.py}) y dos juegos de cuadernos reproducibles:
+El artefacto \texttt{PINN\_V4} se distribuye como paquete Python modular (\texttt{src/pinn\_thermal/}) acompañado de pruebas automatizadas (\texttt{pytest}, $45$ pruebas aprobadas, incluyendo \texttt{test\_iec60287.py}) y dos juegos de cuadernos reproducibles:
 \begin{itemize}
-  \item \textbf{Campaña experimental (\texttt{notebooks\_campaign/00\_--05\_}):} ejecuta en secuencia la independencia de malla FEM~$P_2$ (\texttt{00\_}), prueba de humo de 10 arquitecturas (\texttt{01\_}), ablación energética y selección sistemática (\texttt{02\_}), sensibilidades y campaña multicaso de 435 corridas (\texttt{03\_}), campaña adaptativa 4A y corridas largas 4B (\texttt{04\_}) y clasificación consolidada (\texttt{05\_}).
-  \item \textbf{Casos curados y ampacidad (\texttt{notebooks/04\_} y \texttt{04A\_}):} ejecuta la auditoría regional y de interfaces sobre \texttt{xlpe\_discrete\_layers} con \texttt{M1\_EXACT} multi-estrato y compara los métodos de ampacidad acoplada (Newton-FD, PINN inversa $(\theta,I)$ y PINN paramétrica $T(x,y;I)$).
+  \item \textbf{Campaña experimental (\texttt{notebooks\_campaign/00\_--06\_}):} ejecuta en secuencia la independencia de malla FEM~$P_2$ (\texttt{00\_}), prueba de humo de 10 arquitecturas (\texttt{01\_}), ablación energética y selección sistemática (\texttt{02\_}), sensibilidades y campaña multicaso de 435 corridas (\texttt{03\_}), campaña adaptativa 4A y corridas largas 4B (\texttt{04\_}), clasificación consolidada (\texttt{05\_}) y comparación pareada contra IEC~60287 e IEC~60502-2 (\texttt{06\_}).
+  \item \textbf{Casos curados, ampacidad e IEC (\texttt{notebooks/04\_}, \texttt{04A\_} y \texttt{06\_}):} ejecuta la auditoría regional y de interfaces sobre \texttt{xlpe\_discrete\_layers} con \texttt{M1\_EXACT} multi-estrato, compara los métodos de ampacidad acoplada (Newton-FD, PINN inversa $(\theta,I)$ y PINN paramétrica $T(x,y;I)$) y contrasta las formulaciones normativas IEC~60287 e IEC~60502-2.
 \end{itemize}
 
 Para garantizar convergencia estable y balance energético exacto en corridas de precisión, se documentan las combinaciones operativas validadas: \texttt{device="cpu"}, \texttt{dtype="float32"} en exploración Adam/NAdam seguida de \texttt{lbfgs\_dtype="float64"} en pulido L-BFGS Strong Wolfe, \texttt{focus\_surfaces=False} para preservar la cuadratura uniforme de flujo de Fourier, y \texttt{ENGD} amortiguado con región de confianza cuando se activa precondicionamiento natural.
+
+\input{capitulos/anexos/anexo_5_libreria_pinn_thermal}
+\input{capitulos/anexos/anexo_6_arquitecturas_pinn}
