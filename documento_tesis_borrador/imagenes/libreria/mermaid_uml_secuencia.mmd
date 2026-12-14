@@ -1,38 +1,40 @@
-%%{init: {'theme': 'base', 'themeVariables': {'fontFamily': 'Arial, sans-serif', 'fontSize': '16px', 'actorBkg': '#DCE6F1', 'actorBorder': '#17365D', 'signalColor': '#17365D', 'noteBkgColor': '#FEF7E0', 'noteBorderColor': '#B06000'}}}%%
+%%{init: {'theme': 'base', 'themeVariables': {'fontFamily': 'Arial, sans-serif', 'fontSize': '15px', 'actorBkg': '#EBF3FA', 'actorBorder': '#4E7BA6', 'signalColor': '#2C4A66', 'noteBkgColor': '#FDF6E7', 'noteBorderColor': '#C28E2B'}}}%%
 sequenceDiagram
     autonumber
     actor U as Usuario / Notebook
     participant P as ThermalProblem2D
     participant T as PINNTrainer
     participant O as PhysicsObjective
-    participant A as Auditor & Artifact
+    participant A as Artifact & Auditor
     participant S as Ampacity / IEC
 
-    U->>P: load_problem("problem.json")
-    P-->>U: Valida esquema, k>0 y 100% dominio
-    U->>T: train(prob, arch, TrainConfig)
-    T->>O: Muestrea dominio, bordes e interfaces
+    rect rgb(243, 245, 248)
+        Note over U,P: Preparación del Dominio (100% Libre de PyTorch)
+        U->>P: load_problem("problem.json")
+        P-->>U: Valida esquema, k>0 y cobertura 100%
+    end
 
-    rect rgb(230, 244, 234)
-        Note over T,O: Fase 1: Exploración (float32 — Adam/NAdam + ENGD)
-        loop adam_steps
+    rect rgb(234, 245, 238)
+        Note over U,O: ETAPA DE ENTRENAMIENTO (Offline — Física Pura w_d=0)
+        U->>T: train(prob, arch, TrainConfig)
+        T->>O: Muestrea dominio, bordes e interfaces
+        loop Fase 1: Exploración float32 (Adam / ENGD)
             T->>O: compute_losses(model, batch)
             O-->>T: L_total (EDP + BC + interfaz + energía)
         end
-    end
-
-    rect rgb(220, 230, 241)
-        Note over T,O: Fase 2: Pulido (float64 — L-BFGS Strong Wolfe)
-        loop lbfgs_steps
+        loop Fase 2: Pulido float64 (L-BFGS Strong Wolfe)
             T->>O: closure() en doble precisión
-            O-->>T: Gradientes exactos y paso
+            O-->>T: Gradientes exactos y actualización de θ
         end
+        T->>A: Persiste pesos congelados θ* (model.pt)
     end
 
-    T->>A: audit_regions_and_interfaces() + save()
-    A-->>U: SolutionArtifact (model.pt, result.json)
-
-    opt Ampacidad acoplada y contraste IEC
-        U->>S: solve_inverse_pinn() / compare_iec()
-        S-->>U: I_max [A], T_max [°C] y tabla IEC
+    rect rgb(235, 243, 250)
+        Note over U,S: ETAPA DE INFERENCIA Y AUDITORÍA (Online — Pesos θ* Congelados)
+        U->>A: SolutionArtifact.load() + predict(xy)
+        A-->>U: Campo T(x,y), balance ε_E y métricas FEM
+        opt Consulta de Ampacidad y Contraste IEC
+            U->>S: Paramétrica T(x,y,I) [11,09 ms] / compare_iec()
+            S-->>U: I_max [A], T_max [°C] y tabla IEC 60287/60502
+        end
     end

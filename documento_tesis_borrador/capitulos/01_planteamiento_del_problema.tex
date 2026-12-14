@@ -738,8 +738,8 @@ El artefacto propuesto es una biblioteca Python orientada a objetos basada en Py
 \begin{tikzpicture}[nodo/.style={draw,rounded corners=3pt,align=center,text width=3.25cm,minimum height=1.05cm,font=\small},flecha/.style={-{Stealth[length=3mm]},thick}]
 \node[nodo,fill=lightgray] (s) {1. Especificación\\Caso y requisitos};
 \node[nodo,fill=lightblue,right=0.65cm of s] (p) {2. Representación\\PDE e interfaces};
-\node[nodo,fill=green!10,right=0.65cm of p] (sol) {3. Solucionador\\PINN y entrenamiento};
-\node[nodo,fill=orange!12,below=0.75cm of sol] (ver) {4. Verificación\\FEM y métricas};
+\node[nodo,fill=green!10,right=0.65cm of p] (sol) {3. Solucionador\\PINN (entrenamiento)};
+\node[nodo,fill=blue!10,below=0.75cm of sol] (ver) {4. Inferencia y verif.\\$\theta^*$ congelados vs. FEM};
 \node[nodo,fill=yellow!15,left=0.65cm of ver] (exp) {5. Experimentación\\Escenarios y ampacidad};
 \node[nodo,fill=lightgray,left=0.65cm of exp] (tra) {6. Trazabilidad\\Datos y versiones};
 \draw[flecha] (s) -- (p);
@@ -844,7 +844,7 @@ El Procedimiento~\ref{proc:ampacidad-acoplada} resuelve esa condición. Primero 
 \item \textbf{Acoplamiento electrotérmico (punto fijo):} para una corriente dada $I$, inicializar $\bar T_{c,j}^{(0)}=T_{\mathrm{amb}}$, calcular $R_{ef,j}(\bar T_{c,j})$ y $Q_j$ (Fórmula~\ref{for:joule-resistencia}) y actualizar con relajación hasta lograr $|\Delta\bar T_{c,j}|<\SI{0.001}{\kelvin}$, cambio relativo de fuente $<10^{-4}$ y balance energético compatible (máx. 100 iteraciones) \parencites{iec60287}{neher1957}{enescu2021}.
 \item \textbf{Modo desacoplado (\texttt{solve\_with\_pinn}):} partir de $I_L=0$ y una corriente positiva $I_U$ de ficha, duplicando $I_U$ hasta encerrar $T_{\lim}$ con $T_{\max}(I_L)\leq T_{\lim}<T_{\max}(I_U)$ (máx. 12 ampliaciones; si no encierra o no converge, declarar inconcluso). Refinar mediante bisección o Newton-FD con arranque en caliente evaluando $I_M=(I_L+I_U)/2$ hasta $(I_U-I_L)/I_U\leq 10^{-3}$ y $|T_{\max}(I_M)-T_{\lim}|\leq\SI{0.05}{\kelvin}$ (máx. 60 iteraciones).
 \item \textbf{Modo PINN inversa conjunta (\texttt{solve\_inverse\_pinn}):} optimizar simultáneamente pesos $\theta$ y corriente $I$ en una sola corrida diferenciable imponiendo la restricción $T_{\max}=T_{\lim}$.
-\item \textbf{Modo PINN paramétrica $T(x,y;I)$:} envolver la arquitectura físico-híbrida entrenada sobre el rango operativo de corrientes para evaluar consultas de ampacidad en milisegundos.
+\item \textbf{Modo PINN paramétrica $T(x,y;I)$:} entrenar una única vez la arquitectura físico-híbrida sobre el rango operativo de corrientes (etapa de entrenamiento) para evaluar posteriormente cualquier corriente en etapa de inferencia en milisegundos ($\theta^*$ congelados).
 \item \textbf{Auditoría independiente:} ejecutar búsquedas separadas en FEM y PINN conservando intervalos $[I_L,I_U]$, punto medio, iteraciones y balance energético.
 \end{enumerate}
 \noindent\rule{\textwidth}{0.6pt}

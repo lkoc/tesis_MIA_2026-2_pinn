@@ -544,6 +544,10 @@ Las definiciones siguientes precisan el sentido técnico u operacional de los t�
 
   \item[Ecuación diferencial en derivadas parciales o PDE.] Ecuación que involucra derivadas de una función respecto de varias coordenadas matemáticas independientes. Estas coordenadas no son las VI metodológicas del estudio. La PDE principal del modelo es la ecuación de conducción de calor y su residuo se incorpora a la pérdida de la PINN \parencites[686--690]{raissi2019}[1--2]{lawal2022}.
 
+  \item[Etapa de entrenamiento.] Fase fuera de línea (\textit{offline}) en la que la PINN optimiza sus parámetros $\theta$ minimizando la función de pérdida física (Fórmula~\ref{for:loss}) sin datos etiquetados ($w_d=0$), mediante diferenciación automática y optimización híbrida (\texttt{float32} $\to$ \texttt{float64}), hasta persistir los pesos congelados $\theta^*$ \parencite{raissi2019,lawal2022}.
+
+  \item[Etapa de inferencia.] Fase en línea (\textit{online}) en la que el modelo entrenado evalúa directamente $\widehat{T}_{\theta^*}(x,y)$ o el sustituto paramétrico $\widehat{T}_{\theta^*}(x,y;I)$ con pesos $\theta^*$ congelados, sin reoptimizar ni calcular derivadas de entrenamiento, permitiendo obtener mapas 2D, auditorías energéticas y consultas de ampacidad en milisegundos \parencite{he2026layeraware}.
+
   \item[Extensión de heterogeneidad.] Tamaño o fracción del dominio afectado por una región con conductividad distinta a la base. Se representa mediante $f_h$ y se evalúa junto con contraste y proximidad \parencites[4--6]{enescu2021}[1,6--9]{khumalo2025}[1,10,16]{kim2025}.
 
   \item[FEM.] Método de elementos finitos. Discretiza el dominio en elementos para aproximar el campo de temperatura en geometrías y materiales complejos. Funcionará como referencia numérica convergente del campo térmico, no como artefacto principal \parencites[4--6]{enescu2021}{patankar1980numerical}[3--4,93--99]{cigre2025}.

@@ -1,10 +1,9 @@
-%%{init: {'theme': 'base', 'themeVariables': {'fontFamily': 'Arial, sans-serif', 'fontSize': '16px', 'primaryColor': '#DCE6F1', 'primaryBorderColor': '#17365D', 'lineColor': '#17365D'}}}%%
+%%{init: {'theme': 'base', 'themeVariables': {'fontFamily': 'Arial, sans-serif', 'fontSize': '15px', 'primaryColor': '#EEF1F4', 'primaryBorderColor': '#5C6670', 'lineColor': '#3A5A78'}}}%%
 classDiagram
     direction TB
 
     class ThermalProblem2D {
         +str id
-        +list regions
         +evaluate_k(xy)
         +evaluate_Q(xy)
         +sample_points()
@@ -12,26 +11,25 @@ classDiagram
     class Shape2D {
         <<abstract>>
         +contains(x, y)
-        +boundary_distance(x, y)
+        +boundary_distance()
     }
     class FieldSpec {
         <<abstract>>
-        +evaluate_numpy(x, y)
-        +evaluate_torch(x, y)
+        +evaluate_numpy()
+        +evaluate_torch()
     }
     class BasePINNModel {
         <<abstract>>
-        +bool enforces_exact_dirichlet
         +field(xy)
         +predict(xy)
     }
     class ModelRegistry {
-        +create(name, problem)
+        +create(name, prob)
         +list_models()
     }
     class PhysicsObjective {
         +Tensor source_scale
-        +compute_losses(model)
+        +compute_losses()
     }
     class PINNTrainer {
         +TrainConfig config
@@ -42,8 +40,8 @@ classDiagram
         +predict(xy)
     }
     class PhysicsAuditor {
-        +audit_regions_and_interfaces()
-        +evaluate_against_fem()
+        +audit_interfaces()
+        +eval_vs_fem()
     }
     class AmpacitySolver {
         +solve_with_pinn()
@@ -51,7 +49,7 @@ classDiagram
     }
     class IECComparators {
         +IEC60287Solver()
-        +IEC60502FactorSolver()
+        +IEC60502Solver()
     }
 
     ThermalProblem2D *-- Shape2D : geometría
@@ -59,8 +57,8 @@ classDiagram
     BasePINNModel --> ThermalProblem2D : consulta
     ModelRegistry o-- BasePINNModel : instancia 18
     PINNTrainer --> PhysicsObjective : minimiza
-    PINNTrainer --> BasePINNModel : entrena
-    PINNTrainer ..> SolutionArtifact : persiste
+    PINNTrainer --> BasePINNModel : entrena θ
+    PINNTrainer ..> SolutionArtifact : guarda θ*
     PhysicsAuditor --> SolutionArtifact : audita
-    AmpacitySolver --> PINNTrainer : acopla
+    AmpacitySolver --> PINNTrainer : entrena o infiere
     IECComparators --> ThermalProblem2D : homogeneiza
