@@ -1,42 +1,42 @@
-%%{init: {'theme': 'base', 'themeVariables': {'fontFamily': 'Arial, sans-serif', 'fontSize': '14px', 'primaryColor': '#DCE6F1', 'primaryBorderColor': '#17365D', 'primaryTextColor': '#111111', 'lineColor': '#17365D', 'secondaryColor': '#E6F4EA', 'tertiaryColor': '#FEF7E0'}}}%%
+%%{init: {'theme': 'base', 'themeVariables': {'fontFamily': 'Arial, sans-serif', 'fontSize': '17px', 'primaryColor': '#DCE6F1', 'primaryBorderColor': '#17365D', 'primaryTextColor': '#111111', 'lineColor': '#17365D'}}}%%
 flowchart TB
-    subgraph L4["Capa 4 — Interfaces de Usuario y Orquestación"]
+    subgraph L4["Capa 4: Interfaces de Usuario y Orquestación"]
         direction LR
-        UI_ST["frontend/app.py\n(Streamlit Multipágina)"]
-        UI_CLI["cli.py / __init__.py\n(API Pública & CLI)"]
-        UI_NB["notebooks/ & notebooks_campaign/\n(Campañas 00–06 y Casos Curados)"]
+        UI1["<b>Streamlit Multipágina</b><br/>frontend/app.py"]
+        UI2["<b>API Pública y CLI</b><br/>__init__.py, cli.py"]
+        UI3["<b>Cuadernos Jupyter</b><br/>notebooks/ y notebooks_campaign/"]
     end
 
-    subgraph L3["Capa 3 — Visualización (visualization/)"]
+    subgraph L3["Capa 3: Visualización y Edición"]
         direction LR
-        V_GRIDS["grids.py & plots.py\n(Muestreo 2D, Plotly/Matplotlib)"]
-        V_EDIT["geometry_editor.py\n(Constructor Fluido JSON)"]
+        V1["<b>Muestreo y Gráficos</b><br/>grids.py, plots.py"]
+        V2["<b>Constructor JSON</b><br/>geometry_editor.py"]
     end
 
-    subgraph L2["Capa 2 — Registro de Arquitecturas PINN (models/)"]
+    subgraph L2["Capa 2: Registro de Arquitecturas PINN (models/)"]
         direction LR
-        M_A["baseline.py & dcsnn.py\n(M0, M0R, M1, M2, DCSNN)"]
-        M_B["cusp.py & exact.py\n(CUSP, CUSPR, M1_EXACT, CUSP_EXACT)"]
-        M_C["fbpinn.py, rbf_init.py & deepxde_adapter.py\n(FBPINN, RBF, DeepXDE FNN/PFNN)"]
+        M1["<b>Base y Regionales</b><br/>baseline.py, dcsnn.py"]
+        M2["<b>Híbridos Exactos</b><br/>cusp.py, exact.py"]
+        M3["<b>Multiescala y Ref.</b><br/>fbpinn.py, deepxde_adapter.py"]
     end
 
-    subgraph L1B["Capa 1B — Núcleo de Entrenamiento y Evaluación en PyTorch (core/)"]
+    subgraph L1B["Capa 1B: Motor de Entrenamiento y Ampacidad (PyTorch)"]
         direction LR
-        C_A["base_model.py, objective.py & physics.py\n(ModelRegistry, PhysicsObjective, Autograd)"]
-        C_B["trainer.py & transfer.py\n(PINNTrainer, float32→float64, ENGD, ChainedPINN)"]
-        C_C["ampacity.py, parallel.py, evaluation.py & artifact.py\n(AmpacitySolver, ParallelRunner, PhysicsAuditor)"]
+        C1["<b>Objetivo y Registro</b><br/>base_model.py, objective.py"]
+        C2["<b>Entrenador Mixto</b><br/>trainer.py (float32→float64, ENGD)"]
+        C3["<b>Ampacidad y Auditoría</b><br/>ampacity.py, parallel.py, evaluation.py"]
     end
 
-    subgraph FEM["Motor Externo FEM P2 (fem/, Libre de PyTorch)"]
+    subgraph FEM["Motor Externo FEM P2 (fem/, Sin PyTorch)"]
         direction LR
-        F_A["runner.py & mesh_resolution.py\n(FEniCSxAdapter, Mallas L1–L6)"]
-        F_B["worker.py & ufl_backend.py\n(Gmsh + DOLFINx P2)"]
+        F1["<b>Orquestador FEM</b><br/>runner.py, mesh_resolution.py"]
+        F2["<b>Worker Gmsh + DOLFINx</b><br/>worker.py, ufl_backend.py"]
     end
 
-    subgraph L1A["Capa 1A — Dominio Matemático, Geometría y Normativa Libre de PyTorch (core/)"]
+    subgraph L1A["Capa 1A: Dominio Matemático y Normativa (100% Libre de PyTorch)"]
         direction LR
-        G_A["schema.py, expressions.py, shapes.py & fields.py\n(pinn-v4-problem-1, Shape2D, FieldSpec)"]
-        G_B["problem.py, ranking.py & iec60287.py\n(ThermalProblem2D, Ranking, IEC 60287 / 60502-2)"]
+        G1["<b>Esquema y Geometría</b><br/>schema.py, shapes.py, fields.py"]
+        G2["<b>Problema y Normas IEC</b><br/>problem.py, iec60287.py, ranking.py"]
     end
 
     L4 --> L3
@@ -47,9 +47,9 @@ flowchart TB
     L1B --> L1A
     FEM --> L1A
 
-    style L4 fill:#F2F2F2,stroke:#17365D,stroke-width:1.5px
-    style L3 fill:#FEF7E0,stroke:#B06000,stroke-width:1.5px
-    style L2 fill:#DCE6F1,stroke:#17365D,stroke-width:1.5px
-    style L1B fill:#E6F4EA,stroke:#137333,stroke-width:1.5px
-    style FEM fill:#FCE8E6,stroke:#8B1A1A,stroke-width:1.5px
-    style L1A fill:#E8EAED,stroke:#3C4043,stroke-width:1.5px
+    style L4 fill:#F4F6F8,stroke:#17365D,stroke-width:2px
+    style L3 fill:#FEF7E0,stroke:#B06000,stroke-width:2px
+    style L2 fill:#DCE6F1,stroke:#17365D,stroke-width:2px
+    style L1B fill:#E6F4EA,stroke:#137333,stroke-width:2px
+    style FEM fill:#FCE8E6,stroke:#8B1A1A,stroke-width:2px
+    style L1A fill:#E8EAED,stroke:#3C4043,stroke-width:2px

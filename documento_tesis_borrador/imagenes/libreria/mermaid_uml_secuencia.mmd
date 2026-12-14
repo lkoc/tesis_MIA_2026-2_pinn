@@ -1,40 +1,38 @@
-%%{init: {'theme': 'base', 'themeVariables': {'fontFamily': 'Arial, sans-serif', 'fontSize': '13px', 'actorBkg': '#DCE6F1', 'actorBorder': '#17365D', 'signalColor': '#17365D', 'noteBkgColor': '#FEF7E0', 'noteBorderColor': '#B06000'}}}%%
+%%{init: {'theme': 'base', 'themeVariables': {'fontFamily': 'Arial, sans-serif', 'fontSize': '16px', 'actorBkg': '#DCE6F1', 'actorBorder': '#17365D', 'signalColor': '#17365D', 'noteBkgColor': '#FEF7E0', 'noteBorderColor': '#B06000'}}}%%
 sequenceDiagram
     autonumber
-    actor U as Usuario / Cuaderno
-    participant P as ThermalProblem2D (Capa 1A)
-    participant T as PINNTrainer & Registry (1B/2)
-    participant O as PhysicsObjective (Autograd)
-    participant A as PhysicsAuditor & Artifact
-    participant S as AmpacitySolver / IEC
+    actor U as Usuario / Notebook
+    participant P as ThermalProblem2D
+    participant T as PINNTrainer
+    participant O as PhysicsObjective
+    participant A as Auditor & Artifact
+    participant S as Ampacity / IEC
 
     U->>P: load_problem("problem.json")
-    P-->>U: Valida esquema, k>0 y cobertura 100%
-
-    U->>T: PINNTrainer(cfg).train(prob, arch)
-    T->>O: Muestrea dominio, fronteras e interfaces
+    P-->>U: Valida esquema, k>0 y 100% dominio
+    U->>T: train(prob, arch, TrainConfig)
+    T->>O: Muestrea dominio, bordes e interfaces
 
     rect rgb(230, 244, 234)
-        Note over T,O: Fase 1 — Exploración (float32: Adam / NAdam + ENGD)
+        Note over T,O: Fase 1: Exploración (float32 — Adam/NAdam + ENGD)
         loop adam_steps
             T->>O: compute_losses(model, batch)
-            O-->>T: L_total (PDE + BC + interfaces + balance)
-            T->>T: Paso optimizador + DivergenceGuard
+            O-->>T: L_total (EDP + BC + interfaz + energía)
         end
     end
 
     rect rgb(220, 230, 241)
-        Note over T,O: Fase 2 — Pulido de precisión (float64: L-BFGS Strong Wolfe)
+        Note over T,O: Fase 2: Pulido (float64 — L-BFGS Strong Wolfe)
         loop lbfgs_steps
             T->>O: closure() en doble precisión
-            O-->>T: Gradientes exactos y actualización
+            O-->>T: Gradientes exactos y paso
         end
     end
 
     T->>A: audit_regions_and_interfaces() + save()
-    A-->>U: SolutionArtifact (model.pt, result.json, ε_E, STRICT)
+    A-->>U: SolutionArtifact (model.pt, result.json)
 
-    opt Cálculo de ampacidad y contraste normativo
-        U->>S: solve_with_pinn / solve_inverse_pinn / compare_iec
-        S-->>U: I_max [A], T_max [°C] y tabla IEC 60287 / 60502-2
+    opt Ampacidad acoplada y contraste IEC
+        U->>S: solve_inverse_pinn() / compare_iec()
+        S-->>U: I_max [A], T_max [°C] y tabla IEC
     end

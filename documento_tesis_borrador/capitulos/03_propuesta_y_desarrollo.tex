@@ -119,6 +119,44 @@ En cumplimiento de \textbf{OE2} (\texttt{VD2}), el artefacto atravesó un protoc
   \label{fig:stage4-pareto}
 \end{figure}
 
+Para sintetizar el proceso completo del campeonato en embudo desde las diez arquitecturas iniciales hasta el ganador definitivo, la Tabla~\ref{tab:campeonato-progresion} y las Figuras~\ref{fig:campeonato-progresion} y~\ref{fig:campeonato-heatmap-familias} trazan la evolución del puntaje unificado y las eliminaciones sucesivas. En la Etapa~2, cinco arquitecturas fueron descartadas tras la ablación energética: \texttt{M0} y \texttt{CUSP} por carecer de escalado regional ante saltos $1400\times$, \texttt{FBPINN} por su mayor sobrecosto de CPU en mallas multicapa, y \texttt{M1\_EXACT} junto con \texttt{CUSPR} por quedar por debajo del corte Top-5 en presupuesto genérico. En la Etapa~4A, el ranking acumulado integrado ($01+02+03+4\text{A}$) promovió únicamente al Top-3 (\texttt{M0R}, \texttt{M1} y \texttt{DCSNN}) hacia las corridas largas de 8\,000 pasos de la Etapa~4B, donde \texttt{M0R} se consolidó como campeón absoluto (\#1, $\mathrm{Score}=29{,}31$) y \texttt{M1} como subcampeón (\#2, $\mathrm{Score}=32{,}57$).
+
+\input{tablas/pinnv4_campeonato_progresion.tex}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.94\textwidth]{campana/campaign_unified_ranking_progression.png}
+  \caption[Progresión multicriterio del campeonato entre Etapas 1 y 4B]{Progresión del puntaje unificado (\texttt{Score\_total}) y tasa \texttt{STRICT} a lo largo de las cuatro etapas del campeonato. Fuente: Elaboración propia.}
+  \label{fig:campeonato-progresion}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.94\textwidth]{campana/campaign_final_stage4a_family_heatmap.png}
+  \caption[Desempeño por familia de casos y comparativa 4A vs. 4B]{Mapa de calor de desempeño por familia de casos en Etapa~4A y comparativa consolidada frente a Etapa~4B. Fuente: Elaboración propia.}
+  \label{fig:campeonato-heatmap-familias}
+\end{figure}
+
+\subsubsection{ANÁLISIS ESPACIAL DE CAMPOS TÉRMICOS Y MAPAS DE DIFERENCIA EN LAS ARQUITECTURAS GANADORAS}
+\label{subsubsec:analisis-espacial-ganadoras}
+
+Con el fin de inspeccionar dónde se localiza el error físico de las dos arquitecturas ganadoras (\textbf{\#1~\texttt{M0R}} y \textbf{\#2~\texttt{M1}}) tras las corridas largas de Etapa~4B, la Figura~\ref{fig:matriz-5x5-ganadoras} presenta una matriz $5\times 5$ con un caso representativo de cada uno de los cinco tipos del catálogo (Grupos~A a~E): solución analítica senoidal (\texttt{mms\_sine}, Tipo~A), disco conductor canónico (\texttt{cable\_disk}, Tipo~B), terna de $154\;\si{\kilo\volt}$ (\texttt{aras\_flat}, Tipo~C), zanja de 6 cables y 55 regiones con convección de Robin (\texttt{kim\_v5\_summer}, Tipo~D) y cable XLPE en suelo bicapa discontinuo (\texttt{xlpe\_discrete\_layers}, Tipo~E).
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.98\textwidth,height=0.84\textheight,keepaspectratio]{campana/matriz_campos_y_diferencias_M0R_M1.png}
+  \caption[Matriz 5×5 de mapas de calor y diferencias para M0R y M1]{Matriz $5\times 5$ de campos térmicos $T(x,y)$ y diferencias $\Delta T = \widehat{T} - T_{\mathrm{ref}}$ para el campeón (\texttt{M0R}) y subcampeón (\texttt{M1}) en los cinco tipos de casos (Etapa~4B). Fuente: Elaboración propia.}
+  \label{fig:matriz-5x5-ganadoras}
+\end{figure}
+
+El examen espacial de la Figura~\ref{fig:matriz-5x5-ganadoras} revela cuatro comportamientos físicos clave:
+\begin{itemize}
+  \item \textbf{Fidelidad global en campo lejano:} tanto \texttt{M0R} como \texttt{M1} reproducen las isotermas globales y las condiciones de contorno con desviaciones inferiores a $0{,}2\text{--}0{,}5\;\si{\kelvin}$ en la mayor parte del suelo nativo.
+  \item \textbf{Ventaja de \texttt{M0R} en medios suaves, bicapa y zanjas complejas:} en \texttt{mms\_sine} ($\mathrm{NRMSE}=0{,}35\,\pct$ vs. $1{,}85\,\pct$), \texttt{cable\_disk} ($0{,}14\,\pct$ vs. $0{,}31\,\pct$), \texttt{xlpe\_discrete\_layers} ($|\Delta\Tmax|=0{,}06\;\si{\kelvin}$, $\mathrm{NRMSE}=1{,}45\,\pct$ vs. $1{,}74\,\pct$) y la zanja de 6 cables \texttt{kim\_v5\_summer} ($3{,}71\,\pct$ vs. $6{,}60\,\pct$), la red única con escalado regional \texttt{M0R} evita los desajustes de acople débil entre subredes.
+  \item \textbf{Ventaja de \texttt{M1} en ternas multicapa de alta tensión:} en \texttt{aras\_flat} (3 cables de $154\;\si{\kilo\volt}$), la descomposición por subredes log-polares de \texttt{M1} reduce el error global a la mitad ($\mathrm{NRMSE}=1{,}01\,\pct$ vs. $2{,}09\,\pct$ en \texttt{M0R}).
+  \item \textbf{Localización del residuo y rol de los especialistas exactos:} las mayores diferencias $\Delta T(x,y)$ se concentran sobre el plano de discontinuidad $y=-1{,}0\;\si{\metre}$ (en \texttt{xlpe\_discrete\_layers}) y en las coronas aislantes subcentimétricas, lo que justifica emplear al campeón generalista \texttt{M0R} para barridos multicaso rápidos y reservar a los especialistas exactos (\texttt{M1\_EXACT} y \texttt{CUSP\_EXACT}) para auditorías curadas sub-kelvin.
+\end{itemize}
+
 \subsection{EVALUACIÓN DE ESCENARIOS HETEROGÉNEOS Y EFECTO TÉRMICO PAREADO (OE3)}
 \label{subsec:resultados-oe3}
 

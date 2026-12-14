@@ -1,102 +1,66 @@
-%%{init: {'theme': 'base', 'themeVariables': {'fontFamily': 'Arial, sans-serif', 'fontSize': '13px', 'primaryColor': '#DCE6F1', 'primaryBorderColor': '#17365D', 'lineColor': '#17365D'}}}%%
+%%{init: {'theme': 'base', 'themeVariables': {'fontFamily': 'Arial, sans-serif', 'fontSize': '16px', 'primaryColor': '#DCE6F1', 'primaryBorderColor': '#17365D', 'lineColor': '#17365D'}}}%%
 classDiagram
     direction TB
 
     class ThermalProblem2D {
         +str id
-        +dict domain
         +list regions
-        +dict boundaries
-        +from_json(source)
         +evaluate_k(xy)
         +evaluate_Q(xy)
-        +owner_index(xy)
-        +sample_points(counts, seed)
+        +sample_points()
     }
-
     class Shape2D {
         <<abstract>>
         +contains(x, y)
         +boundary_distance(x, y)
-        +domain_to_local(xy)
-        +boundary_curves(n)
     }
-
     class FieldSpec {
         <<abstract>>
         +evaluate_numpy(x, y)
         +evaluate_torch(x, y)
-        +evaluate_ufl(x, y, ufl)
     }
-
     class BasePINNModel {
         <<abstract>>
-        +ThermalProblem2D problem
         +bool enforces_exact_dirichlet
-        +bool enforces_exact_cable_interfaces
         +field(xy)
         +predict(xy)
     }
-
     class ModelRegistry {
-        +register(name, metadata)
         +create(name, problem)
         +list_models()
     }
-
     class PhysicsObjective {
         +Tensor source_scale
-        +bool area_quadrature
-        +compute_losses(model, batch)
-        +resample(seed)
+        +compute_losses(model)
     }
-
-    class TrainConfig {
-        +int adam_steps
-        +int lbfgs_steps
-        +str dtype
-        +str lbfgs_dtype
-        +bool focus_surfaces
-        +bool engd_preconditioner
-    }
-
     class PINNTrainer {
         +TrainConfig config
-        +train(problem, model, out_dir)
+        +train(prob, model)
     }
-
     class SolutionArtifact {
         +dict summary
-        +load(run_dir)
         +predict(xy)
     }
-
     class PhysicsAuditor {
         +audit_regions_and_interfaces()
-        +evaluate_against_fem(ref)
+        +evaluate_against_fem()
     }
-
     class AmpacitySolver {
-        +float R_20_ohm_m
-        +float T_limit
-        +solve_with_pinn(prob, arch, cfg)
-        +solve_inverse_pinn(prob, arch, cfg)
+        +solve_with_pinn()
+        +solve_inverse_pinn()
     }
-
     class IECComparators {
-        +IEC60287Solver_solve(prob)
-        +IEC60502FactorSolver_solve(prob)
-        +compare_iec_formulations(prob)
+        +IEC60287Solver()
+        +IEC60502FactorSolver()
     }
 
-    ThermalProblem2D *-- Shape2D : geometria
+    ThermalProblem2D *-- Shape2D : geometría
     ThermalProblem2D *-- FieldSpec : campos k y Q
     BasePINNModel --> ThermalProblem2D : consulta
-    ModelRegistry o-- BasePINNModel : instancia 18 variantes
-    PINNTrainer --> TrainConfig : configurado por
+    ModelRegistry o-- BasePINNModel : instancia 18
     PINNTrainer --> PhysicsObjective : minimiza
     PINNTrainer --> BasePINNModel : entrena
     PINNTrainer ..> SolutionArtifact : persiste
     PhysicsAuditor --> SolutionArtifact : audita
-    AmpacitySolver --> PINNTrainer : invoca o acopla
+    AmpacitySolver --> PINNTrainer : acopla
     IECComparators --> ThermalProblem2D : homogeneiza
