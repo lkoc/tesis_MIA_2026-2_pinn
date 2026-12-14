@@ -313,6 +313,44 @@ class IEC60287Solver:
             resistances=res,
         )
 
+    def solve_coupled_temperature(
+        self,
+        problem: ThermalProblem2D | str,
+        current_A: float,
+        k_soil_W_mK: float | None = None,
+        R20_ohm_m: float | None = None,
+        alpha20_1_K: float | None = None,
+        T_ref_C: float = 20.0,
+        backfill_box: tuple[float, float, float, float] | None = None,
+    ) -> IEC60287Result:
+        """Calcula ``Tmax`` y ``Tmean`` en punto fijo acoplado ``R(T)`` para una corriente ``current_A``."""
+        prob = load_problem(problem)
+        k_soil = float(k_soil_W_mK) if k_soil_W_mK is not None else compute_equivalent_soil_conductivity(prob).k_eq_arithmetic
+        res, t_amb, _ = self.compute_resistances(prob, k_soil_W_mK=k_soil, backfill_box=backfill_box)
+        elec = prob.doc.get("metadata", {}).get("electrical", {})
+        r20 = float(R20_ohm_m if R20_ohm_m is not None else elec.get("R20_ohm_m", 1.93e-4))
+        alpha = float(alpha20_1_K if alpha20_1_K is not None else elec.get("alpha_1_K", 0.00393))
+
+        i_sq = float(current_A) ** 2
+        # Punto fijo analitico: T_mean - T_amb = i_sq * R20 * (1 + alpha*(T_mean - T_ref)) * T_tot_mean
+        c_lin = i_sq * r20 * res.T_total_mean_K_m_W
+        denom = max(1.0 - alpha * c_lin, 1e-9)
+        t_mean = (t_amb + c_lin * (1.0 - alpha * float(T_ref_C))) / denom
+        r_eff = r20 * (1.0 + alpha * (t_mean - float(T_ref_C)))
+        w_eff = i_sq * r_eff
+        t_max = t_amb + w_eff * res.T_total_peak_K_m_W
+        return IEC60287Result(
+            mode="iec60287_coupled_temperature",
+            k_soil_W_mK=k_soil,
+            T_ambient_C=t_amb,
+            Tmax_C=t_max,
+            Tmean_conductor_C=t_mean,
+            current_A=float(current_A),
+            power_W_m=w_eff,
+            T_limit_C=None,
+            resistances=res,
+        )
+
     def solve_ampacity(
         self,
         problem: ThermalProblem2D | str,
@@ -380,6 +418,23 @@ TABLE_B2_CU_XLPE_A: dict[int, dict[str, float]] = {
     240: {"trefoil": 469.0, "flat_spaced": 470.0, "trefoil_ducts": 447.0, "flat_ducts": 453.0},
     300: {"trefoil": 526.0, "flat_spaced": 524.0, "trefoil_ducts": 504.0, "flat_ducts": 510.0},
     400: {"trefoil": 590.0, "flat_spaced": 572.0, "trefoil_ducts": 564.0, "flat_ducts": 571.0},
+}
+
+# Tabla B.3 (p. 60): Corrientes admisibles [A] para cables unipolares XLPE Al,
+# 6/10 kV (aplicable 3,6/6 kV a 18/30 kV), T_cond=90 C, T_suelo=20 C, L=0,8 m, rho=1,5 K·m/W.
+TABLE_B3_AL_XLPE_A: dict[int, dict[str, float]] = {
+    16:  {"trefoil": 84.0,  "flat_spaced": 88.0,  "trefoil_ducts": 80.0,  "flat_ducts": 81.0},
+    25:  {"trefoil": 108.0, "flat_spaced": 112.0, "trefoil_ducts": 102.0, "flat_ducts": 103.0},
+    35:  {"trefoil": 129.0, "flat_spaced": 134.0, "trefoil_ducts": 122.0, "flat_ducts": 123.0},
+    50:  {"trefoil": 152.0, "flat_spaced": 157.0, "trefoil_ducts": 144.0, "flat_ducts": 146.0},
+    70:  {"trefoil": 186.0, "flat_spaced": 192.0, "trefoil_ducts": 176.0, "flat_ducts": 178.0},
+    95:  {"trefoil": 221.0, "flat_spaced": 229.0, "trefoil_ducts": 210.0, "flat_ducts": 213.0},
+    120: {"trefoil": 252.0, "flat_spaced": 260.0, "trefoil_ducts": 240.0, "flat_ducts": 242.0},
+    150: {"trefoil": 281.0, "flat_spaced": 288.0, "trefoil_ducts": 267.0, "flat_ducts": 271.0},
+    185: {"trefoil": 317.0, "flat_spaced": 324.0, "trefoil_ducts": 303.0, "flat_ducts": 307.0},
+    240: {"trefoil": 367.0, "flat_spaced": 373.0, "trefoil_ducts": 351.0, "flat_ducts": 356.0},
+    300: {"trefoil": 414.0, "flat_spaced": 419.0, "trefoil_ducts": 397.0, "flat_ducts": 402.0},
+    400: {"trefoil": 470.0, "flat_spaced": 466.0, "trefoil_ducts": 451.0, "flat_ducts": 457.0},
 }
 
 # Tabla B.11 (p. 67): Factor f_T por temperatura ambiente del suelo (T_cond = 90 C, ref 20 C).
@@ -546,9 +601,14 @@ class IEC60502CorrectionFactorSolver:
         n_circuits = 1 if n_cables <= 3 else max(1, round(n_cables / 3))
         spacing_mm = 400.0
         if n_circuits > 1:
-            xs = sorted({round(c.center[0], 4) for c in prob.cable_layout})
-            if len(xs) >= 2:
-                spacing_mm = max(0.0, (xs[1] - xs[0]) * 1000.0)
+            xs_sorted = sorted(c.center[0] for c in prob.cable_layout)
+            group_centers = [
+                float(np.mean(xs_sorted[3 * g : 3 * (g + 1)]))
+                for g in range(n_circuits)
+                if xs_sorted[3 * g : 3 * (g + 1)]
+            ]
+            if len(group_centers) >= 2:
+                spacing_mm = max(0.0, (group_centers[1] - group_centers[0]) * 1000.0)
 
         f_t = self._factor_temp(t_amb)
         f_l = self._factor_depth(depth_m, s_nom, installation)
@@ -587,7 +647,11 @@ class IEC60502CorrectionFactorSolver:
         i_nom = float(elec.get("current_A", 270.0))
 
         if base_mode == "catalog_table_b2":
-            i_base = float(TABLE_B2_CU_XLPE_A[factors.S_nominal_mm2].get(installation, 293.0))
+            mat = str(elec.get("material", "")).strip().lower()
+            k_core = float(prob.k_ref[prob.cable_layout[0].layers[0].region_id])
+            is_al = mat.startswith("al") or k_core < 300.0
+            tbl = TABLE_B3_AL_XLPE_A if is_al else TABLE_B2_CU_XLPE_A
+            i_base = float(tbl[factors.S_nominal_mm2].get(installation, 293.0))
         elif base_mode == "matched_reference":
             # Corriente base en condiciones estándar IEC 60502-2 (rho=1.5 -> k=2/3)
             r20 = float(elec.get("R20_ohm_m", 1.93e-4))
@@ -619,6 +683,26 @@ class IEC60502CorrectionFactorSolver:
             T_limit_C=float(T_limit_C),
             factors=factors,
         )
+
+    @staticmethod
+    def estimate_temperature_curve(
+        result: IEC60502Result,
+        currents_A: np.ndarray,
+        alpha20_1_K: float = 0.00403,
+        T_ref_C: float = 20.0,
+    ) -> dict[str, np.ndarray]:
+        """Invierte la ampacidad IEC 60502-2 para estimar ``Tmax(I)`` (cuadrática simple y corregida por ``alpha20``)."""
+        i_arr = np.asarray(currents_A, dtype=float)
+        t_amb = float(result.factors.T_ambient_C)
+        t_lim = float(result.T_limit_C)
+        i_adm = max(float(result.I_rated_A), 1e-9)
+        ratio_sq = (i_arr / i_adm) ** 2
+        t_quad = t_amb + (t_lim - t_amb) * ratio_sq
+        r_lim = 1.0 + float(alpha20_1_K) * (t_lim - float(T_ref_C))
+        r_amb_factor = 1.0 + float(alpha20_1_K) * (t_amb - float(T_ref_C))
+        denom = np.maximum(1.0 - (t_lim - t_amb) * ratio_sq * float(alpha20_1_K) / max(r_lim, 1e-9), 1e-9)
+        t_alpha = t_amb + (t_lim - t_amb) * ratio_sq * (r_amb_factor / max(r_lim, 1e-9)) / denom
+        return {"T_quad_C": t_quad, "T_alpha_corr_C": t_alpha}
 
 
 def compare_iec_formulations(
