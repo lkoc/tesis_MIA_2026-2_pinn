@@ -244,7 +244,7 @@ def _boundary_conductivity(
     xy_p: torch.Tensor,
     side_owners: dict[str, tuple[int, ...]],
 ) -> torch.Tensor:
-    """Conductividad de la región propietaria del borde (preserva [T]=0 en ansatz globales)."""
+    """Conductividad de la región propietaria del borde (preserva [T]=0 en modelos funcionales globales)."""
     ids = side_owners.get(side, ())
     if not ids or region.id in ids:
         return problem.conductivity(region, xy_p)
@@ -1327,7 +1327,7 @@ class ExactCorrectorPINN(ExactBoundaryPINN):
         # Si un borde natural (Neumann/Robin) es compartido por regiones con distinta k,
         # la extensión de Hermite por región induciría [T] != 0 no entrenable; para familias
         # globalmente continuas se delega la imposición natural a PhysicsObjective (manteniendo
-        # Dirichlet externo y [T]=0 exactos en el ansatz).
+        # Dirichlet externo y [T]=0 exactos en el modelo funcional).
         self._use_hard_natural_bcs = not (
             is_globally_continuous
             and self._has_natural_bcs
