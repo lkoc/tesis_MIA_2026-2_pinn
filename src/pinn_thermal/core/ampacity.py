@@ -421,7 +421,13 @@ class AmpacitySolver:
 
         t0 = time.perf_counter()
         base_prob = load_problem(problem)
-        base_power = float(base_prob.power_total)
+        cond_disks = [
+            r for r in base_prob.regions
+            if r.shape.shape_type == "disk"
+            and (r.kind == "conductor" or base_prob.source_abs[r.id] > 0.0)
+        ]
+        n_active_cables = max(len(cond_disks), 1)
+        base_power = float(base_prob.power_total) / float(n_active_cables)
         if not np.isfinite(base_power) or base_power <= 0.0:
             raise ValueError(f"El modo inverso requiere potencia base positiva; obtenido {base_power!r}.")
 
@@ -460,6 +466,7 @@ class AmpacitySolver:
             soil_envelope_gain=float(cfg.soil_envelope_gain),
         ).to(device=device, dtype=dtype)
 
+        has_warm_weights = False
         if base_artifact is not None:
             src_art = (
                 base_artifact
@@ -469,6 +476,7 @@ class AmpacitySolver:
             comp = CompatibilityChecker.check(src_art, model)
             if comp.compatible:
                 WeightTransfer.apply(src_art, model)
+                has_warm_weights = True
 
         # Puntos de evaluación de Tmax/Tmean en el conductor agrupados por RegionSpec
         cond_regs = [r for r in base_prob.regions if r.shape.shape_type == "disk"]
@@ -497,6 +505,7 @@ class AmpacitySolver:
             exact_energy=bool(cfg.exact_energy),
             focused=False,
             focus_surfaces=False,
+            area_quadrature=bool(getattr(cfg, "area_quadrature", False)),
             corner_attenuation_beta=float(cfg.corner_attenuation_beta),
             **points,
         )
@@ -506,6 +515,24 @@ class AmpacitySolver:
         log_i = nn.Parameter(
             torch.tensor(math.log(max(float(initial_current_A), 1.0)), dtype=dtype, device=device)
         )
+        all_uniform_dirichlet = all(
+            c["type"] == "dirichlet" and abs(float(c["value"]) - float(base_prob.T_ref)) < 1e-6
+            for c in base_prob.doc["boundaries"].values()
+        )
+        if has_warm_weights and all_uniform_dirichlet and not hasattr(model, "power_scale_factor"):
+            init_r_est = max(float(self.R20) * (1.0 + float(self.alpha20) * (float(self.T_limit) - float(self.T_ref))), 1e-12)
+            init_pr = max((float(initial_current_A) ** 2) * init_r_est / base_power, 1e-3)
+            with torch.no_grad():
+                if hasattr(model, "offsets"):
+                    for off in model.offsets:  # type: ignore[attr-defined]
+                        off.mul_(init_pr)
+                if hasattr(model, "networks"):
+                    for net in model.networks:  # type: ignore[attr-defined]
+                        lins = [m for m in net.modules() if isinstance(m, nn.Linear)]
+                        if lins:
+                            lins[-1].weight.mul_(init_pr)
+                            if lins[-1].bias is not None:
+                                lins[-1].bias.mul_(init_pr)
         inv_t_scale2 = 1.0 / (min(max(float(base_prob.T_scale), 1.0), 10.0) ** 2)
         t_limit_t = torch.tensor(float(self.T_limit), dtype=dtype, device=device)
         last_t_mean = float(self.T_ref)
@@ -690,6 +717,7 @@ class AmpacitySolver:
         if work_dir is not None:
             wdir = Path(work_dir)
             wdir.mkdir(parents=True, exist_ok=True)
+            torch.save(cpu_state(model.state_dict()), wdir / "inverse_model.pt")
             (wdir / "inverse_ampacity_result.json").write_text(
                 json.dumps(
                     {

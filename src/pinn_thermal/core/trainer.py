@@ -997,6 +997,9 @@ class PINNTrainer:
                     scheduler.load_state_dict(resume_state["scheduler"])
                     if hasattr(scheduler, "T_max") and int(cfg.adam_steps) > int(getattr(scheduler, "T_max", 0)):
                         scheduler.T_max = max(int(cfg.adam_steps), 1)
+                        if hasattr(scheduler, "_get_closed_form_lr"):
+                            for pg, lr_val in zip(optimizer.param_groups, scheduler._get_closed_form_lr()):
+                                pg["lr"] = lr_val
                 adam_start = int(resume_state["next_step"])
             else:
                 adam_start = int(cfg.adam_steps)

@@ -1,0 +1,542 @@
+{
+  "chain": {
+    "base_architecture": "M0R",
+    "chain_mode": "residual",
+    "coarse_adam_steps": 2000,
+    "coarse_lbfgs_steps": 10,
+    "freeze_source": true,
+    "multigrid_2level": true,
+    "source_specification": {
+      "compatibility_profile": {
+        "activation": "tanh",
+        "architecture": "M0R",
+        "depth": 2,
+        "domain_shape": "rectangle",
+        "exact_boundary": false,
+        "exact_constraints": false,
+        "formulation": "strong",
+        "input_normalization": "region_coordinates",
+        "mixed": false,
+        "model_kind": "global_region_scaled",
+        "partition": "global",
+        "region_kinds": {
+          "conductor": "conductor",
+          "soil": "soil"
+        },
+        "region_names": [
+          "soil",
+          "conductor"
+        ],
+        "subnets": {
+          "global": {
+            "in_features": 8,
+            "out_features": 2,
+            "shape_signature": [
+              [
+                8,
+                16
+              ],
+              [
+                16,
+                16
+              ],
+              [
+                16,
+                2
+              ]
+            ]
+          }
+        },
+        "width": 16
+      },
+      "config": {
+        "accuracy_stop": null,
+        "activation": "tanh",
+        "adam_early_switch": {
+          "enabled": true,
+          "max_loss": null,
+          "min_rel_improve": 0.001,
+          "min_steps": 200,
+          "patience": 4
+        },
+        "adam_steps": 2000,
+        "architecture": "M0R",
+        "area_quadrature": false,
+        "attention": null,
+        "base_architecture": "M0R",
+        "chain_from": null,
+        "chain_mode": "residual",
+        "compile_model": "auto",
+        "corner_attenuation_beta": 1.0,
+        "depth": 2,
+        "device": "cpu",
+        "divergence_stop": {
+          "check_every_adam": 50,
+          "check_every_lbfgs": null,
+          "check_nonfinite_grads": true,
+          "explosion_factor": 10000.0,
+          "growth_patience": 6,
+          "lbfgs_explosion_factor": 100.0,
+          "lbfgs_explosion_patience": 3,
+          "lbfgs_min_rel_improve": 0.0001,
+          "lbfgs_stagnation_checks": 4,
+          "max_loss": 1000000.0,
+          "min_growth_ratio": 1.05,
+          "patience": 3,
+          "patience_explosion": 3,
+          "patience_max_loss": 3,
+          "warmup_steps": 150
+        },
+        "dtn_farfield_sides": [],
+        "dtype": "float32",
+        "engd_damping": 0.01,
+        "engd_preconditioner": false,
+        "engd_probe_points": 16,
+        "engd_update_every": 25,
+        "exact_energy": true,
+        "fbpinn_grid_nx": 2,
+        "fbpinn_grid_ny": 2,
+        "fbpinn_overlap": 0.25,
+        "fbpinn_trench_zoom": true,
+        "final_dtype": "float64",
+        "first_order_optimizer": "NAdam",
+        "focus_criterion": "residual",
+        "focus_surfaces": false,
+        "focused": false,
+        "freeze_chain_source": true,
+        "full_audit": false,
+        "init_seed": 11,
+        "initializer": null,
+        "initializer_settings": {},
+        "input_normalization": "region_coordinates",
+        "intra_case_workers": 1,
+        "lbfgs_dtype": "float64",
+        "lbfgs_iterations": 10,
+        "lbfgs_log_every": 10,
+        "lbfgs_steps": 10,
+        "log_every": 100,
+        "lr": 0.002,
+        "lr_scheduler": "cosine",
+        "multigrid_2level": false,
+        "multigrid_coarse_depth": null,
+        "multigrid_coarse_fraction": 0.25,
+        "multigrid_coarse_width": null,
+        "point_schedule_stages": 0,
+        "point_schedule_start": 0.5,
+        "points": {
+          "n_boundary": 32,
+          "n_face": 32,
+          "n_interior": 64,
+          "n_layer": 32
+        },
+        "resample_every": 0,
+        "resume_from": null,
+        "sampling": "uniform",
+        "sampling_seed": 101,
+        "soil_envelope_gain": 1.0,
+        "study": null,
+        "trace_parameterization": "standard",
+        "transfer_mode": "auto",
+        "transfer_steps": 150,
+        "use_cuda_streams": true,
+        "validation_every": 250,
+        "warm_start_from": null,
+        "weight_decay": 0.0,
+        "weights": {
+          "constitutive": 15.0,
+          "dirichlet": 100.0,
+          "energy": 100.0,
+          "interface_flux": 100.0,
+          "interface_temperature": 100.0,
+          "neumann": 10.0,
+          "pde": 1.0,
+          "robin": 10.0
+        },
+        "width": 16
+      },
+      "flux_convention": "q = -k * grad(T); normal exterior",
+      "format": "pinn-v4-artifact-1",
+      "physics_sha256": "5bb279212da1decd4db890acca31d838eaa48a994549628a955f8085a297ad46",
+      "problem": {
+        "boundaries": {
+          "bottom": {
+            "type": "dirichlet",
+            "value": 20.0
+          },
+          "left": {
+            "type": "dirichlet",
+            "value": 20.0
+          },
+          "right": {
+            "type": "dirichlet",
+            "value": 20.0
+          },
+          "top": {
+            "type": "dirichlet",
+            "value": 20.0
+          }
+        },
+        "domain": {
+          "bounds": [
+            -1.0,
+            1.0,
+            -1.0,
+            1.0
+          ],
+          "shape": "rectangle"
+        },
+        "id": "cable_disk",
+        "metadata": {
+          "literature_references": [
+            {
+              "bibtex_key": "carslaw1959conduction",
+              "citation": "Carslaw, H. S., & Jaeger, J. C. (1959). Conduction of Heat in Solids (2nd ed.). Oxford University Press.",
+              "zotero_pdf": "zotero_offline/pdfs/carslaw1959conduction__conduction-of-heat-in-solids-carslaw-and-jaeger.pdf"
+            },
+            {
+              "bibtex_key": "kakac2018heatConduction",
+              "citation": "Kakac, S., Yener, Y., & Naveira-Cotta, C. P. (2018). Heat Conduction (5th ed.). CRC Press.",
+              "doi": "10.1201/b22157",
+              "zotero_pdf": "zotero_offline/pdfs/kakac2018heatConduction__Heat_Conduction__Fifth_Edition.pdf"
+            },
+            {
+              "bibtex_key": "neher1957",
+              "citation": "Neher, J. H., & McGrath, M. H. (1957). The calculation of the temperature rise and load capability of cable systems. AIEE Trans. Part III, 76, 752-772.",
+              "doi": "10.1109/aieepas.1957.4499653",
+              "zotero_pdf": "zotero_offline/pdfs/Neher y McGrath - 1957 - The calculation of the temperature rise and load capability of cable systems.pdf"
+            },
+            {
+              "bibtex_key": "anders2005",
+              "citation": "Anders, G. J. (2005). Rating of Electric Power Cables in Unfavorable Thermal Environment. IEEE Press / Wiley.",
+              "doi": "10.1109/9780471718741",
+              "zotero_pdf": "zotero_offline/pdfs/Rating of electric power cables in unfavorable thermal environment.pdf"
+            }
+          ],
+          "paper_reported_results": {
+            "setup": "Disk conductor (r=0.1 m, k=380, Q=10000 W/m^3) in [-1,1]^2 soil (k=1.0), Dirichlet 20 C",
+            "stage0_fem_p2_Tmax_C": 138.972,
+            "stage0_fem_retained_mesh": "L5"
+          },
+          "source": {
+            "citation": "Modelo canonico 2D de conductor cilindrico con generacion en suelo homogeneo; fundamentado en Carslaw & Jaeger (1959), Kakac et al. (2018, Sec. 3.3.2 y 9.4), Neher & McGrath (1957) y Anders (2005).",
+            "docs_reference": "docs/trazabilidad_29_casos_estudio.md",
+            "traceability_level": "canonical_synthetic_benchmark"
+          }
+        },
+        "reference": {},
+        "regions": [
+          {
+            "conductivity": 1.0,
+            "id": "soil",
+            "priority": 0,
+            "shape": {
+              "bounds": [
+                -1.0,
+                1.0,
+                -1.0,
+                1.0
+              ],
+              "type": "rectangle"
+            },
+            "source": 0.0
+          },
+          {
+            "conductivity": 380.0,
+            "id": "conductor",
+            "kind": "conductor",
+            "priority": 1,
+            "shape": {
+              "center": [
+                0.0,
+                0.0
+              ],
+              "radius_m": 0.1,
+              "type": "disk"
+            },
+            "source": 10000.0
+          }
+        ],
+        "schema": "pinn-v4-problem-1",
+        "temperature_scale_K": 100.0,
+        "title": "Single circular conductor in homogeneous soil"
+      },
+      "runtime": {
+        "torch": "2.9.0+xpu"
+      },
+      "schema_version": 4,
+      "seeds": {
+        "init": 11,
+        "sampling": 101,
+        "validation": 1000104
+      }
+    }
+  },
+  "compatibility_profile": {
+    "activation": "tanh",
+    "architecture": "CHAINED(M0R)",
+    "depth": 2,
+    "domain_shape": "rectangle",
+    "exact_boundary": false,
+    "exact_constraints": false,
+    "formulation": "strong",
+    "input_normalization": "region_coordinates",
+    "mixed": false,
+    "model_kind": "chained",
+    "partition": "global",
+    "region_kinds": {
+      "conductor": "conductor",
+      "soil": "soil"
+    },
+    "region_names": [
+      "soil",
+      "conductor"
+    ],
+    "subnets": {
+      "global": {
+        "in_features": 8,
+        "out_features": 2,
+        "shape_signature": [
+          [
+            8,
+            24
+          ],
+          [
+            24,
+            24
+          ],
+          [
+            24,
+            2
+          ]
+        ]
+      }
+    },
+    "width": 24
+  },
+  "config": {
+    "accuracy_stop": {
+      "after_phase": "adam",
+      "balance_pct": 0.5,
+      "error_Tmax_abs_K": 0.01,
+      "every": 100,
+      "nrmse_pct": 0.1
+    },
+    "activation": "tanh",
+    "adam_early_switch": {
+      "enabled": true,
+      "max_loss": null,
+      "min_rel_improve": 0.001,
+      "min_steps": 200,
+      "patience": 4
+    },
+    "adam_steps": 6000,
+    "architecture": "CHAINED(M0R)",
+    "area_quadrature": false,
+    "attention": null,
+    "base_architecture": "M0R",
+    "chain_from": null,
+    "chain_mode": "residual",
+    "compile_model": "auto",
+    "corner_attenuation_beta": 1.0,
+    "depth": 2,
+    "device": "cpu",
+    "divergence_stop": {
+      "check_every_adam": 50,
+      "check_every_lbfgs": null,
+      "check_nonfinite_grads": true,
+      "explosion_factor": 10000.0,
+      "growth_patience": 6,
+      "lbfgs_explosion_factor": 100.0,
+      "lbfgs_explosion_patience": 3,
+      "lbfgs_min_rel_improve": 0.0001,
+      "lbfgs_stagnation_checks": 4,
+      "max_loss": 1000000.0,
+      "min_growth_ratio": 1.05,
+      "patience": 3,
+      "patience_explosion": 3,
+      "patience_max_loss": 3,
+      "warmup_steps": 150
+    },
+    "dtn_farfield_sides": [],
+    "dtype": "float32",
+    "engd_damping": 0.01,
+    "engd_preconditioner": false,
+    "engd_probe_points": 16,
+    "engd_update_every": 25,
+    "exact_energy": true,
+    "fbpinn_grid_nx": 2,
+    "fbpinn_grid_ny": 2,
+    "fbpinn_overlap": 0.25,
+    "fbpinn_trench_zoom": true,
+    "final_dtype": "float64",
+    "first_order_optimizer": "NAdam",
+    "focus_criterion": "residual",
+    "focus_surfaces": false,
+    "focused": true,
+    "freeze_chain_source": true,
+    "full_audit": true,
+    "init_seed": 11,
+    "initializer": null,
+    "initializer_settings": {},
+    "input_normalization": "region_coordinates",
+    "intra_case_workers": 1,
+    "lbfgs_dtype": "float64",
+    "lbfgs_iterations": 10,
+    "lbfgs_log_every": 10,
+    "lbfgs_steps": 100,
+    "log_every": 100,
+    "lr": 0.002,
+    "lr_scheduler": "cosine",
+    "multigrid_2level": true,
+    "multigrid_coarse_depth": null,
+    "multigrid_coarse_fraction": 0.25,
+    "multigrid_coarse_width": null,
+    "point_schedule_stages": 0,
+    "point_schedule_start": 0.5,
+    "points": {
+      "n_boundary": 32,
+      "n_face": 32,
+      "n_interior": 128,
+      "n_layer": 64
+    },
+    "resample_every": 100,
+    "resume_from": null,
+    "sampling": "mixed",
+    "sampling_seed": 101,
+    "soil_envelope_gain": 1.0,
+    "study": null,
+    "trace_parameterization": "standard",
+    "transfer_mode": "auto",
+    "transfer_steps": 150,
+    "use_cuda_streams": true,
+    "validation_every": 250,
+    "warm_start_from": null,
+    "weight_decay": 0.0,
+    "weights": {
+      "constitutive": 15.0,
+      "dirichlet": 100.0,
+      "energy": 100.0,
+      "interface_flux": 100.0,
+      "interface_temperature": 100.0,
+      "neumann": 10.0,
+      "pde": 1.0,
+      "robin": 10.0
+    },
+    "width": 24
+  },
+  "flux_convention": "q = -k * grad(T); normal exterior",
+  "format": "pinn-v4-artifact-1",
+  "physics_sha256": "5bb279212da1decd4db890acca31d838eaa48a994549628a955f8085a297ad46",
+  "problem": {
+    "boundaries": {
+      "bottom": {
+        "type": "dirichlet",
+        "value": 20.0
+      },
+      "left": {
+        "type": "dirichlet",
+        "value": 20.0
+      },
+      "right": {
+        "type": "dirichlet",
+        "value": 20.0
+      },
+      "top": {
+        "type": "dirichlet",
+        "value": 20.0
+      }
+    },
+    "domain": {
+      "bounds": [
+        -1.0,
+        1.0,
+        -1.0,
+        1.0
+      ],
+      "shape": "rectangle"
+    },
+    "id": "cable_disk",
+    "metadata": {
+      "literature_references": [
+        {
+          "bibtex_key": "carslaw1959conduction",
+          "citation": "Carslaw, H. S., & Jaeger, J. C. (1959). Conduction of Heat in Solids (2nd ed.). Oxford University Press.",
+          "zotero_pdf": "zotero_offline/pdfs/carslaw1959conduction__conduction-of-heat-in-solids-carslaw-and-jaeger.pdf"
+        },
+        {
+          "bibtex_key": "kakac2018heatConduction",
+          "citation": "Kakac, S., Yener, Y., & Naveira-Cotta, C. P. (2018). Heat Conduction (5th ed.). CRC Press.",
+          "doi": "10.1201/b22157",
+          "zotero_pdf": "zotero_offline/pdfs/kakac2018heatConduction__Heat_Conduction__Fifth_Edition.pdf"
+        },
+        {
+          "bibtex_key": "neher1957",
+          "citation": "Neher, J. H., & McGrath, M. H. (1957). The calculation of the temperature rise and load capability of cable systems. AIEE Trans. Part III, 76, 752-772.",
+          "doi": "10.1109/aieepas.1957.4499653",
+          "zotero_pdf": "zotero_offline/pdfs/Neher y McGrath - 1957 - The calculation of the temperature rise and load capability of cable systems.pdf"
+        },
+        {
+          "bibtex_key": "anders2005",
+          "citation": "Anders, G. J. (2005). Rating of Electric Power Cables in Unfavorable Thermal Environment. IEEE Press / Wiley.",
+          "doi": "10.1109/9780471718741",
+          "zotero_pdf": "zotero_offline/pdfs/Rating of electric power cables in unfavorable thermal environment.pdf"
+        }
+      ],
+      "paper_reported_results": {
+        "setup": "Disk conductor (r=0.1 m, k=380, Q=10000 W/m^3) in [-1,1]^2 soil (k=1.0), Dirichlet 20 C",
+        "stage0_fem_p2_Tmax_C": 138.972,
+        "stage0_fem_retained_mesh": "L5"
+      },
+      "source": {
+        "citation": "Modelo canonico 2D de conductor cilindrico con generacion en suelo homogeneo; fundamentado en Carslaw & Jaeger (1959), Kakac et al. (2018, Sec. 3.3.2 y 9.4), Neher & McGrath (1957) y Anders (2005).",
+        "docs_reference": "docs/trazabilidad_29_casos_estudio.md",
+        "traceability_level": "canonical_synthetic_benchmark"
+      }
+    },
+    "reference": {},
+    "regions": [
+      {
+        "conductivity": 1.0,
+        "id": "soil",
+        "priority": 0,
+        "shape": {
+          "bounds": [
+            -1.0,
+            1.0,
+            -1.0,
+            1.0
+          ],
+          "type": "rectangle"
+        },
+        "source": 0.0
+      },
+      {
+        "conductivity": 380.0,
+        "id": "conductor",
+        "kind": "conductor",
+        "priority": 1,
+        "shape": {
+          "center": [
+            0.0,
+            0.0
+          ],
+          "radius_m": 0.1,
+          "type": "disk"
+        },
+        "source": 10000.0
+      }
+    ],
+    "schema": "pinn-v4-problem-1",
+    "temperature_scale_K": 100.0,
+    "title": "Single circular conductor in homogeneous soil"
+  },
+  "runtime": {
+    "torch": "2.9.0+xpu"
+  },
+  "schema_version": 4,
+  "seeds": {
+    "init": 11,
+    "sampling": 101,
+    "validation": 1000104
+  }
+}
