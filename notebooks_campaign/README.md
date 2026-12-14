@@ -13,6 +13,7 @@ flowchart LR
     S2 --> S3["03: Smoke Multicaso sobre Promovidos"]
     S3 --> S4["04: Campaña Adaptativa y Corridas Largas 8000+20"]
     S4 --> S5["05: Clasificación STRICT y Reporte Tesis"]
+    S5 --> S6["06: Comparación Pareada IEC 60287 + IEC 60502-2 (OE3/OE4)"]
 ```
 
 > **Criterio de Etapa 2 (`02_screening_seleccion_modelos_1200_50.ipynb`)**: evalúa todas las arquitecturas en dos pasadas (`with_energy` con `"energy": 100.0` y `no_energy` con `"energy": 0.0`) manteniendo activo `interface_flux=100.0`, con `divergence_stop` temprano, puntuación compuesta logarítmica `log1p` y compuerta de sanidad sobre `mms_sine` antes de promover hasta 5 modelos a las Etapas 3 y 4.

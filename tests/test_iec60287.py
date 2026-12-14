@@ -7,6 +7,8 @@ from pathlib import Path
 
 from pinn_thermal.core.iec60287 import (
     IEC60287Solver,
+    IEC60502CorrectionFactorSolver,
+    compare_iec_formulations,
     compute_equivalent_soil_conductivity,
     compute_exact_linear_2d_ampacity,
     homogenize_problem_2d,
@@ -61,3 +63,23 @@ def test_equivalent_conductivity_and_homogenize_problem_2d() -> None:
 
     p_hom = homogenize_problem_2d(p_near, eq_near.k_eq_arithmetic)
     assert math.isclose(p_hom.k_ref[0], eq_near.k_eq_arithmetic, rel_tol=1e-12)
+
+
+def test_iec60502_correction_factors_and_double_comparison() -> None:
+    p_xlpe = ThermalProblem2D.from_json(CASES_DIR / "xlpe_single" / "problem.json")
+    fc_solver = IEC60502CorrectionFactorSolver()
+    # En condiciones de referencia: k = 1/1.5 (rho = 1.5), T_amb = 20 C, L = 0.7 m -> f_soil = 1.00
+    f_ref = fc_solver.compute_factors(p_xlpe, k_soil_W_mK=1.0 / 1.5)
+    assert f_ref.S_nominal_mm2 == 95
+    assert math.isclose(f_ref.f_temp, 1.0, rel_tol=1e-6)
+    assert math.isclose(f_ref.f_soil, 1.0, rel_tol=1e-6)
+
+    # En k = 1.0 (rho = 1.0), f_soil de Tabla B.14 para 95 mm2 es 1.18
+    res_cat = fc_solver.solve(p_xlpe, k_soil_W_mK=1.0, base_mode="catalog_table_b2")
+    assert math.isclose(res_cat.factors.f_soil, 1.18, rel_tol=1e-4)
+    assert res_cat.I_rated_A > 300.0
+
+    comp = compare_iec_formulations(CASES_DIR / "xlpe_dry_near" / "problem.json")
+    assert comp["iec60287_I_A"] > 0.0
+    assert comp["iec60502_matched_I_A"] > 0.0
+    assert comp["iec60502_catalog_I_A"] > 0.0

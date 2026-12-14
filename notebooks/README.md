@@ -8,6 +8,7 @@ Estos cinco cuadernos interactivos siguen el flujo completo de trabajo importand
 4. **`04_casos_curados_tesis_y_ampacidad.ipynb`**: cables XLPE multicapa en suelos estratificados (`xlpe_discrete_layers`), inicialización RBF-FD y cálculo de ampacidad admisible (`AmpacitySolver` Newton-FD).
 5. **`04A_ampacidad_inversa_y_parametrica.ipynb`**: comparativa experimental entre FEM $P_2$ acoplado, Newton-FD, **PINN en modo inverso** (`solve_inverse_pinn`, optimización conjunta de pesos y corriente $I$) y **PINN paramétrica** $T(x, y; I)$.
 6. **`05_paralelismo_y_campana_multicaso.ipynb`**: campañas multi-caso y multi-modelo en paralelo mediante `ParallelRunner`.
+7. **`06_comparacion_iec60287_y_factores_correccion.ipynb`**: comparación pareada del modelo 2D heterogéneo (`FEM P2` y `PINN`) frente a ambas formulaciones normativas IEC (`IEC 60287` resistencias térmicas e `IEC 60502-2 Anexo B` factores de corrección).
 
 ## Configuración Centralizada y Aceleración Automática
 

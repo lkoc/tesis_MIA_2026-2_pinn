@@ -359,3 +359,295 @@ class IEC60287Solver:
             T_limit_C=float(T_limit_C),
             resistances=res,
         )
+
+
+# ---------------------------------------------------------------------------
+# Método tabular de factores de corrección: IEC 60502-2:2014 (Anexo B)
+# ---------------------------------------------------------------------------
+
+# Tabla B.2 (p. 59): Corrientes admisibles [A] para cables unipolares XLPE Cu,
+# 6/10 kV (aplicable 3,6/6 kV a 18/30 kV), T_cond=90 C, T_suelo=20 C, L=0,8 m, rho=1,5 K·m/W.
+TABLE_B2_CU_XLPE_A: dict[int, dict[str, float]] = {
+    16:  {"trefoil": 109.0, "flat_spaced": 113.0, "trefoil_ducts": 103.0, "flat_ducts": 104.0},
+    25:  {"trefoil": 140.0, "flat_spaced": 144.0, "trefoil_ducts": 132.0, "flat_ducts": 133.0},
+    35:  {"trefoil": 166.0, "flat_spaced": 172.0, "trefoil_ducts": 157.0, "flat_ducts": 159.0},
+    50:  {"trefoil": 196.0, "flat_spaced": 203.0, "trefoil_ducts": 186.0, "flat_ducts": 188.0},
+    70:  {"trefoil": 239.0, "flat_spaced": 246.0, "trefoil_ducts": 227.0, "flat_ducts": 229.0},
+    95:  {"trefoil": 285.0, "flat_spaced": 293.0, "trefoil_ducts": 271.0, "flat_ducts": 274.0},
+    120: {"trefoil": 323.0, "flat_spaced": 332.0, "trefoil_ducts": 308.0, "flat_ducts": 311.0},
+    150: {"trefoil": 361.0, "flat_spaced": 366.0, "trefoil_ducts": 343.0, "flat_ducts": 347.0},
+    185: {"trefoil": 406.0, "flat_spaced": 410.0, "trefoil_ducts": 387.0, "flat_ducts": 391.0},
+    240: {"trefoil": 469.0, "flat_spaced": 470.0, "trefoil_ducts": 447.0, "flat_ducts": 453.0},
+    300: {"trefoil": 526.0, "flat_spaced": 524.0, "trefoil_ducts": 504.0, "flat_ducts": 510.0},
+    400: {"trefoil": 590.0, "flat_spaced": 572.0, "trefoil_ducts": 564.0, "flat_ducts": 571.0},
+}
+
+# Tabla B.11 (p. 67): Factor f_T por temperatura ambiente del suelo (T_cond = 90 C, ref 20 C).
+TABLE_B11_GROUND_TEMP_90C: dict[float, float] = {
+    10.0: 1.07, 15.0: 1.04, 20.0: 1.00, 25.0: 0.96, 30.0: 0.93,
+    35.0: 0.89, 40.0: 0.85, 45.0: 0.80, 50.0: 0.76,
+}
+
+# Tabla B.12 (p. 67): Factor f_L por profundidad de tendido (enterrado directo, ref 0,8 m).
+TABLE_B12_DEPTH_DIRECT: dict[float, tuple[float, float]] = {
+    0.50: (1.04, 1.06),
+    0.60: (1.02, 1.04),
+    0.80: (1.00, 1.00),
+    1.00: (0.98, 0.97),
+    1.25: (0.96, 0.95),
+    1.50: (0.95, 0.93),
+    1.75: (0.94, 0.91),
+    2.00: (0.93, 0.90),
+    2.50: (0.91, 0.88),
+    3.00: (0.90, 0.86),
+}
+
+# Tabla B.13 (p. 67): Factor f_L por profundidad de tendido (en ductos, ref 0,8 m).
+TABLE_B13_DEPTH_DUCTS: dict[float, tuple[float, float]] = {
+    0.50: (1.04, 1.05),
+    0.60: (1.02, 1.03),
+    0.80: (1.00, 1.00),
+    1.00: (0.98, 0.97),
+    1.25: (0.96, 0.95),
+    1.50: (0.95, 0.93),
+    1.75: (0.94, 0.92),
+    2.00: (0.93, 0.91),
+    2.50: (0.91, 0.89),
+    3.00: (0.90, 0.88),
+}
+
+# Tabla B.14 (p. 68): Factor f_rho por resistividad térmica del suelo (enterrado directo unipolar, ref 1,5 K·m/W).
+_RHO_GRID = [0.7, 0.8, 0.9, 1.0, 1.5, 2.0, 2.5, 3.0]
+TABLE_B14_SOIL_RHO_DIRECT_SINGLE: dict[int, list[float]] = {
+    16:  [1.29, 1.24, 1.19, 1.15, 1.00, 0.89, 0.82, 0.75],
+    25:  [1.30, 1.25, 1.20, 1.16, 1.00, 0.89, 0.81, 0.75],
+    35:  [1.30, 1.25, 1.21, 1.16, 1.00, 0.89, 0.81, 0.75],
+    50:  [1.32, 1.26, 1.21, 1.16, 1.00, 0.89, 0.81, 0.74],
+    70:  [1.33, 1.27, 1.22, 1.17, 1.00, 0.89, 0.81, 0.74],
+    95:  [1.34, 1.28, 1.22, 1.18, 1.00, 0.89, 0.80, 0.74],
+    120: [1.34, 1.28, 1.22, 1.18, 1.00, 0.88, 0.80, 0.74],
+    150: [1.35, 1.28, 1.23, 1.18, 1.00, 0.88, 0.80, 0.74],
+    185: [1.35, 1.29, 1.23, 1.18, 1.00, 0.88, 0.80, 0.74],
+    240: [1.36, 1.29, 1.23, 1.18, 1.00, 0.88, 0.80, 0.73],
+    300: [1.36, 1.30, 1.24, 1.19, 1.00, 0.88, 0.80, 0.73],
+    400: [1.37, 1.30, 1.24, 1.19, 1.00, 0.88, 0.79, 0.73],
+}
+
+# Tabla B.19 (p. 70): Factor f_g de agrupamiento para circuitos trifásicos unipolares enterrados directo.
+_SPACING_MM_GRID = [0.0, 200.0, 400.0, 600.0, 800.0]
+TABLE_B19_GROUP_DIRECT_SINGLE: dict[int, list[float]] = {
+    1:  [1.00, 1.00, 1.00, 1.00, 1.00],
+    2:  [0.73, 0.83, 0.88, 0.90, 0.92],
+    3:  [0.60, 0.73, 0.79, 0.83, 0.86],
+    4:  [0.54, 0.68, 0.75, 0.80, 0.84],
+    5:  [0.49, 0.63, 0.72, 0.78, 0.82],
+    6:  [0.46, 0.61, 0.70, 0.76, 0.81],
+}
+
+
+@dataclass(frozen=True)
+class IEC60502CorrectionFactors:
+    """Factores multiplicativos de corrección según IEC 60502-2:2014 Anexo B."""
+
+    f_temp: float
+    f_depth: float
+    f_soil: float
+    f_group: float
+    f_total: float
+    S_nominal_mm2: int
+    depth_m: float
+    rho_soil_K_m_W: float
+    T_ambient_C: float
+    n_circuits: int
+    spacing_mm: float
+    installation: str
+    extrapolated_rho: bool = False
+
+
+@dataclass(frozen=True)
+class IEC60502Result:
+    """Resultado trazable de ampacidad y temperatura equivalente vía IEC 60502-2 Anexo B."""
+
+    base_mode: str
+    I_base_ref_A: float
+    I_rated_A: float
+    Tmax_at_nominal_C: float
+    current_nominal_A: float
+    T_limit_C: float
+    factors: IEC60502CorrectionFactors
+
+
+def _interp_1d(x: float, xs: list[float], ys: list[float]) -> float:
+    return float(np.interp(float(x), xs, ys))
+
+
+class IEC60502CorrectionFactorSolver:
+    """Solucionador normativo por factores de corrección (IEC 60502-2:2014, Anexo B)."""
+
+    @staticmethod
+    def _nearest_iec_section_mm2(radius_m: float) -> int:
+        area_mm2 = math.pi * (float(radius_m) * 1000.0) ** 2
+        sizes = sorted(TABLE_B2_CU_XLPE_A.keys())
+        return min(sizes, key=lambda s: abs(s - area_mm2))
+
+    @staticmethod
+    def _factor_temp(T_amb_C: float) -> float:
+        xs = sorted(TABLE_B11_GROUND_TEMP_90C.keys())
+        ys = [TABLE_B11_GROUND_TEMP_90C[k] for k in xs]
+        return _interp_1d(T_amb_C, xs, ys)
+
+    @staticmethod
+    def _factor_depth(depth_m: float, s_nom: int, installation: str) -> float:
+        tbl = TABLE_B13_DEPTH_DUCTS if "duct" in installation else TABLE_B12_DEPTH_DIRECT
+        xs = sorted(tbl.keys())
+        col = 0 if s_nom <= 185 else 1
+        ys = [tbl[k][col] for k in xs]
+        return _interp_1d(depth_m, xs, ys)
+
+    @staticmethod
+    def _factor_soil_rho(rho_K_m_W: float, s_nom: int) -> tuple[float, bool]:
+        sizes = sorted(TABLE_B14_SOIL_RHO_DIRECT_SINGLE.keys())
+        s_key = min(sizes, key=lambda s: abs(s - s_nom))
+        row = TABLE_B14_SOIL_RHO_DIRECT_SINGLE[s_key]
+        rho = float(rho_K_m_W)
+        if rho < _RHO_GRID[0]:
+            # Extrapolación física suave proporcional a 1/sqrt(rho)
+            return float(row[0] * math.sqrt(_RHO_GRID[0] / max(rho, 1e-6))), True
+        if rho > _RHO_GRID[-1]:
+            return float(row[-1] * math.sqrt(_RHO_GRID[-1] / rho)), True
+        return _interp_1d(rho, _RHO_GRID, row), False
+
+    @staticmethod
+    def _factor_group(n_circuits: int, spacing_mm: float) -> float:
+        n_c = max(1, min(int(n_circuits), 6))
+        if n_c == 1:
+            return 1.0
+        row = TABLE_B19_GROUP_DIRECT_SINGLE[n_c]
+        return _interp_1d(spacing_mm, _SPACING_MM_GRID, row)
+
+    def compute_factors(
+        self,
+        problem: ThermalProblem2D | str,
+        k_soil_W_mK: float | None = None,
+        installation: str = "flat_spaced",
+    ) -> IEC60502CorrectionFactors:
+        prob = load_problem(problem)
+        k_soil = float(k_soil_W_mK) if k_soil_W_mK is not None else compute_equivalent_soil_conductivity(prob).k_eq_arithmetic
+        rho = 1.0 / max(k_soil, 1e-12)
+        _, _, _, y_top = prob.bounds
+        t_amb, _ = IEC60287Solver._top_boundary_params(prob, k_soil)
+
+        c0 = prob.cable_layout[0]
+        r_cond = float(prob.regions[c0.layers[0].region_id].shape.radius_m)  # type: ignore[attr-defined]
+        s_nom = self._nearest_iec_section_mm2(r_cond)
+        depth_m = float(np.mean([y_top - c.center[1] for c in prob.cable_layout]))
+
+        n_cables = len(prob.cable_layout)
+        n_circuits = 1 if n_cables <= 3 else max(1, round(n_cables / 3))
+        spacing_mm = 400.0
+        if n_circuits > 1:
+            xs = sorted({round(c.center[0], 4) for c in prob.cable_layout})
+            if len(xs) >= 2:
+                spacing_mm = max(0.0, (xs[1] - xs[0]) * 1000.0)
+
+        f_t = self._factor_temp(t_amb)
+        f_l = self._factor_depth(depth_m, s_nom, installation)
+        f_r, extrap = self._factor_soil_rho(rho, s_nom)
+        f_g = self._factor_group(n_circuits, spacing_mm)
+        f_tot = f_t * f_l * f_r * f_g
+
+        return IEC60502CorrectionFactors(
+            f_temp=f_t,
+            f_depth=f_l,
+            f_soil=f_r,
+            f_group=f_g,
+            f_total=f_tot,
+            S_nominal_mm2=s_nom,
+            depth_m=depth_m,
+            rho_soil_K_m_W=rho,
+            T_ambient_C=t_amb,
+            n_circuits=n_circuits,
+            spacing_mm=spacing_mm,
+            installation=installation,
+            extrapolated_rho=extrap,
+        )
+
+    def solve(
+        self,
+        problem: ThermalProblem2D | str,
+        k_soil_W_mK: float | None = None,
+        T_limit_C: float = 90.0,
+        base_mode: str = "matched_reference",
+        installation: str = "flat_spaced",
+    ) -> IEC60502Result:
+        """Evalúa ampacidad y temperatura equivalente mediante factores de corrección."""
+        prob = load_problem(problem)
+        factors = self.compute_factors(prob, k_soil_W_mK=k_soil_W_mK, installation=installation)
+        elec = prob.doc.get("metadata", {}).get("electrical", {})
+        i_nom = float(elec.get("current_A", 270.0))
+
+        if base_mode == "catalog_table_b2":
+            i_base = float(TABLE_B2_CU_XLPE_A[factors.S_nominal_mm2].get(installation, 293.0))
+        elif base_mode == "matched_reference":
+            # Corriente base en condiciones estándar IEC 60502-2 (rho=1.5 -> k=2/3)
+            r20 = float(elec.get("R20_ohm_m", 1.93e-4))
+            alpha = float(elec.get("alpha_1_K", 0.00393))
+            ref_res = IEC60287Solver().solve_ampacity(
+                prob,
+                T_limit_C=T_limit_C,
+                k_soil_W_mK=1.0 / 1.5,
+                R20_ohm_m=r20,
+                alpha20_1_K=alpha,
+            )
+            # Ajuste por diferencia de profundidad respecto de L_ref = 0.8 m
+            f_l_self = self._factor_depth(factors.depth_m, factors.S_nominal_mm2, installation)
+            f_t_self = self._factor_temp(factors.T_ambient_C)
+            i_base = ref_res.current_A / max(f_l_self * f_t_self, 1e-6)
+        else:
+            raise ValueError(f"base_mode inválido: {base_mode!r}")
+
+        i_rated = i_base * factors.f_total
+        # Temperatura equivalente estimada a corriente nominal I_nom
+        t_max_nom = factors.T_ambient_C + (float(T_limit_C) - factors.T_ambient_C) * (i_nom / max(i_rated, 1e-9)) ** 2
+
+        return IEC60502Result(
+            base_mode=base_mode,
+            I_base_ref_A=i_base,
+            I_rated_A=i_rated,
+            Tmax_at_nominal_C=t_max_nom,
+            current_nominal_A=i_nom,
+            T_limit_C=float(T_limit_C),
+            factors=factors,
+        )
+
+
+def compare_iec_formulations(
+    problem: ThermalProblem2D | str,
+    k_soil_W_mK: float | None = None,
+    T_limit_C: float = 90.0,
+) -> dict[str, Any]:
+    """Compara ambas formulaciones IEC (60287 resistencias térmicas vs. 60502-2 factores)."""
+    prob = load_problem(problem)
+    eq = compute_equivalent_soil_conductivity(prob)
+    k_use = float(k_soil_W_mK) if k_soil_W_mK is not None else eq.k_eq_arithmetic
+
+    rt_solver = IEC60287Solver()
+    fc_solver = IEC60502CorrectionFactorSolver()
+
+    rt_temp = rt_solver.solve_temperature_fixed_power(prob, k_soil_W_mK=k_use)
+    rt_amp = rt_solver.solve_ampacity(prob, T_limit_C=T_limit_C, k_soil_W_mK=k_use)
+    fc_matched = fc_solver.solve(prob, k_soil_W_mK=k_use, T_limit_C=T_limit_C, base_mode="matched_reference")
+    fc_catalog = fc_solver.solve(prob, k_soil_W_mK=k_use, T_limit_C=T_limit_C, base_mode="catalog_table_b2")
+
+    return {
+        "case": prob.id,
+        "k_soil_W_mK": k_use,
+        "k_eq_arithmetic": eq.k_eq_arithmetic,
+        "k_eq_harmonic": eq.k_eq_harmonic,
+        "iec60287_Tmax_C": rt_temp.Tmax_C,
+        "iec60287_I_A": rt_amp.current_A,
+        "iec60502_matched_Tmax_C": fc_matched.Tmax_at_nominal_C,
+        "iec60502_matched_I_A": fc_matched.I_rated_A,
+        "iec60502_catalog_I_A": fc_catalog.I_rated_A,
+        "factors": fc_matched.factors,
+    }
