@@ -355,8 +355,8 @@ En la aplicación térmica, la formulación se reduce a dos coordenadas y una sa
     \node[grupo, fit=(u)(v)] (gout) {};
     \node[grupo, fit=(id)(dyy)(f)] (gphysics) {};
   \end{scope}
-  \node[font=\bfseries\small, above=1mm of gred.north] {Red neuronal};
-  \node[font=\bfseries\small, above=1mm of gphysics.north] {Informada por física};
+  \node[font=\bfseries\footnotesize, above=1mm of gred.north] {Red neuronal};
+  \node[font=\bfseries\footnotesize, above=1mm of gphysics.north] {Informada por física};
 \end{tikzpicture}%
 }
 \caption[Arquitectura general de una red neuronal informada por física]{Arquitectura general de una red neuronal informada por física: la red aproxima las variables de salida y la diferenciación automática permite evaluar las derivadas y el residuo de la ecuación gobernante; las pérdidas de datos y física se combinan durante el entrenamiento. Fuente: \textcite[fig.~1]{lawal2022}.}
@@ -390,11 +390,11 @@ El campo térmico resultante permite obtener la temperatura máxima y, al aplica
 \node[nodo,fill=orange!12,below=0.58cm of loss] (opt) {Optimizador\\Actualiza $\theta$};
 \node[nodo,fill=green!10,below=0.58cm of der,text width=0.22\linewidth] (out)
   {Campo térmico\\$T(x,y)$, $T_{\max}$\\y ampacidad};
-\draw[flecha] (caso) -- node[above,font=\scriptsize] {$(x,y)$} (red);
+\draw[flecha] (caso) -- node[above,font=\footnotesize] {$(x,y)$} (red);
 \draw[flecha] (red) -- (der);
 \draw[flecha] (der) -- (loss);
 \draw[flecha] (caso.north) -- ++(0,0.55cm)
-  -- ++(0.8\linewidth,0) -| node[pos=0.25,above,font=\scriptsize] {Datos físicos del caso} (loss.north);
+  -- ++(0.8\linewidth,0) -| node[pos=0.25,above,font=\footnotesize] {Datos físicos del caso} (loss.north);
 \draw[flecha] (loss.south) -- (opt.north);
 \draw[flecha] (der.south) -- (out.north);
 \coordinate (retorno) at ([yshift=-0.35cm]out.south);
