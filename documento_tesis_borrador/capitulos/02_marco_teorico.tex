@@ -97,7 +97,7 @@ Revisiones PINN y DSR \parencites{lawal2022}{ren2025}{gregor2013} & Síntesis de
 \endgroup
 
 
-La contribución prevista es aplicada y situada: integrar una formulación multimaterial heterogénea, la verificación independiente y pares controlados heterogéneo--homogéneo para identificar cuándo la representación homogénea altera la conclusión térmica. No se propone un algoritmo PINN general nuevo ni se presupone superioridad frente a FEM; la utilidad se juzga por la calidad y la trazabilidad de la evidencia.
+La contribución prevista es aplicada y situada bajo Ciencia del Diseño \parencite{gregor2013}: si bien los operadores matemáticos individuales (funciones de distancia ADF, rasgos de cúspide $|\phi|$, descomposición por subdominios e imágenes térmicas) existen en la literatura, el estudio diseña y evalúa \textbf{formulaciones físico-híbridas especializadas} (\texttt{CUSPR}, \texttt{CUSP\_EXACT} y \texttt{M1\_EXACT} multi-estrato) para cables enterrados multicapa en zanjas 2D heterogéneas sin datos etiquetados ($w_d=0$), junto con pares controlados heterogéneo--homogéneo que identifican cuándo la simplificación homogénea altera la ampacidad. La utilidad se juzga por la exactitud, la consistencia física y la trazabilidad de la evidencia.
 
 \section{BASES TEÓRICAS}
 \label{sec:bases-teoricas-cap2}
@@ -407,7 +407,7 @@ El campo térmico resultante permite obtener la temperatura máxima y, al aplica
 
 \subsection{TAXONOMÍA DE ARQUITECTURAS PINN}
 
-El registro comprende 18 configuraciones: ocho de referencia, siete adaptadas al dominio y tres propuestas de la tesis. La Tabla~\ref{tab:arquitecturas-pinn-corto} describe las diez configuraciones principales por familia y base bibliográfica. La Figura~\ref{fig:taxonomia-arquitecturas-pinn} presenta el registro completo, el núcleo transversal y las salidas. Los adaptadores DeepXDE se incluyen como configuraciones de referencia \parencites{lu2021deepxde}{sheng2021pfnn}; las variantes de imposición exacta de contorno se distinguen de las propuestas físico-híbridas \parencite{sukumar2022exact}.
+El registro comprende 18 configuraciones: ocho de referencia, siete adaptadas al dominio y tres \textbf{formulaciones físico-híbridas especializadas propuestas por la tesis}. La Tabla~\ref{tab:arquitecturas-pinn-corto} describe las diez configuraciones principales por familia y base bibliográfica. La Figura~\ref{fig:taxonomia-arquitecturas-pinn} presenta el registro completo, el núcleo transversal y las salidas. Los adaptadores DeepXDE se incluyen como configuraciones de referencia \parencites{lu2021deepxde}{sheng2021pfnn}; las variantes de imposición exacta de contorno se distinguen de las formulaciones físico-híbridas especializadas \parencite{sukumar2022exact}.
 
 \begin{table}[htbp]
 \centering
@@ -492,7 +492,7 @@ Los paquetes $R_2$, $E_3$ y $C_4$ se definen en la Sección~\ref{sec:dimensiones
 
 \begin{itemize}
 \item \textbf{Científica.} Cuantificar cómo el contraste, el patrón, la extensión y la proximidad de las heterogeneidades modifican la temperatura máxima y la ampacidad en arreglos bidimensionales.
-\item \textbf{Tecnológica.} En el contexto de los antecedentes sobre PINN aplicadas a cables \parencites{he2026layeraware}{musoke2026gridforge}, evaluar dos líneas de diseño físico-híbrido para zanjas multicable y suelos estratificados: \texttt{CUSPR}/\texttt{CUSP\_EXACT} y \texttt{M1\_EXACT}. La campaña abarca 29 casos auditados y 18 configuraciones, con un protocolo común de comparación y entrenamiento sin etiquetas de temperatura. El alcance incluye la estimación conjunta de los parámetros de la red y la corriente en el modo inverso $(\theta,I)$, así como un modelo sustituto paramétrico $T(x,y;I)$. Este último se distingue de la PINN que se entrena para un caso térmico fijo. El tiempo de inferencia se trata como una métrica de evaluación, no como un resultado establecido.
+\item \textbf{Tecnológica.} En el contexto de los antecedentes sobre PINN aplicadas a cables \parencites{he2026layeraware}{musoke2026gridforge}, evaluar dos líneas de \textbf{formulaciones físico-híbridas especializadas} para zanjas multicable y suelos estratificados sin datos etiquetados ($w_d=0$): \texttt{CUSPR}/\texttt{CUSP\_EXACT} y \texttt{M1\_EXACT}. Mientras \textcite{he2026layeraware} introducen el \emph{condition embedding} paramétrico $T(x,y;I)$ para un cable HVDC aislado con iteración externa tipo Picard, esta investigación extiende el enfoque paramétrico a entornos 2D heterogéneos y aporta además la \textbf{optimización inversa conjunta $(\theta, I)$} en una sola corrida para determinar la ampacidad sin sensores ni lazos externos. La campaña abarca 29 casos auditados y 18 configuraciones bajo un protocolo común de comparación. El tiempo de inferencia se trata como una métrica de evaluación, no como un resultado establecido.
 \item \textbf{Práctica.} Entregar especificaciones, fichas de casos, criterios de aceptación, reglas de reproducibilidad y principios de diseño sustentados en la evidencia del estudio.
 \end{itemize}
 

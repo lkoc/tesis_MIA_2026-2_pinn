@@ -199,8 +199,54 @@ Parámetros físicos heredados mediante VD3. Controles: $k_{eq}$ aritmético, ar
 
 \end{longtable}
 
-
 \end{landscape}
+
+\section{CATÁLOGO Y TRAZABILIDAD DE LOS 29 CASOS DE ESTUDIO}
+\label{sec:anexo-catalogo-29}
+
+La Tabla~\ref{tab:anexo-catalogo-29} presenta el catálogo completo de los 29 casos auditados en \texttt{PINN\_V4}, indicando su grupo metodológico, configuración física, fuente primaria de referencia y temperatura máxima convergente en FEM~$P_2$ (Etapa~0).
+
+\begingroup\scriptsize\setlength{\tabcolsep}{3pt}
+\begin{longtable}{r L{3.6cm} C{0.8cm} L{4.2cm} L{3.0cm} r}
+\caption[Catálogo trazable de los 29 casos de estudio]{Catálogo completo y trazabilidad bibliográfica de los 29 casos de estudio verificados en Etapa~0. Fuente: Elaboración propia a partir de \texttt{docs/trazabilidad\_29\_casos\_estudio.md}.}\label{tab:anexo-catalogo-29}\\
+\toprule
+\textbf{\#} & \textbf{ID del caso} & \textbf{Grp.} & \textbf{Descripción física} & \textbf{Fuente primaria} & \textbf{$\Tmax$ FEM~$P_2$} \\
+\midrule\endfirsthead
+\toprule
+\textbf{\#} & \textbf{ID del caso} & \textbf{Grp.} & \textbf{Descripción física} & \textbf{Fuente primaria} & \textbf{$\Tmax$ FEM~$P_2$} \\
+\midrule\endhead
+\bottomrule\endfoot
+1 & \texttt{annulus} & A & Corona cilíndrica exacta & CIGRÉ TB 963 (2025) & 49,579\;$^\circ$C (L2) \\
+2 & \texttt{mms\_constant} & A & MMS $k=1{,}0$ constante & Carslaw \& Jaeger (1959) & 49,996\;$^\circ$C (L1) \\
+3 & \texttt{mms\_sine} & A & MMS Poisson senoidal & Kakaç et al. (2018) & 49,996\;$^\circ$C (L1) \\
+4 & \texttt{mms\_variable} & A & MMS $k(x)=1+x$ gradual & Kakaç et al. (2018) & 49,996\;$^\circ$C (L1) \\
+5 & \texttt{mms\_smooth\_2d} & A & MMS $k(x,y)$ periódico 2D & Patankar (1980) & 49,996\;$^\circ$C (L1) \\
+6 & \texttt{mms\_high\_contrast} & A & MMS exponencial $10\times$ & Wang et al. (2008) & 49,996\;$^\circ$C (L1) \\
+7 & \texttt{mms\_interface} & A & MMS interfaz vertical $4\times$ & Hu et al. (2022) & 32,500\;$^\circ$C (L2) \\
+8 & \texttt{mms\_layered\_y} & A & MMS estratos horizontales $4\times$ & Carslaw \& Jaeger (1959) & 32,500\;$^\circ$C (L3) \\
+9 & \texttt{mms\_robin} & A & MMS contorno Robin superior & Hahn \& Özışık (2012) & 35,000\;$^\circ$C (L1) \\
+10 & \texttt{cable\_disk} & B & Conductor disco en suelo $2\times 2$ m & Neher \& McGrath (1957) & 138,972\;$^\circ$C (L5) \\
+11 & \texttt{two\_layer\_slab} & B & Losa bicapa + disco + Robin & Kakaç et al. (2018) & 99,105\;$^\circ$C (L4) \\
+12 & \texttt{tabla\_heterogenea\_demo} & B & Tablas 1D/2D + \texttt{piecewise} & Oladunjoye et al. (2012) & 62,906\;$^\circ$C (L3) \\
+13 & \texttt{aras\_single} & C & Cable 154 kV único & Aras et al. (2005) & 63,084\;$^\circ$C (L4) \\
+14 & \texttt{aras\_flat} & C & 3 cables 154 kV planos & Aras et al. (2005) & 50,042\;$^\circ$C (L3) \\
+15 & \texttt{kim\_2024\_thermal\_original} & D & Zanja 6 cables dominio $91\times 45{,}5$ m & Kim et al. (2025) & 56,453\;$^\circ$C (L1) \\
+16 & \texttt{kim\_sand} & D & Zanja 6 cables en arena ($8\times 4$ m) & Kim et al. (2025) & 49,738\;$^\circ$C (L1) \\
+17 & \texttt{kim\_pac} & D & Zanja 6 cables + relleno PAC & Kim et al. (2025) & 47,811\;$^\circ$C (L1) \\
+18 & \texttt{kim\_layered} & D & Zanja 6 cables + 3 estratos + PAC & Kim et al. (2025) & 46,473\;$^\circ$C (L1) \\
+19 & \texttt{kim\_v5\_summer} & D & Zanja 6 cables escenario julio Robin & Kim et al. (2025) & 49,189\;$^\circ$C (L1) \\
+20 & \texttt{xlpe\_single} & E & XLPE MV base suelo homogéneo & IEC 60502-2 / IEC 60287 & 36,854\;$^\circ$C (L3) \\
+21 & \texttt{xlpe\_discrete\_layers} & E & XLPE + 2 estratos discretos & Al-Dulaimi et al. (2024) & 37,373\;$^\circ$C (L3) \\
+22 & \texttt{xlpe\_backfill} & E & XLPE + relleno térmico $k_p=2{,}0$ & Ocłoń et al. (2015) & 33,513\;$^\circ$C (L2) \\
+23 & \texttt{xlpe\_dry\_near} & E & XLPE + zona seca cercana $k_p=0{,}5$ & Khumalo et al. (2025) & 42,872\;$^\circ$C (L3) \\
+24 & \texttt{xlpe\_dry\_far} & E & XLPE + zona seca desplazada & Khumalo et al. (2025) & 36,891\;$^\circ$C (L3) \\
+25 & \texttt{xlpe\_dry\_large} & E & XLPE + zona seca extensa $1\times 1$ m & Khumalo et al. (2025) & 44,856\;$^\circ$C (L3) \\
+26 & \texttt{coaxial\_bc\_dirichlet} & E & Control coaxial Dirichlet $20\;^\circ$C & Carslaw \& Jaeger (1959) & 32,135\;$^\circ$C (L2) \\
+27 & \texttt{coaxial\_robin} & E & Control coaxial Robin ($h=15$) & Hahn \& Özışık (2012) & 33,020\;$^\circ$C (L2) \\
+28 & \texttt{symmetric\_full} & E & Control simetría dominio completo & Aras et al. (2005) & 38,049\;$^\circ$C (L3) \\
+29 & \texttt{symmetric\_half} & E & Control simetría medio dominio $q_n=0$ & Aras et al. (2005) & 38,049\;$^\circ$C (L3) \\
+\end{longtable}
+\endgroup
 
 \section{TRAZABILIDAD OBJETIVO--MÉTODO--PROCEDIMIENTO--EVIDENCIA}
 \label{sec:anexo-trazabilidad}
@@ -211,14 +257,15 @@ La Tabla~\ref{tab:anexo-trazabilidad} sintetiza la trazabilidad integral de la i
 \centering
 \caption[Matriz de trazabilidad objetivo--método--evidencia]{Matriz de trazabilidad entre objetivos, métodos, procedimientos, evidencia verificable y conclusiones. Fuente: Elaboración propia.}
 \label{tab:anexo-trazabilidad}
-\begin{tabularx}{\textwidth}{L{1.4cm} L{3.0cm} L{3.0cm} L{3.8cm} L{3.5cm}}
+\scriptsize
+\begin{tabularx}{\textwidth}{L{1.2cm} L{3.1cm} L{2.8cm} L{4.3cm} L{2.8cm}}
 \toprule
-\textbf{Objetivo} & \textbf{Método / Etapa} & \textbf{Procedimiento} & \textbf{Evidencia verificable} & \textbf{Conclusión} \\
+\textbf{Obj.} & \textbf{Método / Etapa} & \textbf{Procedimiento} & \textbf{Evidencia verificable} & \textbf{Conclusión} \\
 \midrule
-OE1 & Formulación 2D heterogénea + MMS & Procedimientos 1 y 2 & $9/9$ MMS verificados ($\mathrm{NRMSE} \le 0{,}0469\pct$) & Conclusión 2 \\
-OE2 & Independencia FEM~$P_2$ ($4\times$) + ablación energética & Procedimientos 2 y 3 & $29/29$ casos FEM convergidos; balance $<0{,}5\pct$ con \texttt{energy=100.0} & Conclusión 2 \\
-OE3 & Embudo multifidelidad Etapas 1--3 ($435$ corridas) & Procedimiento 3 & $435/435$ corridas sin divergencias; \texttt{M0R} ($35{,}75$), \texttt{CUSP\_EXACT} ($32{,}2\pct$ \texttt{STRICT}) & Conclusión 3 \\
-OE4 & Ampacidad acoplada directa, inversa $(\theta,I)$ y paramétrica & Procedimiento 4 & Error $I^*$ de $+1{,}57\pct$ (inversa) y $+1{,}69\pct$ (paramétrica, $11{,}09\;\si{\milli\second}$) vs. FEM~$P_2$ & Conclusión 4 \\
+OE1 & Contrato \texttt{pinn-v4-problem-1} y matriz req.--prueba & Procedimientos 1 y 2 & $100\,\pct{}$ de cobertura ($8/8$ req.) y $44/44$ pruebas \texttt{pytest} & Conclusión 2 \\
+OE2 & Etapa~0 FEM~$P_2$ ($4\times$) + embudo Etapas 1--4B & Procedimientos 2 y 3 & $29/29$ FEM convergidas; $1\,014$ corridas PINN con $0$ divergencias & Conclusión 3 \\
+OE3 & Pares controlados heterogéneo vs. $k_{eq}$ a potencia fija & Procedimiento 3 + \texttt{iec60287.py} & $\Delta\Tmax=+5{,}98\;\si{\kelvin}$ (cercana vs. lejana); $+8{,}00\;\si{\kelvin}$ extensa & Conclusión 4 \\
+OE4 & Ampacidad acoplada PINN vs. \texttt{IEC 60287} ($k_{eq}$, $k_{\mathrm{harm}}$) & Procedimiento 4 + \texttt{iec60287.py} & Sobreestimación $k_{eq}$ de $12{,}77\text{--}15{,}24\,\pct{}$; PINN inversa $+1{,}57\,\pct{}$ & Conclusión 5 \\
 \bottomrule
 \end{tabularx}
 \end{table}
@@ -226,9 +273,9 @@ OE4 & Ampacidad acoplada directa, inversa $(\theta,I)$ y paramétrica & Procedim
 \section{PROTOCOLO REPRODUCIBLE DE SOFTWARE Y CONFIGURACIONES ÓPTIMAS}
 \label{sec:anexo-protocolo}
 
-El artefacto \texttt{PINN\_V4} se distribuye como paquete Python modular (\texttt{src/pinn\_thermal/}) acompañado de pruebas automatizadas (\texttt{pytest}, $41$ pruebas de regresión e integración aprobadas) y dos juegos de cuadernos reproducibles:
+El artefacto \texttt{PINN\_V4} se distribuye como paquete Python modular (\texttt{src/pinn\_thermal/}) acompañado de pruebas automatizadas (\texttt{pytest}, $44$ pruebas aprobadas, incluyendo \texttt{test\_iec60287.py}) y dos juegos de cuadernos reproducibles:
 \begin{itemize}
-  \item \textbf{Campaña experimental (\texttt{notebooks\_campaign/00\_--05\_}):} ejecuta en secuencia el estudio de independencia de malla FEM~$P_2$ (\texttt{00\_}), prueba de humo de 10 arquitecturas (\texttt{01\_}), ablación energética y selección sistemática (\texttt{02\_}), sensibilidades secuenciales y campaña multicaso de 435 corridas (\texttt{03\_}), campaña adaptativa/larga (\texttt{04\_}) y clasificación consolidada (\texttt{05\_}).
+  \item \textbf{Campaña experimental (\texttt{notebooks\_campaign/00\_--05\_}):} ejecuta en secuencia la independencia de malla FEM~$P_2$ (\texttt{00\_}), prueba de humo de 10 arquitecturas (\texttt{01\_}), ablación energética y selección sistemática (\texttt{02\_}), sensibilidades y campaña multicaso de 435 corridas (\texttt{03\_}), campaña adaptativa 4A y corridas largas 4B (\texttt{04\_}) y clasificación consolidada (\texttt{05\_}).
   \item \textbf{Casos curados y ampacidad (\texttt{notebooks/04\_} y \texttt{04A\_}):} ejecuta la auditoría regional y de interfaces sobre \texttt{xlpe\_discrete\_layers} con \texttt{M1\_EXACT} multi-estrato y compara los métodos de ampacidad acoplada (Newton-FD, PINN inversa $(\theta,I)$ y PINN paramétrica $T(x,y;I)$).
 \end{itemize}
 

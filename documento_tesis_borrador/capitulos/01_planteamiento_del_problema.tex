@@ -417,7 +417,7 @@ Los objetivos específicos siguen una secuencia de construcción y evaluación: 
 
 \textbf{Indicador:} cobertura del 100\,\pct{} de los requisitos críticos identificados y trazabilidad requisito--prueba.
 
-\item Construir y verificar el artefacto a partir de la especificación trazable y de un conjunto de soluciones analíticas o manufacturadas, benchmarks FEM con convergencia y casos publicados, clasificando su estado de aceptación según la exactitud, la consistencia física y la robustez entre ejecuciones.
+\item Construir el artefacto, formulando ansätze PINN físico-híbridos especializados para interfaces multicapa y seleccionando sistemáticamente las configuraciones de mejor desempeño físico, y verificarlo frente a un conjunto de soluciones analíticas o manufacturadas, benchmarks FEM con convergencia y casos publicados, clasificando su estado de aceptación según la exactitud, la consistencia física y la robustez entre ejecuciones.
 
 \textbf{Indicador:} requisito mínimo de aceptación $E_T<\SI{0.10}{\kelvin}$, NRMSE menor que 0,50\,\pct{} y desequilibrio energético $\leq 1{,}0\,\pct{}$, y meta estricta de campaña ($E_T<\SI{0.05}{\kelvin}$, NRMSE menor que 0,25\,\pct{} y desequilibrio $<0{,}5\,\pct{}$) por semilla de confirmación, donde $E_T=|T_{\max}^{\mathrm{PINN}}-T_{\max}^{\mathrm{ref}}|$ y NRMSE es el error cuadrático medio normalizado del campo.
 
@@ -994,7 +994,7 @@ k_{eq}=\frac{\sum_{m\in\Omega_{\mathrm{zanja}}} A_m k_m}{\sum_{m\in\Omega_{\math
 \end{formula}
 
 
-Este valor se calcula antes de resolver los campos y no se ajusta para igualar temperaturas ni ampacidades. Conserva la media espacial de la conductividad, pero no garantiza una resistencia térmica equivalente; por eso, como análisis de sensibilidad identificado por separado, se complementa con la media armónica (cota inferior de Wiener) y la conductividad de diseño normativa \parencites{iec60287}{ieee442}{farouki1981thermal}{devries1966thermal}{enescu2021}.
+Este valor se calcula antes de resolver los campos y no se ajusta para igualar temperaturas ni ampacidades. Conserva la media espacial de la conductividad, pero no garantiza una resistencia térmica equivalente; por eso, el artefacto implementa el solucionador normativo \texttt{IEC60287Solver} (\textcite{iec60287}) acoplado a $k_{eq}$ y, como análisis de sensibilidad separado, a la media armónica $k_{\mathrm{harm}}$ (cota inferior de Wiener) \parencites{iec60287}{ieee442}{farouki1981thermal}{devries1966thermal}{enescu2021}.
 
 
 \subsection{TÉCNICAS E INSTRUMENTOS DE DATOS}

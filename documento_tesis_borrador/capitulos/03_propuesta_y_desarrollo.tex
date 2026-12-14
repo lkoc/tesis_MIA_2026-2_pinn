@@ -1,12 +1,12 @@
 \chapter{PROPUESTA Y DESARROLLO DE LA SOLUCIÓN}
 \label{cap:propuesta}
 
-El presente capítulo desarrolla el artefacto computacional \texttt{PINN\_V4} (\texttt{pinn\_thermal}) desde su diseño e implementación hasta la evaluación experimental completa sobre el catálogo de 29 casos auditados, la estimación de ampacidad acoplada y la discusión crítica frente a la literatura.
+El presente capítulo desarrolla el artefacto computacional \texttt{PINN\_V4} (\texttt{pinn\_thermal}) desde su diseño modular hasta su evaluación experimental trazable, organizada estrictamente en correspondencia con los cuatro objetivos específicos (\textbf{OE1} a \textbf{OE4}), seguida de la discusión crítica frente a la literatura y el análisis de impacto.
 
 \section{PRESENTACIÓN DE LA PROPUESTA DE SOLUCIÓN}
 \label{sec:presentacion-propuesta}
 
-La solución propuesta consiste en una plataforma computacional modular orientada a objetos en Python/PyTorch denominada \texttt{PINN\_V4}, diseñada bajo el paradigma de Ciencia del Diseño (DSR) para resolver la conducción de calor estacionaria bidimensional en cables eléctricos enterrados con entorno térmico heterogéneo y determinar su corriente máxima admisible (ampacidad). A diferencia de implementaciones acopladas a una única geometría, el artefacto separa explícitamente el contrato físico declarativo (\texttt{pinn-v4-problem-1} en formato JSON) del motor de referencia numérica FEM~$P_2$ (\texttt{FEniCSx}/\texttt{Gmsh}), del objetivo físico (\texttt{PhysicsObjective}), del catálogo de diez familias arquitectónicas PINN (\texttt{models/}), del entrenador híbrido (\texttt{trainer.py}) y del solucionador electrotérmico de ampacidad (\texttt{ampacity.py}).
+La solución propuesta consiste en una plataforma computacional modular orientada a objetos en Python/PyTorch denominada \texttt{PINN\_V4}, diseñada bajo el paradigma de Ciencia del Diseño (DSR) para resolver la conducción de calor estacionaria bidimensional en cables eléctricos enterrados con entorno térmico heterogéneo y determinar su corriente máxima admisible (ampacidad). El artefacto separa explícitamente el contrato físico declarativo (\texttt{pinn-v4-problem-1} en JSON) del motor de referencia FEM~$P_2$ (\texttt{FEniCSx}/\texttt{Gmsh}), del comparador normativo \texttt{IEC 60287}, del objetivo físico (\texttt{PhysicsObjective}), del catálogo de diez familias arquitectónicas PINN (\texttt{models/}), del entrenador híbrido (\texttt{trainer.py}) y del solucionador electrotérmico de ampacidad (\texttt{ampacity.py}).
 
 \section{DESARROLLO DE LA PROPUESTA DE SOLUCIÓN}
 \label{sec:desarrollo-propuesta}
@@ -14,111 +14,119 @@ La solución propuesta consiste en una plataforma computacional modular orientad
 \subsection{ARQUITECTURA MODULAR Y CONTRATO FÍSICO}
 \label{subsec:arquitectura-modular}
 
-Cada problema se define mediante un archivo JSON validado por esquema (\texttt{schema.py}) que especifica el dominio rectangular, las regiones con prioridad de superposición (\texttt{soil}, \texttt{material}, \texttt{conductor}), las conductividades térmicas $k(x,y)$, las fuentes volumétricas $Q(x,y)$ y las condiciones de contorno de Dirichlet, Neumann o Robin. Esta separación garantiza que los 29 casos del catálogo sean procesados de forma uniforme tanto por el generador de mallas FEM~$P_2$ como por las diez arquitecturas PINN.
+Cada problema se define mediante un archivo JSON validado por esquema (\texttt{schema.py}) que especifica el dominio rectangular, las regiones con prioridad de superposición (\texttt{soil}, \texttt{material}, \texttt{conductor}), las conductividades térmicas $k(x,y)$, las fuentes volumétricas $Q(x,y)$ y las condiciones de contorno de Dirichlet, Neumann o Robin. Esta separación garantiza que los 29 casos del catálogo sean procesados de forma uniforme por FEM~$P_2$, por el solucionador analítico \texttt{IEC 60287} y por todas las configuraciones PINN.
 
-\subsection{IMPLEMENTACIÓN DE ARQUITECTURAS Y PROPUESTAS FÍSICO-HÍBRIDAS}
+\subsection{FORMULACIONES PINN Y ANSÄTZE FÍSICO-HÍBRIDOS ESPECIALIZADOS}
 \label{subsec:implementacion-arquitecturas}
 
-El núcleo experimental implementa diez familias principales (con dieciocho variantes registradas en código), distinguiendo tres niveles de aporte:
+El núcleo experimental implementa diez familias principales (dieciocho variantes registradas), distinguiendo tres niveles de aporte:
 \begin{enumerate}
-  \item \textbf{Arquitecturas fieles a sus artículos fundacionales:} \texttt{M0} (MLP estándar, \textcite{raissi2019}), \texttt{M1} (descomposición por subdominios tipo XPINN/cPINN, \textcite{jagtap2020xpinn}; \textcite{hu2022dcsnn}), \texttt{DCSNN} (embebido discontinuo por subdominio) y \texttt{CUSP} (rasgos de distancia firmada $|\phi|$, \textcite{tseng2023cusp}).
-  \item \textbf{Variantes afinadas para régimen multiescala:} \texttt{M0R} (características de Fourier, bloques residuales y coordenadas polares locales), \texttt{M2} (ansatz singular logarítmico y dipolo angular $1/r$) y \texttt{FBPINN} (partición de unidad multiescala log-radial con ventana aditiva \texttt{trench\_zoom}, \textcite{moseley2023fbpinn}; \textcite{dolean2024multilevel}).
-  \item \textbf{Propuestas físico-híbridas originales para cables enterrados:} \texttt{CUSPR} (fusión de cúspides localizadas con coordenadas radiales y backbone residual Fourier), \texttt{CUSP\_EXACT} (imposición dura del contorno mediante función de distancia ADF y cúspide localizada en interfaces) y \texttt{M1\_EXACT} multi-estrato (extensión analítica que combina subdominios, solución fundamental con término de imágenes de Carslaw--Jaeger respecto de la superficie del suelo, cúspides 2D localizadas en interfaces cable--suelo y continuidad exacta entre estratos).
+  \item \textbf{Arquitecturas fieles a sus artículos fundacionales:} \texttt{M0} (\textcite{raissi2019}), \texttt{M1} (subdominios tipo XPINN/cPINN, \textcite{jagtap2020xpinn}; \textcite{hu2022dcsnn}), \texttt{DCSNN} (embebido discontinuo por subdominio) y \texttt{CUSP} (rasgos de distancia firmada $|\phi|$, \textcite{tseng2023cusp}).
+  \item \textbf{Variantes adaptadas al régimen multiescala:} \texttt{M0R} (características de Fourier, bloques residuales y coordenadas polares locales), \texttt{M2} (ansatz singular logarítmico y dipolo angular $1/r$) y \texttt{FBPINN} (partición de unidad multiescala log-radial con ventana aditiva \texttt{trench\_zoom}, \textcite{moseley2023fbpinn}; \textcite{dolean2024multilevel}).
+  \item \textbf{Formulaciones físico-híbridas especializadas para cables enterrados multicapa en suelos heterogéneos:} \texttt{CUSPR} (fusión de cúspides localizadas con coordenadas radiales y base analítica multicapa), \texttt{CUSP\_EXACT} (imposición dura del contorno mediante función de distancia ADF y cúspide localizada en interfaces) y \texttt{M1\_EXACT} multi-estrato (combinación de trazas armónicas Sobolev en capas del cable, potencial de imágenes térmicas de Carslaw--Jaeger entre estratos de suelo y cúspides planas unilaterales 2D localizadas).
 \end{enumerate}
 
-Adicionalmente, el objetivo físico (\texttt{PhysicsObjective}) incorpora tres mejoras numéricas inspiradas en FEM que conservan la formulación fuerte sin incrementar el número de arquitecturas: coordenadas conformes/log-polares de zanja, cuadratura ponderada por área de Voronoi/Jacobiano con atenuación de singularidades de esquina $d_{\mathrm{esquina}}^{\beta}$ ($\beta=1{,}0$), y precondicionamiento natural \texttt{ENGD} amortiguado con región de confianza (\textcite{mueller2023engd}).
+Adicionalmente, \texttt{PhysicsObjective} incorpora tres mejoras numéricas inspiradas en FEM que conservan la formulación fuerte sin incrementar el catálogo de arquitecturas: coordenadas conformes/log-polares de zanja, cuadratura ponderada por área de Voronoi/Jacobiano con atenuación de esquinas $d_{\mathrm{esquina}}^{\beta}$ ($\beta=1{,}0$), y precondicionamiento natural \texttt{ENGD} amortiguado con región de confianza (\textcite{mueller2023engd}).
 
 \subsection{DIAGNÓSTICO Y CORRECCIÓN DE PATOLOGÍAS NUMÉRICAS}
 \label{subsec:patologias-numericas}
 
-Durante las pruebas unitarias y de humo sobre geometrías multicapa se identificaron y resolvieron cinco patologías críticas:
-\begin{enumerate}
-  \item \textbf{Singularidad $0/0$ multicable en \texttt{CUSP}/\texttt{CUSP\_EXACT}:} reemplazada por una suma regularizada de pesos de distancia ($\psi + \sum p_d$) que elimina valores \texttt{NaN} en arreglos trifásicos.
-  \item \textbf{Inestabilidad de \texttt{trench\_zoom} en \texttt{FBPINN}:} convertida en corrección aditiva de nivel fino inicializada cerca de cero, eliminando divergencias tempranas.
-  \item \textbf{Falsos positivos de \texttt{DivergenceGuard}:} calibrado el umbral \texttt{max\_loss} durante \texttt{warmup\_steps} para no abortar descensos válidos en casos de alto gradiente inicial.
-  \item \textbf{Cuadratura uniforme de flujo en superficies:} fijado \texttt{focus\_surfaces=False} para preservar la integral exacta del balance energético en fronteras e interfaces, corrigiendo la partición de muestreo en \texttt{\_surface\_clouds}.
-  \item \textbf{Estancamiento de gradiente en \texttt{float32}:} implementado el protocolo de precisión mixta (\texttt{dtype="float32"} en exploración Adam/NAdam/Muon y \texttt{lbfgs\_dtype="float64"} en el pulido cuasi-Newton L-BFGS con búsqueda lineal Strong Wolfe), permitiendo superar el piso de precisión numérica en contrastes térmicos de $10^3{:}1$ (cobre $k=400$ frente a XLPE $k=0{,}286\;\si{\watt\per(\meter\cdot\kelvin)}$).
-\end{enumerate}
+Durante el desarrollo se resolvieron cinco patologías críticas: (1) eliminación de la singularidad $0/0$ multicable en \texttt{CUSP}/\texttt{CUSPR} mediante suma regularizada ($\psi + \sum p_d \ge 1$); (2) estabilización aditiva de \texttt{trench\_zoom} en \texttt{FBPINN}; (3) calibración de \texttt{DivergenceGuard} durante \texttt{warmup\_steps}; (4) fijación de \texttt{focus\_surfaces=False} para preservar la cuadratura uniforme del flujo de Fourier en superficies; y (5) protocolo de precisión mixta (\texttt{dtype="float32"} en Adam/NAdam seguido de \texttt{lbfgs\_dtype="float64"} en L-BFGS Strong Wolfe) para superar el piso de estancamiento en contrastes de $10^3{:}1$.
 
-\subsection{PARALELISMO Y SOLUCIONADOR DE AMPACIDAD ACOPLADA}
+\subsection{PARALELISMO, SOLUCIONADOR DE AMPACIDAD Y NORMA IEC 60287}
 \label{subsec:paralelismo-ampacidad}
 
-Para ejecutar campañas masivas en CPU multiproceso sin sobre-suscripción de hilos, el módulo \texttt{parallel.py} implementa un esquema jerárquico (\texttt{ParallelRunner}) que aísla \texttt{OMP\_NUM\_THREADS} y \texttt{MKL\_NUM\_THREADS} por subproceso. Por su parte, el módulo \texttt{ampacity.py} resuelve la condición $\Tmax(I^*)=T_{\lim}$ acoplando la resistencia eléctrica dependiente de la temperatura media del conductor $R(\bar{T}) = R_{20}[1+\alpha_{20}(\bar{T}-20)]$ mediante tres estrategias: (a) lazo externo Newton-Raphson por diferencias finitas (\texttt{solve\_with\_pinn}), (b) modo inverso conjunto $(\theta, I)$ mediante escalamiento diferenciable de la fuente Joule (\texttt{solve\_inverse\_pinn}), y (c) modelo sustituto paramétrico 3D $T(x,y;I)$ evaluable en milisegundos.
+El módulo \texttt{parallel.py} (\texttt{ParallelRunner}) ejecuta campañas en CPU multiproceso aislando \texttt{OMP\_NUM\_THREADS} y \texttt{MKL\_NUM\_THREADS} por subproceso. El módulo \texttt{ampacity.py} resuelve $\Tmax(I^*)=T_{\lim}$ acoplado a $R(\bar{T}) = R_{20}[1+\alpha_{20}(\bar{T}-20)]$ mediante tres estrategias: lazo externo Newton-FD (\texttt{solve\_with\_pinn}), modo inverso conjunto $(\theta, I)$ (\texttt{solve\_inverse\_pinn}) y sustituto paramétrico 3D $T(x,y;I)$. Finalmente, el módulo \texttt{iec60287.py} (\texttt{IEC60287Solver}) implementa las resistencias internas por capas, la fórmula de imágenes de Kennelly ($T_4$) y el calentamiento mutuo conforme a \textcite{iec60287}, junto con el cálculo de la conductividad equivalente por área $k_{eq}$ y armónica $k_{\mathrm{harm}}$ en $\Omega_{\mathrm{zanja}}$ para los pares de \textbf{OE3} y \textbf{OE4}.
 
 \section{ANÁLISIS DE LOS DATOS Y RESULTADOS}
 \label{sec:analisis-resultados}
 
-\subsection{ETAPA 0: VERIFICACIÓN ANALÍTICA E INDEPENDENCIA DE MALLA FEM $P_2$}
-\label{subsec:resultados-etapa0}
+\subsection{VERIFICACIÓN DE LA ESPECIFICACIÓN FÍSICA Y COBERTURA REQUISITO--PRUEBA (OE1)}
+\label{subsec:resultados-oe1}
 
-La Etapa 0 verificó la exactitud de la referencia numérica FEM~$P_2$ antes de evaluar cualquier red neuronal. En la auditoría de soluciones manufacturadas (MMS), los 9 casos analíticos alcanzaron errores de nivel de máquina ($\mathrm{NRMSE}$ entre $0{,}0001\pct$ y $0{,}0469\pct$). En el estudio automatizado de independencia de malla sobre los 29 casos del catálogo con razón nominal de refinamiento $r_{\mathrm{nom}}=1{,}65$, **29/29 casos convergieron** bajo el criterio estricto de margen metrológico $4\times$ ($\mathrm{NRMSE}_{\mathrm{par}} < 0{,}0625\pct$ y $|\Delta\Tmax|_{\mathrm{par}} < 0{,}0125\;\si{\kelvin}$). La distribución de niveles retenidos fue \texttt{L1: 11}, \texttt{L2: 5}, \texttt{L3: 10}, \texttt{L4: 2} y \texttt{L5: 1}, alcanzando \texttt{cable\_disk} en \texttt{L5} un total de $406\,089$ grados de libertad con $\mathrm{GCI}_{\mathrm{coarse}}=0{,}0345\;\si{\kelvin}$. La validación externa del caso \texttt{annulus} frente a la solución analítica y CIGRÉ~TB~963 arrojó $0{,}0103\pct$ en NRMSE y $0{,}0092\;\si{\kelvin}$ en $\Tmax$, mientras que la prueba de simetría entre \texttt{symmetric\_full} y \texttt{symmetric\_half} mostró $|\Delta\Tmax|=0{,}0000\;\si{\kelvin}$. Las trayectorias de convergencia y los índices GCI se detallan en el Capítulo~\ref{cap:planteamiento} (Figuras~\ref{fig:convergencia-malla-fem} y~\ref{fig:gci-orden-fem}).
+Para satisfacer \textbf{OE1} (\texttt{VD1}), se formalizó el contrato \texttt{pinn-v4-problem-1} y se verificó su cobertura sobre los 29 casos del catálogo y 44 pruebas automatizadas (\texttt{pytest}). La Tabla~\ref{tab:oe1-requisitos} demuestra una cobertura del $100\,\pct{}$ de los requisitos críticos identificados, confirmando la proposición \textbf{HE1}.
 
-\subsection{ETAPAS 1 Y 2: PRUEBA DE HUMO, ABLACIÓN ENERGÉTICA Y SELECCIÓN SISTEMÁTICA}
-\label{subsec:resultados-etapa1-2}
+\input{tablas/pinnv4_oe1_requisitos.tex}
 
-En la Etapa 1 (prueba de humo sobre 4 casos representativos $\times$ 10 arquitecturas, 40 corridas con presupuesto de $1200$ pasos Adam + $25$ L-BFGS), todas las arquitecturas completaron la ejecución (`40/40`, $0$ divergencias tras las correcciones estructurales de \texttt{CUSP} y \texttt{FBPINN}). Como se observa en la Figura~\ref{fig:stage1-ranking}, las arquitecturas con descomposición o rasgos multiescala lideraron el puntaje multicriterio \texttt{Score\_total}.
+\subsection{CONSTRUCCIÓN, SELECCIÓN SISTEMÁTICA Y VERIFICACIÓN DEL ARTEFACTO (OE2)}
+\label{subsec:resultados-oe2}
+
+En cumplimiento de \textbf{OE2} (\texttt{VD2}), el artefacto atravesó un protocolo en embudo de cuatro etapas cerradas con **$1\,014$ ejecuciones principales de campaña y $0$ divergencias**:
+\begin{enumerate}
+  \item \textbf{Etapa 0 (referencia FEM~$P_2$ y MMS):} $9/9$ casos analíticos MMS verificados ($\mathrm{NRMSE} \in [0{,}0001\pct, 0{,}0469\pct]$) y **$29/29$ casos convergidos en independencia de malla FEM~$P_2$** bajo margen $4\times$ ($\mathrm{NRMSE}_{\mathrm{par}} < 0{,}0625\pct$, $|\Delta\Tmax|_{\mathrm{par}} < 0{,}0125\;\si{\kelvin}$; Figuras~\ref{fig:convergencia-malla-fem} y~\ref{fig:gci-orden-fem}).
+  \item \textbf{Etapas 1 y 2 (humo y ablación energética):} En Etapa~1 ($40/40$ corridas sin divergencias, Figura~\ref{fig:stage1-ranking}) y Etapa~2 ($80/80$ corridas, $4000$ Adam + $200$ L-BFGS, Figuras~\ref{fig:stage2-breakdown} y~\ref{fig:stage2-pareto}), se demostró que activar el balance energético (\texttt{energy=100.0}) abate el desbalance global de $30\text{--}100\pct$ a $<0{,}5\pct$, promoviendo por selección física sistemática a \texttt{M0R} ($7{,}06$), \texttt{DCSNN} ($10{,}18$), \texttt{M2} ($13{,}35$), \texttt{CUSP\_EXACT} ($16{,}42$) y \texttt{M1} ($17{,}15$).
+  \item \textbf{Etapa 3 (sensibilidades y campaña multicaso de 435 corridas):} Tras siete barridos de sensibilidad (Figura~\ref{fig:stage3-sensitivity}), las cinco arquitecturas promovidas completaron **$435/435$ corridas** ($29$ casos $\times$ $5$ arq. $\times$ $3$ semillas, Tabla~\ref{tab:stage3-ranking}, Figuras~\ref{fig:stage3-breakdown} y~\ref{fig:stage3-pareto}), liderando \texttt{M0R} en puntaje global ($35{,}75$) y \texttt{CUSP\_EXACT} en tasa \texttt{STRICT} ($32{,}2\pct$).
+  \item \textbf{Etapa 4 completa (adaptativa 4A y corridas largas 4B):} La Etapa~4A completó **$435/435$ corridas** con presupuesto adaptativo ($1500$ Adam + $150$ L-BFGS) y la Etapa~4B completó **$24/24$ corridas largas** ($8000$ Adam + $100$ L-BFGS) sobre los tres finalistas del ranking acumulado integrado (\texttt{M0R}, \texttt{M1}, \texttt{DCSNN}), nuevamente con **$0$ divergencias** (Tabla~\ref{tab:stage4-ranking}, Figuras~\ref{fig:stage4-ranking} y~\ref{fig:stage4-pareto}). En \texttt{4B}, \texttt{M0R} consolidó el primer lugar ($\mathrm{Score}=29{,}31$, $|\Delta\Tmax|_{\text{fís}}=1{,}727\;\si{\kelvin}$).
+\end{enumerate}
 
 \begin{figure}[htbp]
   \centering
-  \includegraphics[width=0.92\textwidth]{campana/stage1_preliminary_ranking.png}
-  \caption[Ranking preliminar multicriterio de Etapa 1]{Ranking preliminar \texttt{Score\_total} de la Etapa 1 sobre 40 corridas sin divergencias. Fuente: Elaboración propia a partir de \texttt{stage1\_preliminary\_ranking.json}.}
+  \includegraphics[width=0.90\textwidth]{campana/stage1_preliminary_ranking.png}
+  \caption[Ranking preliminar multicriterio de Etapa 1]{Ranking preliminar \texttt{Score\_total} de la Etapa 1 sobre 40 corridas sin divergencias. Fuente: Elaboración propia.}
   \label{fig:stage1-ranking}
 \end{figure}
 
-En la Etapa 2 (80 corridas sobre 4 casos $\times$ 10 arquitecturas $\times$ 2 modos energéticos con $4000$ pasos Adam + $200$ L-BFGS), se ejecutó la ablación controlada \texttt{with\_energy} (\texttt{energy=100.0}) frente a \texttt{no\_energy} (\texttt{energy=0.0}). Los resultados demostraron que omitir el término integral de balance energético dispara el desbalance térmico global a rangos de $30\pct\text{--}100\pct$, mientras que activarlo reduce dicho desbalance por debajo de $0{,}5\pct$ en las arquitecturas líderes. Mediante selección física sistemática (sin emplear el error respecto de FEM para elegir pesos), se promovieron las cinco arquitecturas de mejor desempeño integral hacia la Etapa 3 (Figura~\ref{fig:stage2-breakdown} y Figura~\ref{fig:stage2-pareto}): \texttt{M0R} ($\mathrm{Score}=7{,}06$, $50\pct$ \texttt{STRICT}), \texttt{DCSNN} ($10{,}18$, $25\pct$), \texttt{M2} ($13{,}35$), \texttt{CUSP\_EXACT} ($16{,}42$, $25\pct$) y \texttt{M1} ($17{,}15$).
-
 \begin{figure}[htbp]
   \centering
-  \includegraphics[width=0.92\textwidth]{campana/stage2_preliminary_ranking_breakdown.png}
+  \includegraphics[width=0.90\textwidth]{campana/stage2_preliminary_ranking_breakdown.png}
   \caption[Desglose del ranking de Etapa 2]{Desglose del puntaje multicriterio en Etapa 2 tras la ablación energética (\texttt{80/80} corridas). Fuente: Elaboración propia.}
   \label{fig:stage2-breakdown}
 \end{figure}
 
 \begin{figure}[htbp]
   \centering
-  \includegraphics[width=0.92\textwidth]{campana/stage2_preliminary_pareto_and_heatmap.png}
+  \includegraphics[width=0.90\textwidth]{campana/stage2_preliminary_pareto_and_heatmap.png}
   \caption[Frente de Pareto y mapa de calor en Etapa 2]{Frente de Pareto precisión--tiempo y mapa de calor por caso en la Etapa 2. Fuente: Elaboración propia.}
   \label{fig:stage2-pareto}
 \end{figure}
 
-\subsection{ETAPA 3: SENSIBILIDAD DE HIPERPARÁMETROS Y CAMPAÑA MULTICASO (435 CORRIDAS)}
-\label{subsec:resultados-etapa3}
-
-Antes de lanzar la campaña completa sobre los 29 casos, se ejecutaron siete barridos secuenciales de sensibilidad (\texttt{0\_descomposicion} hasta \texttt{3d\_lbfgs}, presupuesto $800$ Adam + $100$ L-BFGS) sobre cuatro casos pivote. El análisis contrafactual (Figura~\ref{fig:stage3-sensitivity}) confirmó que la combinación de \texttt{NAdam + LBFGS} favorece a \texttt{DCSNN}, \texttt{M0R} y \texttt{CUSP\_EXACT}, mientras que \texttt{Adam + LBFGS} mantiene mejor estabilidad en \texttt{M1}.
-
 \begin{figure}[htbp]
   \centering
-  \includegraphics[width=0.92\textwidth]{campana/campaign_stage3_sensitivity_ranking_impact.png}
+  \includegraphics[width=0.90\textwidth]{campana/campaign_stage3_sensitivity_ranking_impact.png}
   \caption[Impacto de sensibilidades en el ranking de Etapa 3]{Impacto contrafactual de las sensibilidades de hiperparámetros sobre el ranking multicriterio. Fuente: Elaboración propia.}
   \label{fig:stage3-sensitivity}
 \end{figure}
-
-Posteriormente, la campaña multicaso multi-semilla evaluó las **5 arquitecturas promovidas $\times$ 29 casos $\times$ 3 semillas = 435 corridas** ($1200$ Adam + $150$ L-BFGS), logrando **435/435 corridas completadas con 0 divergencias**. La Tabla~\ref{tab:stage3-ranking} resume el ranking oficial acumulado, y las Figuras~\ref{fig:stage3-breakdown} y~\ref{fig:stage3-pareto} muestran su desglose por criterio y familia de casos.
 
 \input{tablas/pinnv4_stage3_ranking.tex}
 
 \begin{figure}[htbp]
   \centering
-  \includegraphics[width=0.92\textwidth]{campana/stage3_preliminary_ranking_breakdown.png}
+  \includegraphics[width=0.90\textwidth]{campana/stage3_preliminary_ranking_breakdown.png}
   \caption[Desglose del ranking multicaso de Etapa 3]{Desglose del ranking oficial de Etapa 3 sobre 435 corridas (\texttt{29 casos} $\times$ \texttt{5 arq.} $\times$ \texttt{3 semillas}). Fuente: Elaboración propia.}
   \label{fig:stage3-breakdown}
 \end{figure}
 
 \begin{figure}[htbp]
   \centering
-  \includegraphics[width=0.92\textwidth]{campana/stage3_preliminary_pareto_and_heatmap.png}
+  \includegraphics[width=0.90\textwidth]{campana/stage3_preliminary_pareto_and_heatmap.png}
   \caption[Frente de Pareto y mapa de calor de Etapa 3]{Frente de Pareto y desempeño por caso en la campaña multicaso de Etapa 3. Fuente: Elaboración propia.}
   \label{fig:stage3-pareto}
 \end{figure}
 
-Destaca que \texttt{M0R} obtuvo el mejor puntaje global ($\mathrm{Score}=35{,}75$) con el menor tiempo total ($19\,843\;\si{\second}$), mientras que \texttt{CUSP\_EXACT} alcanzó la **mayor tasa de cumplimiento estricto (`STRICT`) con $32{,}2\pct$ (`28/87`)** y el menor error máximo físico ($12{,}668\;\si{\kelvin}$). En contraste, en las zanjas multiconductor extremas de 55 regiones (\texttt{kim\_layered}, \texttt{kim\_pac}, \texttt{kim\_sand}, \texttt{kim\_v5\_summer}), donde la razón de escalas supera $L/r_c > 10^3$, \texttt{M2} obtuvo los menores errores relativos ($|\Delta\Tmax| = 0{,}82\text{--}2{,}10\;\si{\kelvin}$) gracias a su ansatz singular $1/r$.
+\input{tablas/pinnv4_stage4_ranking.tex}
 
-Respecto a la Etapa 4 (campaña adaptativa de presupuesto extendido y corridas largas focalizadas), al cierre de este borrador la fase de exploración Adam se encuentra en ejecución activa ($250/435$ corridas con fase Adam completada y $0$ divergencias registradas en \texttt{stage4\_adaptive\_campaign}), por lo que el análisis concluyente de campaña masiva se sustenta en los 435 entrenamientos cerrados de Etapa 3 y en los casos curados de alta precisión descritos a continuación.
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.90\textwidth]{campana/stage4_preliminary_ranking_4a_4b.png}
+  \caption[Ranking consolidado de Etapas 4A y 4B]{Evolución del ranking integrado en Etapa 4A (435 corridas) y Etapa 4B (24 corridas largas). Fuente: Elaboración propia.}
+  \label{fig:stage4-ranking}
+\end{figure}
 
-\subsection{CASO CURADO MULTICAPA Y AMPACIDAD ACOPLADA (OE4)}
-\label{subsec:resultados-ampacidad}
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.90\textwidth]{campana/stage4_preliminary_pareto_and_heatmap.png}
+  \caption[Frente de Pareto y mapa de calor de Etapa 4]{Frente de Pareto y mapa de calor por familia en la Etapa 4 completa. Fuente: Elaboración propia.}
+  \label{fig:stage4-pareto}
+\end{figure}
 
-Para evaluar el cumplimiento del objetivo específico OE4 en un escenario representativo de cable XLPE enterrado en suelo de dos estratos (\texttt{xlpe\_discrete\_layers}, $I=270\;\si{\ampere}$, $W=14{,}07\;\si{\watt\per\meter}$, referencia FEM~$P_2$ \texttt{L3} con $\Tmax=37{,}373\;^\circ\si{\celsius}$), se entrenó la arquitectura físico-híbrida \texttt{M1\_EXACT} multi-estrato con término de imágenes de Carslaw--Jaeger y precisión mixta \texttt{float32 $\to$ float64} ($800$ Adam + $150$ L-BFGS, tiempo $341{,}54\;\si{\second}$). El modelo obtuvo $\Tmax=36{,}832\;^\circ\si{\celsius}$ ($|\Delta\Tmax|=0{,}541\;\si{\kelvin}$), $\mathrm{NRMSE}=0{,}986\pct$, **balance energético global de $0{,}006\pct$**, salto de temperatura exactamente nulo ($0{,}0\;\si{\kelvin}$) en las cinco interfaces y salto de flujo RMS entre $0{,}013\pct$ y $0{,}140\pct$ (Figura~\ref{fig:nb04-campo}).
+\subsection{EVALUACIÓN DE ESCENARIOS HETEROGÉNEOS Y EFECTO TÉRMICO PAREADO (OE3)}
+\label{subsec:resultados-oe3}
+
+En respuesta a \textbf{OE3} (\texttt{VD3}), la Tabla~\ref{tab:oe3-pareados} cuantifica el efecto térmico físico $\Delta\Tmax^{\mathrm{het-hom}}$ a pérdidas prescritas iguales frente al equivalente homogéneo $k_{eq}$ (\texttt{IEC 60287}). Los resultados confirman \textbf{HE3}: dos escenarios con prácticamente idéntica conductividad media en zanja ($k_{eq} \approx 0{,}963$) ---\texttt{xlpe\_dry\_near} y \texttt{xlpe\_dry\_far}--- difieren en $+5{,}98\;\si{\kelvin}$ debido a la proximidad de la zona seca al gradiente radial del conductor ($+6{,}02\;\si{\kelvin}$ vs. $+0{,}04\;\si{\kelvin}$ respecto de \texttt{xlpe\_single}). Asimismo, ampliar la zona seca (\texttt{xlpe\_dry\_large}) eleva $\Tmax$ en $+8{,}00\;\si{\kelvin}$, mientras que el relleno térmico (\texttt{xlpe\_backfill}) la reduce en $-3{,}34\;\si{\kelvin}$ y el relleno PAC en zanja multiconductor (\texttt{kim\_pac}) la reduce en $-1{,}93\;\si{\kelvin}$.
+
+\input{tablas/pinnv4_oe3_escenarios_pareados.tex}
+
+Complementariamente, en el caso curado de dos estratos discretos (\texttt{xlpe\_discrete\_layers}, $I=270\;\si{\ampere}$, FEM~$P_2$ $\Tmax=37{,}373\;^\circ\si{\celsius}$), la formulación \texttt{M1\_EXACT} multi-estrato con imágenes de Carslaw--Jaeger y precisión mixta \texttt{float32 $\to$ float64} ($800$ Adam + $150$ L-BFGS) alcanzó $\Tmax=36{,}832\;^\circ\si{\celsius}$, $\mathrm{NRMSE}=0{,}986\pct$, balance energético global de $0{,}006\pct$ y continuidad exacta ($0{,}0\;\si{\kelvin}$) en las cinco interfaces (Figura~\ref{fig:nb04-campo}).
 
 \begin{figure}[htbp]
   \centering
@@ -127,7 +135,10 @@ Para evaluar el cumplimiento del objetivo específico OE4 en un escenario repres
   \label{fig:nb04-campo}
 \end{figure}
 
-La Tabla~\ref{tab:nb04a-ampacidad} y la Figura~\ref{fig:nb04a-comparativa} presentan la comparación directa de los tres métodos PINN de estimación de ampacidad a $T_{\lim}=90{,}0\;^\circ\si{\celsius}$ frente a la referencia exacta FEM~$P_2$ \texttt{L3} ($I_{\mathrm{FEM}}^* = 471{,}49\;\si{\ampere}$, $W^* = 56{,}69\;\si{\watt\per\meter}$).
+\subsection{EXPEDIENTE COMPARATIVO DE AMPACIDAD HETEROGÉNEA VS. IEC 60287 (OE4)}
+\label{subsec:resultados-oe4}
+
+Para cumplir \textbf{OE4} (\texttt{VD4}), primero se validaron los tres métodos PINN de ampacidad acoplada a $T_{\lim}=90{,}0\;^\circ\si{\celsius}$ sobre \texttt{xlpe\_discrete\_layers} frente a FEM~$P_2$ \texttt{L3} ($I_{\mathrm{FEM}}^* = 471{,}49\;\si{\ampere}$; Tabla~\ref{tab:nb04a-ampacidad} y Figura~\ref{fig:nb04a-comparativa}). Tanto el **modo inverso conjunto $(\theta,I)$** ($478{,}87\;\si{\ampere}$, error $+1{,}57\pct$) como la **PINN paramétrica 3D $T(x,y;I)$** ($479{,}43\;\si{\ampere}$, error $+1{,}69\pct$, consulta en $11{,}09\;\si{\milli\second}$) cumplieron el umbral $<2\pct$, superando al lazo externo Newton-FD desacoplado ($4{,}95\pct$).
 
 \input{tablas/pinnv4_ampacidad_comparativa.tex}
 
@@ -138,28 +149,27 @@ La Tabla~\ref{tab:nb04a-ampacidad} y la Figura~\ref{fig:nb04a-comparativa} prese
   \label{fig:nb04a-comparativa}
 \end{figure}
 
-Tanto el **modo inverso conjunto $(\theta,I)$** ($I^*=478{,}87\;\si{\ampere}$, error $+1{,}57\pct$ en $233{,}0\;\si{\second}$) como la **PINN paramétrica 3D $T(x,y;I)$** ($I^*=479{,}43\;\si{\ampere}$, error $+1{,}69\pct$ tras $186{,}5\;\si{\second}$ de entrenamiento y consulta en $11{,}09\;\si{\milli\second}$ por corriente) cumplen holgadamente el umbral de aceptación $<2\pct$ (OE4/HE4). Por el contrario, el lazo externo Newton-FD desacoplado amplificó el sub-sesgo térmico residual del solucionador directo al dividir por la sensibilidad $\partial\Tmax/\partial I \approx 0{,}17\text{--}0{,}39\;\si{\kelvin\per\ampere}$, elevando el error en corriente a $4{,}50\text{--}4{,}95\pct$ en $401{,}8\;\si{\second}$.
+Seguidamente, la Tabla~\ref{tab:oe4-ampacidad-pareada} y la Figura~\ref{fig:oe4-pareada} presentan el expediente comparativo entre la representación 2D heterogénea y la norma \texttt{IEC 60287} evaluada con $k_{eq}$ (promedio por área) y $k_{\mathrm{harm}}$ (cota armónica). Confirmando \textbf{HE4}, la homogeneización por área $k_{eq}$ **sobreestima peligrosamente la ampacidad** cuando existe una zona seca próxima al cable: en \texttt{xlpe\_dry\_near} ($\Delta I = -12{,}77\pct$) y \texttt{xlpe\_dry\_large} ($\Delta I = -15{,}24\pct$), \texttt{IEC 60287} predice corrientes admisibles superiores en más de $65\text{--}80\;\si{\ampere}$ a la capacidad real del sistema, superando ampliamente el umbral $\delta_I = 2{,}0\pct$.
+
+\input{tablas/pinnv4_oe4_ampacidad_pareada.tex}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.92\textwidth]{curados/oe3_oe4_comparativa_heterogeneo_vs_iec60287.png}
+  \caption[Discrepancia de ampacidad heterogénea 2D vs. IEC 60287]{Comparación de ampacidad $I^*$ entre el modelo 2D heterogéneo y \texttt{IEC 60287} ($k_{eq}$ y $k_{\mathrm{harm}}$) en la familia XLPE. Fuente: Elaboración propia.}
+  \label{fig:oe4-pareada}
+\end{figure}
 
 \section{DISCUSIÓN E INTERPRETACIÓN DE LOS RESULTADOS}
 \label{sec:discusion-resultados}
 
-Los resultados obtenidos permiten responder directamente a los cuatro objetivos específicos y contrastar los hallazgos con el estado del arte:
 \begin{enumerate}
-  \item \textbf{Importancia de la conservación energética integral (OE1 y OE2):} En concordancia con \textcite{raissi2019} y \textcite{wang2020gradients}, la minimización exclusiva del residuo puntual de la EDP resultó insuficiente en medios heterogéneos con fuentes concentradas. La ablación de la Etapa 2 demostró que incorporar el balance energético global reduce el desbalance de $30\text{--}100\pct$ a $<0{,}5\pct$, actuando como ancla física indispensable para la selección sistemática sin sesgo FEM.
-  \item \textbf{Desempeño diferencial de arquitecturas puras frente a físico-híbridas (OE3):} Mientras que la formulación clásica \texttt{M0} y la versión base de \texttt{CUSP} (\textcite{tseng2023cusp}) presentaron errores elevados ante saltos de conductividad de tres órdenes de magnitud, las variantes multiescala (\texttt{M0R}, \texttt{M2}) y las propuestas físico-híbridas (\texttt{CUSP\_EXACT}, \texttt{M1\_EXACT} con imágenes de Carslaw--Jaeger) lograron tasas superiores de cumplimiento estricto (`32,2 %` en \texttt{CUSP\_EXACT} sobre 87 evaluaciones). Asimismo, la precisión mixta \texttt{float32 $\to$ float64} confirmó lo reportado por \textcite{mueller2023engd} respecto a la necesidad de curvatura de segundo orden para afinar pendientes térmicas en interfaces.
-  \item \textbf{Cuello de botella multiescala en zanjas de 55 regiones:} En los casos adaptados de \textcite{kim2025} (\texttt{kim\_*}), donde coexisten conductores milimétricos y un dominio de suelo de $8\times 4\;\si{\meter}$ ($L/r_c > 10^3$), la formulación fuerte requiere presupuestos mayores o enfoques variacionales (\textcite{kharazmi2021hpvpinn}; \textcite{e2018deepritz}), lo cual explica que \texttt{M2} (con singularidad analítica $1/r$) superara en esos casos a redes puramente neuronales.
-  \item \textbf{Superioridad del modo inverso y paramétrico en ampacidad (OE4):} Frente a las estimaciones analíticas de \textcite{iec60287} y \textcite{aras2005}, el acoplamiento electrotérmico conjunto $(\theta,I)$ demostró que optimizar simultáneamente la corriente y los pesos de la red elimina la propagación de sesgos típica de los lazos externos Newton-FD, logrando errores inferiores a $1{,}7\pct$ respecto de FEM~$P_2$ y habilitando evaluaciones paramétricas en tiempo real ($11{,}09\;\si{\milli\second}$).
+  \item \textbf{Trazabilidad y conservación energética (OE1 y OE2):} La ablación de Etapa~2 confirmó que minimizar solo el residuo puntual de la EDP (\textcite{raissi2019}; \textcite{wang2020gradients}) resulta insuficiente ante fuentes concentradas y saltos $1400\times$ de conductividad; el término integral de energía (\texttt{energy=100.0}) y la precisión mixta \texttt{float32 $\to$ float64} (\textcite{mueller2023engd}) son indispensables para cerrar el flujo de Fourier.
+  \item \textbf{Desempeño de formulaciones físico-híbridas y límite multiescala (OE2):} Las formulaciones especializadas \texttt{CUSP\_EXACT} ($32{,}2\pct$ \texttt{STRICT} en Etapa~3) y \texttt{M1\_EXACT} ($0{,}006\pct$ de balance en caso curado) superaron a las líneas base clásicas (\texttt{M0}, \texttt{CUSP} de \textcite{tseng2023cusp}), mientras que \texttt{M0R} ofreció el mejor compromiso global precisión--tiempo en Etapas~3 y~4. En zanjas trifásicas de 55 regiones (\texttt{kim\_*}, \textcite{kim2025}), la razón $L/r_c > 10^3$ favorece temporalmente al ansatz singular $1/r$ de \texttt{M2} y señala la pertinencia futura de formulaciones variacionales (\textcite{kharazmi2021hpvpinn}; \textcite{e2018deepritz}).
+  \item \textbf{Insuficiencia del promedio espacial frente a heterogeneidad localizada (OE3 y OE4):} Los resultados pareados concuerdan con \textcite{khumalo2025}, \textcite{aras2005} y \textcite{cigre2025}: una misma conductividad media $k_{eq}$ produce errores de hasta $8{,}0\;\si{\kelvin}$ en temperatura y sobreestimaciones de ampacidad superiores al $12\text{--}15\pct$ cuando el secado ocurre cerca del cable. Asimismo, respecto a \textcite{he2026layeraware} y \textcite{musoke2026gridforge}, nuestro modo inverso conjunto $(\theta,I)$ evita la amplificación de sesgos del lazo Newton-FD y habilita la determinación directa de ampacidad en entornos 2D heterogéneos.
 \end{enumerate}
 
 \section{ESTIMACIÓN DEL IMPACTO DE LA SOLUCIÓN}
 \label{sec:impacto-solucion}
 
-\subsection{VIABILIDAD TÉCNICA Y COSTO COMPUTACIONAL}
-\label{subsec:viabilidad-costo}
-
-Desde una perspectiva de ingeniería computacional honesta, para una única evaluación estacionaria 2D directa en un dominio fijo, el método FEM~$P_2$ (\texttt{FEniCSx}/\texttt{MUMPS}) resulta órdenes de magnitud más rápido que entrenar una PINN desde cero en CPU (segundos frente a $\sim 180\text{--}340\;\si{\second}$). El impacto técnico diferencial de \texttt{PINN\_V4} radica en tres capacidades: (a) resolver problemas inversos acoplados $(\theta,I)$ en una sola optimización sin mallado adaptativo manual, (b) generar modelos sustitutos paramétricos $T(x,y;I)$ consultables en $11{,}09\;\si{\milli\second}$ para análisis de sensibilidad o monitoreo dinámico (DTR), y (c) ofrecer una arquitectura de código abierto reproducible y auditable.
-
-\subsection{RIESGOS Y SOSTENIBILIDAD}
-\label{subsec:riesgos-sostenibilidad}
-
-El principal riesgo técnico reside en la extrapolación de redes entrenadas fuera del rango paramétrico o en geometrías con más de 50 regiones sin precondicionamiento variacional; este riesgo se mitiga mediante el contrato declarativo JSON, la compuerta de balance energético $<0{,}5\pct$ y la referencia FEM~$P_2$ de respaldo. La sostenibilidad del artefacto queda asegurada mediante su suite de pruebas automatizadas (\texttt{pytest}) y su repositorio versionado.
+Para una única consulta estacionaria 2D directa en un dominio fijo, FEM~$P_2$ (\texttt{FEniCSx}/\texttt{MUMPS}) es más rápido en CPU que entrenar una PINN desde cero. El impacto diferencial de \texttt{PINN\_V4} reside en resolver problemas inversos acoplados $(\theta,I)$ en una sola optimización, generar sustitutos paramétricos $T(x,y;I)$ consultables en $11{,}09\;\si{\milli\second}$ y proveer una suite auditable de código abierto. El riesgo de extrapolación fuera del rango paramétrico se mitiga mediante el contrato JSON, la compuerta de balance energético $<0{,}5\pct$ y la referencia FEM~$P_2$ de respaldo.
