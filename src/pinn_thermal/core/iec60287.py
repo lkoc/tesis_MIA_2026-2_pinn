@@ -205,6 +205,7 @@ class IEC60287Solver:
         problem: ThermalProblem2D | str,
         k_soil_W_mK: float | None = None,
         backfill_box: tuple[float, float, float, float] | None = None,
+        active_cables: int | None = None,
     ) -> tuple[IEC60287ThermalResistances, float, float]:
         """Calcula resistencias térmicas internas, de Kennelly y mutuas para todos los cables.
 
@@ -221,12 +222,17 @@ class IEC60287Solver:
         _, _, _, y_top = prob.bounds
 
         # Potencia por cable en el JSON base
-        cable_powers = [max(prob._cable_power_abs.get(c.index, 0.0), 1e-12) for c in prob.cable_layout]
+        cables_use = (
+            sorted(prob.cable_layout, key=lambda c: c.center[0])[:active_cables]
+            if (active_cables is not None and active_cables < len(prob.cable_layout))
+            else list(prob.cable_layout)
+        )
+        cable_powers = {c.index: max(prob._cable_power_abs.get(c.index, 0.0), 1e-12) for c in cables_use}
 
         best_res: IEC60287ThermalResistances | None = None
-        best_power = cable_powers[0]
+        best_power = cable_powers[cables_use[0].index]
 
-        for c in prob.cable_layout:
+        for c in cables_use:
             k_core = float(prob.k_ref[c.layers[0].region_id])
             t_core_peak = 1.0 / (4.0 * math.pi * k_core)
             t_core_mean = 1.0 / (8.0 * math.pi * k_core)
@@ -244,7 +250,7 @@ class IEC60287Solver:
 
             w_c = cable_powers[c.index]
             t4_mut = 0.0
-            for q in prob.cable_layout:
+            for q in cables_use:
                 if q.index == c.index:
                     continue
                 dx = c.center[0] - q.center[0]
@@ -264,7 +270,7 @@ class IEC60287Solver:
                 )
                 u_b = max((l_b + conv_off) / max(r_b, 1e-12), 1.000001)
                 g_b = math.log(u_b + math.sqrt(max(u_b * u_b - 1.0, 0.0)))
-                n_cables = len(prob.cable_layout)
+                n_cables = len(cables_use)
                 t4_bf = (n_cables * (rho_soil - 1.0 / max(k_bf, 1e-12)) / (2.0 * math.pi)) * g_b
 
             t_tot_peak = t_core_peak + t_layers + t4_self + t4_mut + t4_bf
@@ -365,11 +371,12 @@ class IEC60287Solver:
         Y_s: float = 0.0,
         Y_p: float = 0.0,
         backfill_box: tuple[float, float, float, float] | None = None,
+        active_cables: int | None = None,
     ) -> IEC60287Result:
         """Determina la ampacidad analítica acoplada según IEC 60287-1-1 §4.1."""
         prob = load_problem(problem)
         k_soil = float(k_soil_W_mK) if k_soil_W_mK is not None else compute_equivalent_soil_conductivity(prob).k_eq_arithmetic
-        res, t_amb, _ = self.compute_resistances(prob, k_soil_W_mK=k_soil, backfill_box=backfill_box)
+        res, t_amb, _ = self.compute_resistances(prob, k_soil_W_mK=k_soil, backfill_box=backfill_box, active_cables=active_cables)
 
         elec = prob.doc.get("metadata", {}).get("electrical", {})
         r20 = float(R20_ohm_m if R20_ohm_m is not None else elec.get("R20_ohm_m", 1.93e-4))
@@ -662,6 +669,7 @@ class IEC60502CorrectionFactorSolver:
                 k_soil_W_mK=1.0 / 1.5,
                 R20_ohm_m=r20,
                 alpha20_1_K=alpha,
+                active_cables=3 if factors.n_circuits > 1 else None,
             )
             # Ajuste por diferencia de profundidad respecto de L_ref = 0.8 m
             f_l_self = self._factor_depth(factors.depth_m, factors.S_nominal_mm2, installation)
@@ -702,7 +710,8 @@ class IEC60502CorrectionFactorSolver:
         r_amb_factor = 1.0 + float(alpha20_1_K) * (t_amb - float(T_ref_C))
         denom = np.maximum(1.0 - (t_lim - t_amb) * ratio_sq * float(alpha20_1_K) / max(r_lim, 1e-9), 1e-9)
         t_alpha = t_amb + (t_lim - t_amb) * ratio_sq * (r_amb_factor / max(r_lim, 1e-9)) / denom
-        return {"T_quad_C": t_quad, "T_alpha_corr_C": t_alpha}
+        t_fixed_w = t_amb + (t_lim - t_amb) * ratio_sq / max(r_lim, 1e-9)
+        return {"T_quad_C": t_quad, "T_alpha_corr_C": t_alpha, "T_fixed_W_C": t_fixed_w}
 
 
 def compare_iec_formulations(

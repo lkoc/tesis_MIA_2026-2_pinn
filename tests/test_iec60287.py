@@ -83,3 +83,19 @@ def test_iec60502_correction_factors_and_double_comparison() -> None:
     assert comp["iec60287_I_A"] > 0.0
     assert comp["iec60502_matched_I_A"] > 0.0
     assert comp["iec60502_catalog_I_A"] > 0.0
+
+
+def test_iec60502_multicircuit_no_double_group_penalty_and_fixed_w() -> None:
+    import numpy as np
+
+    p_kim = ThermalProblem2D.from_json(CASES_DIR / "kim_sand" / "problem.json")
+    fc_solver = IEC60502CorrectionFactorSolver()
+    comp = compare_iec_formulations(p_kim, T_limit_C=90.0)
+    # Con 2 circuitos (f_group < 1), matched_reference no debe penalizar f_group dos veces
+    assert comp["factors"].n_circuits == 2
+    assert comp["iec60502_matched_I_A"] > comp["iec60287_I_A"] * 0.90
+
+    res_fc = fc_solver.solve(p_kim, k_soil_W_mK=comp["k_eq_arithmetic"], T_limit_C=90.0, base_mode="matched_reference")
+    curves = fc_solver.estimate_temperature_curve(res_fc, np.array([1026.0]), alpha20_1_K=0.00393)
+    assert "T_fixed_W_C" in curves
+    assert float(curves["T_fixed_W_C"][0]) < float(curves["T_alpha_corr_C"][0])
