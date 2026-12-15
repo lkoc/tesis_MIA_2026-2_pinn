@@ -405,6 +405,10 @@ class AmpacitySolver:
         lbfgs_steps: int | None = None,
         lr_current: float = 2e-2,
         work_dir: str | Path | None = None,
+        lbfgs_check_every: int | None = None,
+        lbfgs_patience: int | None = None,
+        lbfgs_rel_i_tol: float = 5e-4,
+        lbfgs_rel_loss_tol: float = 5e-3,
     ) -> AmpacityResult:
         """Resuelve la ampacidad en una sola corrida conjunta (modo PINN inverso ``(theta, I)``)."""
         import torch
@@ -412,7 +416,7 @@ class AmpacitySolver:
 
         import pinn_thermal.models  # noqa: F401
         from pinn_thermal.core.artifact import SolutionArtifact, cpu_state
-        from pinn_thermal.core.base_model import ModelRegistry
+        from pinn_thermal.core.base_model import BasePINNModel, ModelRegistry
         from pinn_thermal.core.device import DeviceManager
         from pinn_thermal.core.objective import PhysicsObjective
         from pinn_thermal.core.problem import load_problem
@@ -519,7 +523,64 @@ class AmpacitySolver:
             c["type"] == "dirichlet" and abs(float(c["value"]) - float(base_prob.T_ref)) < 1e-6
             for c in base_prob.doc["boundaries"].values()
         )
-        if has_warm_weights and all_uniform_dirichlet and not hasattr(model, "power_scale_factor"):
+        raw_model = model
+        if all_uniform_dirichlet and not hasattr(model, "power_scale_factor"):
+            class _InversePowerScaledModel(BasePINNModel):
+                """Envoltorio diferenciable ``T = T_ref + power_scale_factor * (T_inner - T_ref)``."""
+
+                def __init__(self, inner: BasePINNModel) -> None:
+                    super().__init__(
+                        problem=inner.problem,
+                        architecture=inner.architecture,
+                        width=inner.width,
+                        depth=inner.depth,
+                        activation=inner.activation,
+                        partition=inner.partition,
+                        formulation=inner.formulation,
+                        input_normalization=inner.input_normalization,
+                    )
+                    self.inner = inner
+                    self.mixed = bool(getattr(inner, "mixed", False))
+                    self.exact_boundary = bool(getattr(inner, "exact_boundary", False))
+                    self.exact_constraints = bool(getattr(inner, "exact_constraints", False))
+                    self.power_scale_factor: torch.Tensor | float = 1.0
+
+                def field(self, region: Any, xy: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor | None]:
+                    t_in, q_in = self.inner.field(region, xy)
+                    ps = self.power_scale_factor
+                    t_ref = float(self.problem.T_ref)
+                    if isinstance(ps, torch.Tensor):
+                        ps_t = ps.to(device=t_in.device, dtype=t_in.dtype)
+                        t_out = t_ref + ps_t * (t_in - t_ref)
+                        q_out = None if q_in is None else ps_t * q_in
+                    else:
+                        t_out = t_ref + float(ps) * (t_in - t_ref)
+                        q_out = None if q_in is None else float(ps) * q_in
+                    return t_out, q_out
+
+                def supports_batched_field(self) -> bool:
+                    return bool(self.inner.supports_batched_field())
+
+                def field_batched(
+                    self,
+                    xy: torch.Tensor,
+                    region_ids: torch.Tensor,
+                    region_slices: tuple[tuple[Any, int, int], ...] | None = None,
+                ) -> tuple[torch.Tensor, torch.Tensor | None]:
+                    t_in, q_in = self.inner.field_batched(xy, region_ids, region_slices=region_slices)
+                    ps = self.power_scale_factor
+                    t_ref = float(self.problem.T_ref)
+                    if isinstance(ps, torch.Tensor):
+                        ps_t = ps.to(device=t_in.device, dtype=t_in.dtype)
+                        t_out = t_ref + ps_t * (t_in - t_ref)
+                        q_out = None if q_in is None else ps_t * q_in
+                    else:
+                        t_out = t_ref + float(ps) * (t_in - t_ref)
+                        q_out = None if q_in is None else float(ps) * q_in
+                    return t_out, q_out
+
+            model = _InversePowerScaledModel(raw_model).to(device=device, dtype=dtype)
+        elif has_warm_weights and not hasattr(model, "power_scale_factor"):
             init_r_est = max(float(self.R20) * (1.0 + float(self.alpha20) * (float(self.T_limit) - float(self.T_ref))), 1e-12)
             init_pr = max((float(initial_current_A) ** 2) * init_r_est / base_power, 1e-3)
             with torch.no_grad():
@@ -564,7 +625,11 @@ class AmpacitySolver:
             phys_total, parts, _ = objective()
             # Normalización diferenciable respecto a power_ratio^2: cancela exactamente la escala I^4
             # tanto en Adam como en L-BFGS y evita incentivar I -> 0 durante Strong Wolfe.
-            phys_denom = power_ratio.clamp_min(1e-3) ** 2
+            phys_denom = (
+                power_ratio.clamp_min(1e-3) ** 2
+                if hasattr(model, "power_scale_factor")
+                else power_ratio.detach().clamp_min(1e-3) ** 2
+            )
             phys_norm = phys_total / phys_denom
             target_loss = ((t_max - t_limit_t) ** 2) * inv_t_scale2
             total = phys_norm + float(target_weight) * target_loss
@@ -673,8 +738,14 @@ class AmpacitySolver:
                     history_size=40,
                     line_search_fn="strong_wolfe",
                 )
-                lbfgs_log_int = max(n_lbfgs // 10, 5)
+                lbfgs_log_int = int(lbfgs_check_every) if lbfgs_check_every is not None else max(n_lbfgs // 10, 5)
                 last_info: dict[str, Any] = {}
+                if n_adam == 0:
+                    _record(0, "lbfgs", _init_lbfgs)
+                prev_chk_i = float(_init_lbfgs["current_A"])
+                prev_chk_loss = float(_init_lbfgs["total"])
+                patience_cnt = 0
+                early_stopped = False
 
                 def _closure() -> torch.Tensor:
                     nonlocal last_info
@@ -694,9 +765,28 @@ class AmpacitySolver:
                     tot_cur = float(last_info.get("total", float("nan")))
                     if not np.isfinite(tot_cur) or tot_cur > 5.0 * max(float(best["total"]), 1.0):
                         break
-                    if step % lbfgs_log_int == 0 or step == n_lbfgs - 1:
+                    is_chk = ((step + 1) % lbfgs_log_int == 0) or (step == n_lbfgs - 1)
+                    if is_chk:
                         _, cur_info = _evaluate_inverse()
-                        _record(n_adam + step, "lbfgs", cur_info)
+                        _record(n_adam + step + 1, "lbfgs", cur_info)
+                        if lbfgs_patience is not None and (step + 1) % lbfgs_log_int == 0:
+                            cur_i = float(cur_info["current_A"])
+                            cur_loss = float(cur_info["total"])
+                            rel_di = abs(cur_i - prev_chk_i) / max(abs(prev_chk_i), 1e-9)
+                            rel_dl = abs(cur_loss - prev_chk_loss) / max(abs(prev_chk_loss), 1e-12)
+                            if (
+                                abs(float(cur_info["Tmax_C"]) - float(self.T_limit)) <= float(self.bisection_temp_tol_K)
+                                and rel_di <= float(lbfgs_rel_i_tol)
+                                and rel_dl <= float(lbfgs_rel_loss_tol)
+                            ):
+                                patience_cnt += 1
+                            else:
+                                patience_cnt = 0
+                            prev_chk_i = cur_i
+                            prev_chk_loss = cur_loss
+                            if patience_cnt >= int(lbfgs_patience):
+                                early_stopped = True
+                                break
 
         model.load_state_dict(best["state"])
         with torch.no_grad():
@@ -712,12 +802,15 @@ class AmpacitySolver:
         tmax_star = float(final_info["Tmax_C"])
         w_star = float(final_info["power_W_m"])
         converged = bool(np.isfinite(tmax_star) and abs(tmax_star - self.T_limit) <= self.bisection_temp_tol_K)
-        reason = "converged_inverse_pinn" if converged else "inverse_pinn_tolerance_not_met"
+        if converged and locals().get("early_stopped", False):
+            reason = "converged_inverse_pinn_early_stop"
+        else:
+            reason = "converged_inverse_pinn" if converged else "inverse_pinn_tolerance_not_met"
 
         if work_dir is not None:
             wdir = Path(work_dir)
             wdir.mkdir(parents=True, exist_ok=True)
-            torch.save(cpu_state(model.state_dict()), wdir / "inverse_model.pt")
+            torch.save(cpu_state(raw_model.state_dict()), wdir / "inverse_model.pt")
             (wdir / "inverse_ampacity_result.json").write_text(
                 json.dumps(
                     {
@@ -726,6 +819,7 @@ class AmpacitySolver:
                         "reason": reason,
                         "I_star_A": i_star,
                         "power_W_m": w_star,
+                        "power_ratio_star": float(final_info["power_ratio"]),
                         "Tmax_C": tmax_star,
                         "T_limit_C": float(self.T_limit),
                         "elapsed_s": float(time.perf_counter() - t0),
