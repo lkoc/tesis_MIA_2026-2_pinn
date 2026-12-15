@@ -407,8 +407,9 @@ class AmpacitySolver:
         work_dir: str | Path | None = None,
         lbfgs_check_every: int | None = None,
         lbfgs_patience: int | None = None,
-        lbfgs_rel_i_tol: float = 5e-4,
-        lbfgs_rel_loss_tol: float = 5e-3,
+        lbfgs_rel_i_tol: float = 1e-3,
+        lbfgs_rel_loss_tol: float = 1.5e-2,
+        on_log: Callable[[dict[str, Any]], None] | None = None,
     ) -> AmpacityResult:
         """Resuelve la ampacidad en una sola corrida conjunta (modo PINN inverso ``(theta, I)``)."""
         import torch
@@ -680,6 +681,8 @@ class AmpacitySolver:
                     "elapsed_s": float(time.perf_counter() - t0),
                 }
             )
+            if on_log is not None:
+                on_log(trace[-1])
 
         with _cpu_thread_scope(device, 1, int(cfg.width), True):
             if n_adam > 0:
@@ -723,14 +726,13 @@ class AmpacitySolver:
                         k: (v.to(dtype=lbfgs_dtype) if torch.is_floating_point(v) else v)
                         for k, v in best["state"].items()
                     }
-                with torch.no_grad():
-                    _, _init_lbfgs = _evaluate_inverse()
-                    best.update(
-                        total=float(_init_lbfgs["total"]),
-                        state=cpu_state(model.state_dict()),
-                        log_i=float(log_i.detach()),
-                        info=dict(_init_lbfgs),
-                    )
+                _, _init_lbfgs = _evaluate_inverse()
+                best.update(
+                    total=float(_init_lbfgs["total"]),
+                    state=cpu_state(model.state_dict()),
+                    log_i=float(log_i.detach()),
+                    info=dict(_init_lbfgs),
+                )
                 all_params = [p for p in model.parameters() if p.requires_grad] + [log_i]
                 lbfgs = torch.optim.LBFGS(
                     all_params,
@@ -792,7 +794,7 @@ class AmpacitySolver:
         model.load_state_dict(best["state"])
         with torch.no_grad():
             log_i.fill_(float(best["log_i"]))
-            _, final_info = _evaluate_inverse()
+        _, final_info = _evaluate_inverse()
 
         # Restaurar escala unitaria por defecto tras cerrar evaluación inversa
         objective.source_scale = 1.0
