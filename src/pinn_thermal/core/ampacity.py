@@ -482,43 +482,6 @@ class AmpacitySolver:
                 WeightTransfer.apply(src_art, model)
                 has_warm_weights = True
 
-        # Puntos de evaluación de Tmax/Tmean en el conductor agrupados por RegionSpec
-        cond_regs = [r for r in base_prob.regions if r.shape.shape_type == "disk"]
-        if not cond_regs:
-            cond_regs = [r for r in base_prob.regions if r.kind == "conductor"] or [base_prob.regions[0]]
-        probe_groups = [
-            (
-                reg,
-                torch.as_tensor(
-                    base_prob.sample_region_interior(reg, 80, rng=17 + reg.id),
-                    dtype=dtype,
-                    device=device,
-                ),
-            )
-            for reg in cond_regs
-        ]
-
-        points = dict(DEFAULT_POINTS, **(cfg.points or {}))
-        eff_weights = dict(cfg.weights or {})
-        eff_weights.setdefault("energy", 100.0)
-        objective = PhysicsObjective(
-            model=model,
-            seed=int(cfg.sampling_seed),
-            sampling=cfg.sampling,
-            weights=eff_weights,
-            exact_energy=bool(cfg.exact_energy),
-            focused=False,
-            focus_surfaces=False,
-            area_quadrature=bool(getattr(cfg, "area_quadrature", False)),
-            corner_attenuation_beta=float(cfg.corner_attenuation_beta),
-            **points,
-        )
-
-        log_i_min = math.log(max(0.1 * float(initial_current_A), 1.0))
-        log_i_max = math.log(max(10.0 * float(initial_current_A), 10.0))
-        log_i = nn.Parameter(
-            torch.tensor(math.log(max(float(initial_current_A), 1.0)), dtype=dtype, device=device)
-        )
         all_uniform_dirichlet = all(
             c["type"] == "dirichlet" and abs(float(c["value"]) - float(base_prob.T_ref)) < 1e-6
             for c in base_prob.doc["boundaries"].values()
@@ -594,6 +557,44 @@ class AmpacitySolver:
                             lins[-1].weight.mul_(init_pr)
                             if lins[-1].bias is not None:
                                 lins[-1].bias.mul_(init_pr)
+
+        # Puntos de evaluación de Tmax/Tmean en el conductor agrupados por RegionSpec
+        cond_regs = [r for r in base_prob.regions if r.shape.shape_type == "disk"]
+        if not cond_regs:
+            cond_regs = [r for r in base_prob.regions if r.kind == "conductor"] or [base_prob.regions[0]]
+        probe_groups = [
+            (
+                reg,
+                torch.as_tensor(
+                    base_prob.sample_region_interior(reg, 80, rng=17 + reg.id),
+                    dtype=dtype,
+                    device=device,
+                ),
+            )
+            for reg in cond_regs
+        ]
+
+        points = dict(DEFAULT_POINTS, **(cfg.points or {}))
+        eff_weights = dict(cfg.weights or {})
+        eff_weights.setdefault("energy", 100.0)
+        objective = PhysicsObjective(
+            model=model,
+            seed=int(cfg.sampling_seed),
+            sampling=cfg.sampling,
+            weights=eff_weights,
+            exact_energy=bool(cfg.exact_energy),
+            focused=False,
+            focus_surfaces=False,
+            area_quadrature=bool(getattr(cfg, "area_quadrature", False)),
+            corner_attenuation_beta=float(cfg.corner_attenuation_beta),
+            **points,
+        )
+
+        log_i_min = math.log(max(0.1 * float(initial_current_A), 1.0))
+        log_i_max = math.log(max(10.0 * float(initial_current_A), 10.0))
+        log_i = nn.Parameter(
+            torch.tensor(math.log(max(float(initial_current_A), 1.0)), dtype=dtype, device=device)
+        )
         inv_t_scale2 = 1.0 / (min(max(float(base_prob.T_scale), 1.0), 10.0) ** 2)
         t_limit_t = torch.tensor(float(self.T_limit), dtype=dtype, device=device)
         last_t_mean = float(self.T_ref)
