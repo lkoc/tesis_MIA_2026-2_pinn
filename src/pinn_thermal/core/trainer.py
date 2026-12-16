@@ -1143,6 +1143,9 @@ class PINNTrainer:
                         line_search_fn="strong_wolfe",
                     )
                     lbfgs_start = int(resume_state["next_step"]) if continuing_lbfgs and resume_state else 0
+                    if best["state"] is None:
+                        init_tot, _, _ = objective()
+                        keep(float(init_tot.detach()), int(cfg.adam_steps))
 
                     def closure() -> torch.Tensor:
                         lbfgs.zero_grad()
