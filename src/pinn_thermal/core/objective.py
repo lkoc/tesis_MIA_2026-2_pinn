@@ -64,6 +64,7 @@ from pinn_thermal.core.problem import (
     BoundaryPiece,
     INTERFACE_MARGIN_FACTOR,
     InterfaceCloud,
+    LOG_RADIAL_AREA_RATIO_THRESHOLD,
     RegionSpec,
     ThermalProblem2D,
 )
@@ -402,9 +403,10 @@ class PhysicsObjective:
                 )
                 max_r = max((r for _, r in anchors), default=0.0)
                 area_ratio = dom_area / max(math.pi * max_r * max_r, 1e-12)
-                if self.focused or area_ratio > 60000.0:
+                if self.focused or area_ratio > LOG_RADIAL_AREA_RATIO_THRESHOLD:
                     a_reg = max(float(self.problem.areas.get(region.id, dom_area)), 1e-12)
-                    frac_uni = 0.5 if self.focused else 0.6
+                    has_var_k = hasattr(region.conductivity_spec, "expression")
+                    frac_uni = 0.5 if self.focused else (0.45 if has_var_k else 0.55)
                     frac_log = 1.0 - frac_uni
                     span_dom = max(x1 - x0, y1 - y0, 1.0)
                     margin_log = s.interior_margin(span_dom, INTERFACE_MARGIN_FACTOR)
@@ -980,7 +982,7 @@ class PhysicsObjective:
         ref = next(self.model.parameters())
         xy = torch.as_tensor(pool, dtype=ref.dtype, device=ref.device).requires_grad_(True)
         score = self._importance_score(region, xy).cpu().numpy()
-        important = pool[np.argsort(-score)[: n // 2]]
+        important = pool[np.argsort(-score)[: n // 3]]
         fresh = np.asarray(self.problem.sample_interior(region, n - len(important), seed + 1, self.sampling))
         return np.vstack([important, fresh])
 

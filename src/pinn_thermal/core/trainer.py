@@ -1146,6 +1146,12 @@ class PINNTrainer:
                     if best["state"] is None:
                         init_tot, _, _ = objective()
                         keep(float(init_tot.detach()), int(cfg.adam_steps))
+                    best_lbfgs_val = float("inf")
+                    if val_objective is not None:
+                        v0_tot, _, _ = val_objective()
+                        v0_val = float(v0_tot.detach())
+                        if np.isfinite(v0_val):
+                            best_lbfgs_val = v0_val
 
                     def closure() -> torch.Tensor:
                         lbfgs.zero_grad()
@@ -1184,10 +1190,29 @@ class PINNTrainer:
                                     diverged = True
                                 break
                             if is_lbfgs_log:
-                                keep(total_e_val, g_step)
+                                val_ok = True
+                                val_abort = False
+                                if val_objective is not None:
+                                    v_cur_t, _, _ = val_objective()
+                                    v_cur = float(v_cur_t.detach())
+                                    if not np.isfinite(v_cur):
+                                        val_ok = False
+                                        val_abort = True
+                                    elif v_cur < best_lbfgs_val:
+                                        best_lbfgs_val = v_cur
+                                    elif np.isfinite(best_lbfgs_val) and v_cur > max(4.0 * best_lbfgs_val, best_lbfgs_val + 2.0):
+                                        val_ok = False
+                                        if v_cur > max(12.0 * best_lbfgs_val, best_lbfgs_val + 10.0):
+                                            val_abort = True
+                                if val_ok:
+                                    keep(total_e_val, g_step)
                                 row = self._row(g_step, "lbfgs", total_e, parts_e, 1.0)
                                 history.append(row)
                                 notify(row, lbfgs, None, "lbfgs", step + 1)
+                                if val_abort:
+                                    if best["state"] is not None:
+                                        model.load_state_dict(best["state"])
+                                    break
                                 if divergence_guard is not None:
                                     action = divergence_guard.check_lbfgs_log(g_step, total_e_val)
                                     if action == "diverged":

@@ -65,6 +65,7 @@ from pinn_thermal.core.shapes import ANNULUS_LOG_RATIO_THRESHOLD, Shape2D
 NORMAL_OFFSET: float = 1e-7
 MEMBERSHIP_TOLERANCE: float = 1e-8
 INTERFACE_MARGIN_FACTOR: float = 1e-7
+LOG_RADIAL_AREA_RATIO_THRESHOLD: float = 200.0
 SCALE_GRID: tuple[int, int] = (401, 201)
 MAX_SAMPLE_ATTEMPTS: int = 1000
 SIDE_NORMALS: dict[str, tuple[float, float]] = {
@@ -724,6 +725,43 @@ class ThermalProblem2D:
         dist = region.shape.boundary_distance(points[:, 0], points[:, 1])
         return (owners == region.id) & (dist > margin)
 
+    def _sample_grad_k_belt(
+        self,
+        reg: RegionSpec,
+        n_pts: int,
+        gen: np.random.Generator,
+        margin: float,
+    ) -> np.ndarray:
+        """Muestrea puntos concentrados en bandas de alto gradiente |∇k(x,y)| (ej. zonas secas tanh)."""
+        if n_pts <= 0 or not hasattr(reg.conductivity_spec, "expression"):
+            return np.empty((0, 2), dtype=float)
+        pool_target = max(1024, 16 * n_pts)
+        cand_list: list[np.ndarray] = []
+        collected = 0
+        for _ in range(8):
+            cand = reg.shape.sample_local(pool_target, gen, margin)
+            owned = cand[self.owner(cand[:, 0], cand[:, 1]) == reg.id]
+            if len(owned):
+                cand_list.append(owned)
+                collected += len(owned)
+                if collected >= pool_target:
+                    break
+        if collected <= n_pts:
+            return self.sample_region_interior(reg, n_pts, gen, policy="uniform")
+        pool = np.vstack(cand_list)[:pool_target]
+        eps = 0.02
+        px, py = pool[:, 0], pool[:, 1]
+        kx = reg.conductivity_spec.evaluate_numpy(px + eps, py) - reg.conductivity_spec.evaluate_numpy(px - eps, py)
+        ky = reg.conductivity_spec.evaluate_numpy(px, py + eps) - reg.conductivity_spec.evaluate_numpy(px, py - eps)
+        dk = np.hypot(kx, ky)
+        dk_max = float(np.max(dk))
+        if dk_max <= 1e-9:
+            return pool[:n_pts]
+        w = dk + 0.02 * dk_max
+        p = w / np.sum(w)
+        idx = gen.choice(len(pool), size=n_pts, replace=False, p=p)
+        return pool[idx]
+
     def sample_region_interior(
         self,
         region: RegionSpec | int,
@@ -759,14 +797,19 @@ class ThermalProblem2D:
             )
             max_r = max((r for _, r in anchors), default=0.0)
             area_ratio = dom_area / max(math.pi * max_r * max_r, 1e-12)
-            if area_ratio > 60000.0:
-                n_uni = int(round(0.6 * count_int))
-                n_log = count_int - n_uni
+            if area_ratio > LOG_RADIAL_AREA_RATIO_THRESHOLD:
+                has_var_k = hasattr(reg.conductivity_spec, "expression")
+                n_uni = int(round((0.45 if has_var_k else 0.55) * count_int))
+                n_gk = int(round(0.20 * count_int)) if has_var_k else 0
+                n_log = max(0, count_int - n_uni - n_gk)
                 pts_uni = self.sample_region_interior(reg, n_uni, gen, policy="uniform")
-                if n_log <= 0:
-                    return pts_uni
                 span_dom = max(x1 - x0, y1 - y0, 1.0)
                 margin_log = reg.shape.interior_margin(span_dom, INTERFACE_MARGIN_FACTOR)
+                pts_gk = self._sample_grad_k_belt(reg, n_gk, gen, margin_log) if n_gk > 0 else np.empty((0, 2), dtype=float)
+                if n_log <= 0:
+                    parts_out = [arr for arr in (pts_uni, pts_gk) if len(arr)]
+                    pts = np.vstack(parts_out)
+                    return pts[gen.permutation(len(pts))]
                 r_max = max(0.5 * min(x1 - x0, y1 - y0), 4.0 * max_r)
                 focused: list[np.ndarray] = []
                 remaining_log = n_log
@@ -789,7 +832,8 @@ class ThermalProblem2D:
                             break
                 if remaining_log > 0:
                     focused.append(self.sample_region_interior(reg, remaining_log, gen, policy="uniform"))
-                pts = np.vstack([pts_uni, *focused])
+                parts_out = [arr for arr in (pts_uni, pts_gk, *focused) if len(arr)]
+                pts = np.vstack(parts_out)
                 return pts[gen.permutation(len(pts))]
 
         span = max(self.bounds[1] - self.bounds[0], self.bounds[3] - self.bounds[2], 1.0)
@@ -825,32 +869,48 @@ class ThermalProblem2D:
             and (float(region.shape.outer_radius_m) / float(region.shape.inner_radius_m)) > ANNULUS_LOG_RATIO_THRESHOLD  # type: ignore[attr-defined]
         ):
             return self.sample_interior(region, n, seed, policy="mixed")
-        uniform_count = n // 2
+        has_var_k = hasattr(region.conductivity_spec, "expression") and region.shape.shape_type == "rectangle"
+        gk_count = (n // 5) if has_var_k else 0
+        uniform_count = (n - gk_count) // 2
         uniform = self.sample_interior(region, uniform_count, seed, policy)
         if not self.source_disks or region.shape.shape_type != "rectangle":
             return np.vstack([uniform, self.sample_interior(region, n - uniform_count, seed + 1, policy)])
         rng = np.random.default_rng(seed + 2)
         x0, x1, y0, y1 = self.bounds
-        r_max = max(min(x1 - x0, y1 - y0) * 0.5, 4.0 * max(d.radius_m for d in self.source_disks))  # type: ignore[attr-defined]
+        span_dom = max(x1 - x0, y1 - y0, 1.0)
+        pts_gk = (
+            self._sample_grad_k_belt(region, gk_count, rng, region.shape.interior_margin(span_dom, INTERFACE_MARGIN_FACTOR))
+            if gk_count > 0
+            else np.empty((0, 2), dtype=float)
+        )
+        anchors = (
+            [(c.center, float(c.radius)) for c in self.cable_layout]
+            if self.cable_layout
+            else [(tuple(d.center), float(d.radius_m)) for d in self.source_disks]  # type: ignore[attr-defined]
+        )
+        max_r = max((r for _, r in anchors), default=0.0)
+        r_max = max(min(x1 - x0, y1 - y0) * 0.5, 4.0 * max_r)
         focused: list[np.ndarray] = []
         accepted = 0
-        target = n - uniform_count
+        target = n - uniform_count - len(pts_gk)
         for _ in range(MAX_SAMPLE_ATTEMPTS):
             count = max(256, target * 2)
-            idxs = rng.integers(0, len(self.source_disks), count)
-            radii = np.array([self.source_disks[i].radius_m for i in idxs], dtype=float)  # type: ignore[attr-defined]
-            radii *= np.exp(rng.uniform(1e-6, np.log(r_max / radii)))
+            idxs = rng.integers(0, len(anchors), count)
+            radii = np.array([anchors[i][1] for i in idxs], dtype=float)
+            radii *= np.exp(rng.uniform(1e-6, np.log(r_max / np.maximum(radii, 1e-6))))
             angles = rng.uniform(0.0, 2.0 * np.pi, count)
-            centers_x = np.array([self.source_disks[i].center[0] for i in idxs], dtype=float)  # type: ignore[attr-defined]
-            centers_y = np.array([self.source_disks[i].center[1] for i in idxs], dtype=float)  # type: ignore[attr-defined]
+            centers_x = np.array([anchors[i][0][0] for i in idxs], dtype=float)
+            centers_y = np.array([anchors[i][0][1] for i in idxs], dtype=float)
             cand = np.c_[centers_x + radii * np.cos(angles), centers_y + radii * np.sin(angles)]
             mine = cand[self._clear_membership(region, cand)]
             if len(mine):
                 focused.append(mine)
                 accepted += len(mine)
                 if accepted >= target:
-                    return np.vstack([uniform, np.vstack(focused)[:target]])
-        return np.vstack([uniform, self.sample_interior(region, target, seed + 3, policy)])
+                    parts_out = [arr for arr in (uniform, pts_gk, np.vstack(focused)[:target]) if len(arr)]
+                    return np.vstack(parts_out)
+        parts_out = [arr for arr in (uniform, pts_gk, self.sample_interior(region, target, seed + 3, policy)) if len(arr)]
+        return np.vstack(parts_out)
 
     def _boundary_rows(self, region_id: int, xy: np.ndarray, normal: np.ndarray, rows: int = 1) -> tuple[np.ndarray, np.ndarray]:
         if rows == 1:
