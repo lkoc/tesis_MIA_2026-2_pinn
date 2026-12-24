@@ -1,0 +1,522 @@
+{
+  "compatibility_profile": {
+    "activation": "tanh",
+    "architecture": "M0R",
+    "depth": 3,
+    "domain_shape": "rectangle",
+    "exact_boundary": false,
+    "exact_constraints": false,
+    "formulation": "strong",
+    "input_normalization": "region_coordinates",
+    "mixed": false,
+    "model_kind": "global_region_scaled",
+    "partition": "global",
+    "region_kinds": {
+      "banco_concreto": "material",
+      "cable_0_layer_0": "conductor",
+      "cable_0_layer_1": "material",
+      "cable_0_layer_2": "material",
+      "cable_0_layer_3": "material",
+      "cable_0_layer_4": "material",
+      "cable_1_layer_0": "conductor",
+      "cable_1_layer_1": "material",
+      "cable_1_layer_2": "material",
+      "cable_1_layer_3": "material",
+      "cable_1_layer_4": "material",
+      "cable_2_layer_0": "conductor",
+      "cable_2_layer_1": "material",
+      "cable_2_layer_2": "material",
+      "cable_2_layer_3": "material",
+      "cable_2_layer_4": "material",
+      "relleno_backfill": "soil",
+      "suelo_nativo": "soil"
+    },
+    "region_names": [
+      "suelo_nativo",
+      "relleno_backfill",
+      "banco_concreto",
+      "cable_0_layer_0",
+      "cable_0_layer_1",
+      "cable_0_layer_2",
+      "cable_0_layer_3",
+      "cable_0_layer_4",
+      "cable_1_layer_0",
+      "cable_1_layer_1",
+      "cable_1_layer_2",
+      "cable_1_layer_3",
+      "cable_1_layer_4",
+      "cable_2_layer_0",
+      "cable_2_layer_1",
+      "cable_2_layer_2",
+      "cable_2_layer_3",
+      "cable_2_layer_4"
+    ],
+    "subnets": {
+      "global": {
+        "in_features": 26,
+        "out_features": 18,
+        "shape_signature": [
+          [
+            26,
+            48
+          ],
+          [
+            48,
+            48
+          ],
+          [
+            48,
+            48
+          ],
+          [
+            48,
+            18
+          ]
+        ]
+      }
+    },
+    "width": 48
+  },
+  "config": {
+    "accuracy_stop": null,
+    "activation": "tanh",
+    "adam_early_switch": null,
+    "adam_steps": 250,
+    "architecture": "M0R",
+    "area_quadrature": false,
+    "attention": null,
+    "base_architecture": "M0R",
+    "chain_from": null,
+    "chain_mode": "residual",
+    "compile_model": "auto",
+    "corner_attenuation_beta": 0.0,
+    "depth": 3,
+    "device": "cpu",
+    "divergence_stop": null,
+    "dtn_farfield_sides": [],
+    "dtype": "float32",
+    "engd_damping": 0.01,
+    "engd_preconditioner": false,
+    "engd_probe_points": 16,
+    "engd_update_every": 25,
+    "exact_energy": true,
+    "fbpinn_grid_nx": 2,
+    "fbpinn_grid_ny": 2,
+    "fbpinn_overlap": 0.25,
+    "fbpinn_trench_zoom": false,
+    "final_dtype": "float64",
+    "first_order_optimizer": "NAdam",
+    "focus_criterion": "residual",
+    "focus_surfaces": false,
+    "focused": true,
+    "freeze_chain_source": true,
+    "full_audit": true,
+    "init_seed": 11,
+    "initializer": null,
+    "initializer_settings": {},
+    "input_normalization": "region_coordinates",
+    "intra_case_workers": "auto",
+    "lbfgs_dtype": "float64",
+    "lbfgs_iterations": 10,
+    "lbfgs_log_every": 15,
+    "lbfgs_steps": 45,
+    "log_every": 50,
+    "lr": 0.002,
+    "lr_scheduler": "cosine",
+    "multigrid_2level": false,
+    "multigrid_coarse_depth": null,
+    "multigrid_coarse_fraction": 0.25,
+    "multigrid_coarse_width": null,
+    "point_schedule_stages": 0,
+    "point_schedule_start": 0.5,
+    "points": {
+      "n_boundary": 128,
+      "n_face": 96,
+      "n_interior": 384,
+      "n_layer": 192
+    },
+    "resample_every": 100,
+    "resume_from": null,
+    "sampling": "mixed",
+    "sampling_seed": 101,
+    "soil_envelope_gain": 1.0,
+    "study": null,
+    "trace_parameterization": "standard",
+    "transfer_mode": "weights",
+    "transfer_steps": 150,
+    "use_cuda_streams": true,
+    "validation_every": 250,
+    "warm_start_from": "C:\\usr\\ths_mia_fiis\\tesis_MIA_2026-2_pinn\\frontend\\workspace\\runs\\nb07_cymcap_231kv\\mst_18_cases\\train_085\\m0r_warm",
+    "weight_decay": 0.0,
+    "weights": {
+      "constitutive": 15.0,
+      "dirichlet": 250.0,
+      "energy": 100.0,
+      "interface_flux": 250.0,
+      "interface_temperature": 500.0,
+      "neumann": 10.0,
+      "pde": 1.0,
+      "robin": 10.0
+    },
+    "width": 48
+  },
+  "flux_convention": "q = -k * grad(T); normal exterior",
+  "format": "pinn-v4-artifact-1",
+  "physics_sha256": "6332fa99cf7e304d92d3af407434de16124425e61b1506c4941241045d482f90",
+  "problem": {
+    "boundaries": {
+      "bottom": {
+        "type": "dirichlet",
+        "value": 20.0
+      },
+      "left": {
+        "type": "dirichlet",
+        "value": 20.0
+      },
+      "right": {
+        "type": "dirichlet",
+        "value": 20.0
+      },
+      "top": {
+        "type": "dirichlet",
+        "value": 20.0
+      }
+    },
+    "domain": {
+      "bounds": [
+        -12.0,
+        12.0,
+        -12.0,
+        0.0
+      ],
+      "shape": "rectangle"
+    },
+    "family": "cable",
+    "id": "cym_train_162",
+    "metadata": {
+      "cymcap_base": {
+        "D_ext": 0.25,
+        "I_CYM_A": 1190.76,
+        "S": 0.35,
+        "T4_CYM_K_m_W": 1.36878,
+        "Y_c": 1.911,
+        "bf_Y": 1.6,
+        "hb": 0.435,
+        "rho_bf": 0.7,
+        "rho_conc": 0.7,
+        "rho_soil": 2.0,
+        "wb": 1.05
+      },
+      "electrical": {
+        "R20_ohm_m": 1.9508526725943285e-05,
+        "T_limit_C": 90.0,
+        "alpha_1_K": 0.00393,
+        "current_A": 1150.0,
+        "material": "Cu",
+        "power_W_m": 25.800026595059993,
+        "section_mm2": 1600,
+        "voltage_kV": 231.0
+      }
+    },
+    "reference": {},
+    "regions": [
+      {
+        "conductivity": 0.16666666666666666,
+        "id": "suelo_nativo",
+        "kind": "soil",
+        "priority": 0,
+        "shape": {
+          "bounds": [
+            -12.0,
+            12.0,
+            -12.0,
+            0.0
+          ],
+          "type": "rectangle"
+        },
+        "source": 0.0
+      },
+      {
+        "conductivity": 1.8181818181818181,
+        "id": "relleno_backfill",
+        "kind": "soil",
+        "priority": 1,
+        "shape": {
+          "bounds": [
+            -0.525,
+            0.525,
+            -0.6935,
+            -0.09350000000000003
+          ],
+          "type": "rectangle"
+        },
+        "source": 0.0
+      },
+      {
+        "conductivity": 1.0,
+        "id": "banco_concreto",
+        "kind": "material",
+        "priority": 2,
+        "shape": {
+          "bounds": [
+            -0.525,
+            0.525,
+            -1.1285,
+            -0.6935
+          ],
+          "type": "rectangle"
+        },
+        "source": 0.0
+      },
+      {
+        "conductivity": 400.0,
+        "id": "cable_0_layer_0",
+        "kind": "conductor",
+        "priority": 3,
+        "shape": {
+          "center": [
+            -0.35,
+            -0.911
+          ],
+          "radius_m": 0.0247,
+          "type": "disk"
+        },
+        "source": 13460.970560101492
+      },
+      {
+        "conductivity": 0.2857142857142857,
+        "id": "cable_0_layer_1",
+        "kind": "material",
+        "priority": 4,
+        "shape": {
+          "center": [
+            -0.35,
+            -0.911
+          ],
+          "inner_radius_m": 0.0247,
+          "outer_radius_m": 0.0501,
+          "type": "annulus"
+        },
+        "source": 0.0
+      },
+      {
+        "conductivity": 385.0,
+        "id": "cable_0_layer_2",
+        "kind": "material",
+        "priority": 5,
+        "shape": {
+          "center": [
+            -0.35,
+            -0.911
+          ],
+          "inner_radius_m": 0.0501,
+          "outer_radius_m": 0.05268,
+          "type": "annulus"
+        },
+        "source": 0.0
+      },
+      {
+        "conductivity": 0.2857142857142857,
+        "id": "cable_0_layer_3",
+        "kind": "material",
+        "priority": 6,
+        "shape": {
+          "center": [
+            -0.35,
+            -0.911
+          ],
+          "inner_radius_m": 0.05268,
+          "outer_radius_m": 0.05778,
+          "type": "annulus"
+        },
+        "source": 0.0
+      },
+      {
+        "conductivity": 1.5351907602153028,
+        "id": "cable_0_layer_4",
+        "kind": "material",
+        "priority": 7,
+        "shape": {
+          "center": [
+            -0.35,
+            -0.911
+          ],
+          "inner_radius_m": 0.05778,
+          "outer_radius_m": 0.125,
+          "type": "annulus"
+        },
+        "source": 0.0
+      },
+      {
+        "conductivity": 400.0,
+        "id": "cable_1_layer_0",
+        "kind": "conductor",
+        "priority": 8,
+        "shape": {
+          "center": [
+            0.0,
+            -0.911
+          ],
+          "radius_m": 0.0247,
+          "type": "disk"
+        },
+        "source": 13460.970560101492
+      },
+      {
+        "conductivity": 0.2857142857142857,
+        "id": "cable_1_layer_1",
+        "kind": "material",
+        "priority": 9,
+        "shape": {
+          "center": [
+            0.0,
+            -0.911
+          ],
+          "inner_radius_m": 0.0247,
+          "outer_radius_m": 0.0501,
+          "type": "annulus"
+        },
+        "source": 0.0
+      },
+      {
+        "conductivity": 385.0,
+        "id": "cable_1_layer_2",
+        "kind": "material",
+        "priority": 10,
+        "shape": {
+          "center": [
+            0.0,
+            -0.911
+          ],
+          "inner_radius_m": 0.0501,
+          "outer_radius_m": 0.05268,
+          "type": "annulus"
+        },
+        "source": 0.0
+      },
+      {
+        "conductivity": 0.2857142857142857,
+        "id": "cable_1_layer_3",
+        "kind": "material",
+        "priority": 11,
+        "shape": {
+          "center": [
+            0.0,
+            -0.911
+          ],
+          "inner_radius_m": 0.05268,
+          "outer_radius_m": 0.05778,
+          "type": "annulus"
+        },
+        "source": 0.0
+      },
+      {
+        "conductivity": 1.5351907602153028,
+        "id": "cable_1_layer_4",
+        "kind": "material",
+        "priority": 12,
+        "shape": {
+          "center": [
+            0.0,
+            -0.911
+          ],
+          "inner_radius_m": 0.05778,
+          "outer_radius_m": 0.125,
+          "type": "annulus"
+        },
+        "source": 0.0
+      },
+      {
+        "conductivity": 400.0,
+        "id": "cable_2_layer_0",
+        "kind": "conductor",
+        "priority": 13,
+        "shape": {
+          "center": [
+            0.35,
+            -0.911
+          ],
+          "radius_m": 0.0247,
+          "type": "disk"
+        },
+        "source": 13460.970560101492
+      },
+      {
+        "conductivity": 0.2857142857142857,
+        "id": "cable_2_layer_1",
+        "kind": "material",
+        "priority": 14,
+        "shape": {
+          "center": [
+            0.35,
+            -0.911
+          ],
+          "inner_radius_m": 0.0247,
+          "outer_radius_m": 0.0501,
+          "type": "annulus"
+        },
+        "source": 0.0
+      },
+      {
+        "conductivity": 385.0,
+        "id": "cable_2_layer_2",
+        "kind": "material",
+        "priority": 15,
+        "shape": {
+          "center": [
+            0.35,
+            -0.911
+          ],
+          "inner_radius_m": 0.0501,
+          "outer_radius_m": 0.05268,
+          "type": "annulus"
+        },
+        "source": 0.0
+      },
+      {
+        "conductivity": 0.2857142857142857,
+        "id": "cable_2_layer_3",
+        "kind": "material",
+        "priority": 16,
+        "shape": {
+          "center": [
+            0.35,
+            -0.911
+          ],
+          "inner_radius_m": 0.05268,
+          "outer_radius_m": 0.05778,
+          "type": "annulus"
+        },
+        "source": 0.0
+      },
+      {
+        "conductivity": 1.5351907602153028,
+        "id": "cable_2_layer_4",
+        "kind": "material",
+        "priority": 17,
+        "shape": {
+          "center": [
+            0.35,
+            -0.911
+          ],
+          "inner_radius_m": 0.05778,
+          "outer_radius_m": 0.125,
+          "type": "annulus"
+        },
+        "source": 0.0
+      }
+    ],
+    "schema": "pinn-v4-problem-1",
+    "temperature_scale_K": 50.0,
+    "title": "CYMCAP 231 kV Cu 1600 mm2 (3x1 ductos en banco de concreto y backfill)"
+  },
+  "runtime": {
+    "torch": "2.9.0+xpu"
+  },
+  "schema_version": 4,
+  "seeds": {
+    "init": 11,
+    "sampling": 101,
+    "validation": 1000104
+  }
+}

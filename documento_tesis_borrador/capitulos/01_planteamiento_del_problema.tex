@@ -1,0 +1,1180 @@
+\chapter{PLANTEAMIENTO DEL PROBLEMA}
+\label{cap:planteamiento}
+
+El presente capítulo establece el diagnóstico energético y térmico del problema, delimita el objeto de estudio, formula los problemas y objetivos de investigación, define los criterios de aceptación y presenta la metodología bajo el enfoque de Ciencia del Diseño (DSR).
+
+\section{DIAGNÓSTICO}
+\label{sec:diagnostico}
+
+Las redes eléctricas deben atender una demanda creciente e integrar nuevas centrales, en especial renovables, ubicadas en distintos puntos del sistema. En América Latina y el Caribe, la generación eléctrica creció 5,5\,\pct{} en 2024 y las fuentes renovables aportaron 69\,\pct{} de ese crecimiento: 45\,\pct{} correspondió a centrales hidroeléctricas convencionales y 19\,\pct{} a generación eólica y solar \parencite{olade2025generacionALC2024}.
+
+
+En el Perú, entre 2010 y 2025, la producción eléctrica nacional pasó de \SI{35908}{\giga\watt\hour} a \SI{65109}{\giga\watt\hour}: un aumento acumulado de 81\,\pct{} y una tasa media anual de 4\,\pct{} \parencites[sec.~10.4]{minem2025anuario2024}[cuadro~4]{minem2025indicadoresDiciembre}. En el mismo período, la máxima demanda del Sistema Eléctrico Interconectado Nacional (SEIN) subió de \SI{4579}{\mega\watt} a \SI{7942}{\mega\watt}: 73\,\pct{} acumulado y 3,7\,\pct{} anualizado \parencite{coesMaximaDemanda}. Entre 2023 y 2025, la producción aumentó 4,9\,\pct{} y la máxima demanda, 4,4\,\pct{}.
+
+
+La longitud acumulada de las líneas de 500 y \SI{220}{\kilo\volt} del SEIN aumentó de \SI{8266}{\kilo\metre} en 2010 a \SI{17179}{\kilo\metre} en 2025, un crecimiento de 108\,\pct{} \parencite{coesEstadisticasAnuales}. La Figura~\ref{fig:demanda-expansion-red-peru} muestra que, en los últimos años, la expansión de la red troncal no acompaña al ritmo de la demanda; aumenta así la necesidad de aprovechar mejor la capacidad existente.
+
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+ name=expansion,
+ width=0.88\textwidth,
+ height=0.52\textwidth,
+ xmin=2009.5, xmax=2025.5,
+ ymin=7500, ymax=20000,
+ xtick={2010,2011,2012,2013,2014,2015,2016,2017,2018,2019,2020,2021,2022,2023,2024,2025},
+ scaled x ticks=false,
+ xticklabel={\pgfmathprintnumber[1000 sep={}]{\tick}},
+ xticklabel style={rotate=45,anchor=east,font=\footnotesize},
+ ytick={7500,10000,12500,15000,17500,20000},
+ scaled y ticks=false,
+ yticklabel={\pgfmathprintnumber[1000 sep={\,}]{\tick}},
+ yticklabel style={font=\footnotesize,text=unired},
+ xlabel={Año},
+ ylabel={Líneas de 500 y 220 kV (km)},
+ ylabel style={text=unired,font=\footnotesize},
+ xlabel style={font=\footnotesize},
+ axis y line*=right,
+ axis x line*=bottom,
+ grid=major,
+ grid style={gray!20},
+ legend style={at={(0.02,0.87)},anchor=north west,font=\footnotesize,draw=none,fill=white,fill opacity=0.88,text opacity=1}
+]
+\pgfplotsextra{
+ \foreach \x/\lo/\hi in {
+ 2010/7500/8266, 2011/8266/9751, 2012/9751/10383,
+ 2013/10383/11569, 2014/11569/12573, 2015/12573/13453,
+ 2016/13453/14139, 2017/14139/15509, 2018/15509/15782,
+ 2019/15782/16510, 2020/16510/16383, 2021/16383/16101,
+ 2022/16101/16350, 2023/16350/16781, 2024/16781/17133,
+ 2025/17133/17179}{
+ \pgfmathsetmacro{\xl}{\x-0.27}
+ \pgfmathsetmacro{\xr}{\x+0.27}
+ \draw[fill=unired!35,draw=unired!75]
+ (axis cs:\xl,\lo) rectangle (axis cs:\xr,\hi);
+ }
+}
+\addlegendimage{area legend,fill=unired!35,draw=unired!75}
+\addlegendentry{Variación anual de la longitud acumulada}
+\end{axis}
+
+
+\begin{axis}[
+ at={(expansion.south west)},anchor=south west,
+ width=0.88\textwidth,
+ height=0.52\textwidth,
+ xmin=2009.5, xmax=2025.5,
+ ymin=4400, ymax=8200,
+ ytick={4500,5000,5500,6000,6500,7000,7500,8000},
+ yticklabel style={font=\footnotesize,text=darkblue},
+ ylabel={Máxima demanda del SEIN (MW)},
+ ylabel style={text=darkblue,font=\footnotesize},
+ axis y line*=left,
+ axis x line=none,
+ xtick=\empty,
+ legend style={at={(0.02,0.97)},anchor=north west,font=\footnotesize,draw=none,fill=white,fill opacity=0.88,text opacity=1},
+ clip=false
+]
+\addplot[color=darkblue,mark=*,mark size=2.0pt,very thick] coordinates {
+ (2010,4578.94) (2011,4961.19) (2012,5291.00) (2013,5575.24)
+ (2014,5737.27) (2015,6275.00) (2016,6492.41) (2017,6559.06)
+ (2018,6884.59) (2019,7017.57) (2020,7125.30) (2021,7173.03)
+ (2022,7467.45) (2023,7605.51) (2024,7794.01) (2025,7942.00)
+};
+\addlegendentry{Máxima demanda}
+\end{axis}
+\end{tikzpicture}
+\caption[Máxima demanda y longitud de la red troncal]{Evolución de la máxima demanda del SEIN y de la longitud acumulada de líneas troncales de 500 y \SI{220}{\kilo\volt}, 2010--2025. Fuente: Elaboración propia con datos de las estadísticas anuales y del reporte de máxima demanda del COES \parencites{coesEstadisticasAnuales}{coesMaximaDemanda}.}
+\label{fig:demanda-expansion-red-peru}
+\end{figure}
+
+
+La exigencia sobre la red también cambia con la composición y la ubicación de la generación. En 2025, las fuentes renovables aportaron cerca de 63\,\pct{} de la producción nacional: 52\,\pct{} de centrales hidroeléctricas convencionales y 11\,\pct{} de recursos no convencionales. Como muestra la Figura~\ref{fig:participacion-renovable-peru}, la participación eólica y solar aumentó de un valor cercano a cero en 2010 a 9,5\,\pct{} en 2025, con un crecimiento de 4,2 puntos entre 2023 y 2025 \parencites[sec.~10.4]{minem2025anuario2024}[cuadro~4]{minem2025indicadoresDiciembre}. Esta generación se ubica donde está el recurso, no donde está la red, y requiere redes colectoras, conexiones y capacidad de transporte entre nuevos puntos del SEIN \parencites{coes2023diagnostico20252034}{iea2025transmissiongrid}.
+
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+ name=variacion,
+ width=0.88\textwidth,
+ height=0.55\textwidth,
+ ylabel={Variación interanual (\pct{})},
+ xmin=2009.5, xmax=2025.5,
+ ymin=-0.5, ymax=3.1,
+ ytick={-0.5,0,0.5,1,1.5,2,2.5,3},
+ axis y line*=right,
+ axis x line=none,
+ xtick=\empty,
+ ybar,
+ bar width=7pt,
+ tick label style={font=\footnotesize},
+ label style={font=\footnotesize}
+]
+\addplot[fill=lightblue,draw=darkblue!60] coordinates {
+ (2011,0.000) (2012,0.135) (2013,0.319) (2014,0.546) (2015,0.708)
+ (2016,0.813) (2017,0.058) (2018,1.513) (2019,0.150) (2020,0.670)
+ (2021,-0.343) (2022,0.038) (2023,0.726) (2024,2.788) (2025,1.386)
+};
+\end{axis}
+\begin{axis}[
+ at={(variacion.south west)},
+ anchor=south west,
+ width=0.88\textwidth,
+ height=0.55\textwidth,
+ ylabel={Participación en la generación nacional (\pct{})},
+ xlabel={Año},
+ xmin=2009.5, xmax=2025.5,
+ xtick={2010,2012,2014,2016,2018,2020,2022,2024,2025},
+ xticklabel={\pgfmathprintnumber[fixed,precision=0,1000 sep={}]{\tick}},
+ xticklabel style={rotate=45,anchor=east,font=\footnotesize},
+ ymin=0, ymax=11,
+ ytick={0,2,4,6,8,10},
+ axis y line*=left,
+ axis x line*=bottom,
+ grid=major,
+ grid style={gray!25},
+ axis line style={black!70,line width=0.8pt},
+ tick label style={font=\footnotesize},
+ label style={font=\footnotesize},
+ legend style={font=\footnotesize,at={(0.02,0.98)},anchor=north west,draw=none,fill=white}
+]
+\addplot[color=darkblue,mark=*,mark size=2.2pt,very thick] coordinates {
+ (2010,0.003) (2011,0.003) (2012,0.138) (2013,0.457) (2014,1.003)
+ (2015,1.711) (2016,2.524) (2017,2.582) (2018,4.095) (2019,4.245)
+ (2020,4.915) (2021,4.572) (2022,4.610) (2023,5.336) (2024,8.124)
+ (2025,9.510)
+};
+\addlegendentry{Participación solar + eólica}
+\addlegendimage{area legend,fill=lightblue,draw=darkblue!60}
+\addlegendentry{Variación interanual}
+\end{axis}
+\end{tikzpicture}
+\caption[Participación de la generación solar y eólica en el Perú]{Participación de la generación solar y eólica en la producción eléctrica nacional del Perú y variación interanual, 2010--2025. Fuente: Elaboración propia con datos del Ministerio de Energía y Minas \parencites[sec.~10.4]{minem2025anuario2024}[cuadro~4]{minem2025indicadoresDiciembre}.}
+\label{fig:participacion-renovable-peru}
+\end{figure}
+
+
+Los cables enterrados forman parte de las redes colectoras internas de las plantas eólicas y solares\footnote{XLPE corresponde a \textit{cross-linked polyethylene} o polietileno reticulado, un aislante termoestable empleado en cables de potencia \parencites[9--10]{thue1999electrical}{iec6050222014}. La estructura multicapa de estos cables se describe en la Sección~\ref{subsec:generacion-evacuacion-calor} y se muestra en la Figura~\ref{fig:cable-multicapa}.}. Entre 2023 y 2025 se conectaron al SEIN siete centrales de al menos \SI{80}{\mega\watt} ---cuatro eólicas y tres solares---, con cerca de \SI{1250}{\mega\watt} en conjunto \parencites{osinergmin2024puntaLomitas}{minem2024nuevasRER}{minem2025nuevasCentrales}. La Central Eólica Punta Lomitas ilustra la escala de esta infraestructura: sus 57 aerogeneradores se conectan mediante 17 circuitos colectores de \SI{33}{\kilo\volt}, con unos \SI{85}{\kilo\metre} de trazado y \SI{255}{\kilo\metre} de cable \parencite{engie2023puntaLomitas}.\footnote{El proyecto original, de \SI{260}{\mega\watt}, tiene 50 aerogeneradores y 15 circuitos con unos \SI{75}{\kilo\metre} de trazado \parencite{coes2021puntaLomitasEO}; la expansión, de \SI{36.4}{\mega\watt}, agrega 7 aerogeneradores y dos circuitos \parencite{coes2022puntaLomitasExpansion}. El total supone para la expansión la misma longitud media por circuito y tres conductores por circuito.}
+
+
+El uso de cables enterrados no se limita a la generación renovable. En Lima, la reconfiguración Chavarría--Santa Rosa--Carapongo incluye un circuito subterráneo de \SI{220}{\kilo\volt} \parencite[13]{coes2022planTransmision20232032}. En Huancayo, el proyecto Palián contempla cerca de \SI{10}{\kilo\metre} de trazados subterráneos con cables de \SI{60}{\kilo\volt} \parencites[168]{coes2022planTransmision20232032}[3,55--56]{proinversion2026palian}. En estos enlaces urbanos, las restricciones de espacio y servidumbre limitan la posibilidad de compensar un error de cálculo con más circuitos o mayor separación.
+
+
+Por esta razón, el dimensionamiento y la operación de los cables exigen estimar con cuidado su ampacidad \parencite{iec60287}, que depende del cable y de la disipación de calor a través del lecho de asiento, el suelo de relleno y el suelo nativo \parencites{fariz2026}{mobius2025}. Los métodos clásicos \parencite[752--760]{neher1957} y las normas \parencites{iec60287}{iec60853} aportan la base de cálculo, pero simplifican el entorno mediante resistencias térmicas equivalentes y propiedades homogéneas. Esta representación pierde detalle cuando la humedad, los estratos, el relleno o las zonas secas cambian la conductividad alrededor del cable \parencites[4--6]{enescu2021}[1--3]{aldulaimi2024}. En consecuencia, instalaciones con cables y corrientes iguales alcanzan temperaturas distintas si cambia su entorno térmico.
+
+
+Varios autores documentan este efecto. En Sandton, Sudáfrica, \textcite[5--6, tabs.~2--3]{khumalo2025} analizaron un cable tripolar XLPE de media tensión, $1\times3\times\SI{185}{\milli\metre\squared}$, con conductores de cobre y entierro directo; el aumento de la resistividad térmica de \SI{0.6}{\kelvin\metre\per\watt} a \SI{3.7}{\kelvin\metre\per\watt} redujo la ampacidad de \SI{518}{\ampere} a \SI{224}{\ampere}. En una planta fotovoltaica del sur del Perú, \textcite[7--8]{ariasVelasquez2023} estudiaron tres cables unipolares XLPE de aluminio de \SI{630}{\milli\metre\squared}, en trébol y a \SI{33}{\kilo\volt}: obtuvieron \SI{563}{\ampere} para un suelo uniforme de \SI{1.5}{\kelvin\metre\per\watt} y \SI{350}{\ampere} con la resistividad del sitio, de \SI{4.9}{\kelvin\metre\per\watt}.\footnote{El segundo cálculo usa además la temperatura del terreno del sitio; por tanto, la diferencia no se debe solo a la resistividad.}
+
+
+En un estudio financiado por CONCYTEC, \textcite[15--16]{atoccsa2024} analizaron tres cables unipolares XLPE de \SI{220}{\kilo\volt} y \SI{2000}{\milli\metre\squared}, en una disposición horizontal dentro de un relleno con mejora térmica; elevar la resistividad de \SI{2.5}{\kelvin\metre\per\watt} a \SI{3.0}{\kelvin\metre\per\watt} redujo la ampacidad de \SI{1157}{\ampere} a \SI{1064}{\ampere}. En Corea del Sur, \textcite[12--16]{kim2025} modelaron un banco de seis cables XLPE de \SI{154}{\kilo\volt} y \SI{1200}{\milli\metre\squared} de cobre, y compararon hormigón de agregado precolocado (PAC, $k=\SI{2.1}{\watt\per\metre\per\kelvin}$) con arena natural ($k=\SI{1.4}{\watt\per\metre\per\kelvin}$): el PAC elevó la ampacidad de cerca de \SI{941}{\ampere} a \SI{988}{\ampere} y, a igual corriente, redujo la temperatura máxima de \SI{78}{\celsius} a \SI{71}{\celsius}. La Figura~\ref{fig:resistividad-ampacidad-casos} reúne los cuatro casos.
+
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}
+\begin{groupplot}[
+ group style={group size=4 by 1,horizontal sep=0.35cm},
+ width=0.30\textwidth,
+ height=0.54\textwidth,
+ ymin=0, ymax=1600,
+ xmin=0.05, xmax=0.95,
+ xtick=\empty,
+ ytick={0,200,400,600,800,1000,1200},
+ grid=major,
+ grid style={gray!25},
+ axis line style={black!70},
+ tick label style={font=\footnotesize},
+ label style={font=\footnotesize},
+ xlabel style={font=\footnotesize,align=center},
+ clip=false
+]
+% Cada panel conserva un color; el tono claro representa la menor
+% resistividad y el oscuro la mayor resistividad.
+\nextgroupplot[
+ ylabel={Ampacidad (\si{\ampere})},
+ xlabel={\shortstack{Khumalo et al.\\MT; $1\times3\times\SI{185}{\milli\metre\squared}$\\Cu; tripolar\\entierro directo}}
+]
+\addplot[ybar,bar width=16pt,fill=darkblue!35,draw=darkblue] coordinates {(0.32,518)};
+\addplot[ybar,bar width=16pt,fill=darkblue!85,draw=darkblue] coordinates {(0.68,224)};
+\node[font=\footnotesize,align=center,anchor=north] at (axis cs:0.50,1580) {\textcolor{darkblue!55}{\rule{1.1ex}{1.1ex}} $\rhoth=0{,}6$\\$k=1{,}7$; 518 A};
+\node[font=\footnotesize,align=center,anchor=north] at (axis cs:0.50,1350) {\textcolor{darkblue!90}{\rule{1.1ex}{1.1ex}} $\rhoth=3{,}7$\\$k=0{,}3$; 224 A\\$-57$\,\pct{} $I_{\max}$};
+
+
+\nextgroupplot[
+ yticklabels=\empty,
+ xlabel={\shortstack{Arias Velásquez et al.\\\SI{33}{\kilo\volt}; $3\times\SI{630}{\milli\metre\squared}$\\Al; unipolares\\trébol}}
+]
+\addplot[ybar,bar width=16pt,fill=unired!30,draw=unired] coordinates {(0.32,563)};
+\addplot[ybar,bar width=16pt,fill=unired!80,draw=unired] coordinates {(0.68,350)};
+\node[font=\footnotesize,align=center,anchor=north] at (axis cs:0.50,1580) {\textcolor{unired!45}{\rule{1.1ex}{1.1ex}} $\rhoth=1{,}5$\\$k=0{,}7$; 563 A};
+\node[font=\footnotesize,align=center,anchor=north] at (axis cs:0.50,1350) {\textcolor{unired!90}{\rule{1.1ex}{1.1ex}} $\rhoth=4{,}9$\\$k=0{,}2$; 350 A\\$-38$\,\pct{} $I_{\max}$};
+
+
+\nextgroupplot[
+ yticklabels=\empty,
+ xlabel={\shortstack{Atoccsa et al.\\\SI{220}{\kilo\volt}; $3\times\SI{2000}{\milli\metre\squared}$\\Cu; unipolares\\plana}}
+]
+\addplot[ybar,bar width=16pt,fill=teal!30,draw=teal!80!black] coordinates {(0.32,1157)};
+\addplot[ybar,bar width=16pt,fill=teal!80,draw=teal!80!black] coordinates {(0.68,1064)};
+\node[font=\footnotesize,align=center,anchor=north] at (axis cs:0.50,1580) {\textcolor{teal!45}{\rule{1.1ex}{1.1ex}} $\rhoth=2{,}5$\\$k=0{,}4$; 1157 A};
+\node[font=\footnotesize,align=center,anchor=north] at (axis cs:0.50,1420) {\textcolor{teal!90!black}{\rule{1.1ex}{1.1ex}} $\rhoth=3{,}0$\\$k=0{,}3$; 1064 A$^{*}$\\$-8$\,\pct{} $I_{\max}$};
+
+
+\nextgroupplot[
+ yticklabels=\empty,
+ xlabel={\shortstack{Kim et al.\\\SI{154}{\kilo\volt}; $6\times\SI{1200}{\milli\metre\squared}$\\Cu; unipolares\\2 filas planas}}
+]
+\addplot[ybar,bar width=16pt,fill=violet!30,draw=violet!80!black] coordinates {(0.32,988)};
+\addplot[ybar,bar width=16pt,fill=violet!80,draw=violet!80!black] coordinates {(0.68,941)};
+\node[font=\footnotesize,align=center,anchor=north] at (axis cs:0.50,1580) {\textcolor{violet!45}{\rule{1.1ex}{1.1ex}} $\rhoth=0{,}48$\\$k=2{,}1$; 988 A};
+\node[font=\footnotesize,align=center,anchor=north] at (axis cs:0.50,1350) {\textcolor{violet!90!black}{\rule{1.1ex}{1.1ex}} $\rhoth=0{,}73$\\$k=1{,}4$; 941 A$^{\dagger}$\\$-5$\,\pct{} $I_{\max}$};
+\end{groupplot}
+\end{tikzpicture}
+\caption[Resistividad térmica y ampacidad en cuatro casos publicados]{Cambio de ampacidad entre dos valores de resistividad térmica en cuatro instalaciones diferentes. Nota: $k=1/\rhoth$; en las etiquetas, $\rhoth$ se expresa en \si{\kelvin\metre\per\watt} y $k$ en \si{\watt\per\metre\per\kelvin}. $^{*}$Aproximación local de sensibilidad. $^{\dagger}$Valor leído aproximadamente de la Figura~15 de la fuente, para septiembre y una temperatura del terreno de \SI{21}{\celsius}. Fuente: Elaboración propia con datos de \textcite[5--6, tabs.~2--3]{khumalo2025}, \textcite[7--8]{ariasVelasquez2023}, \textcite[15--16]{atoccsa2024} y \textcite[4,12--13, fig.~15]{kim2025}.}
+\label{fig:resistividad-ampacidad-casos}
+\end{figure}
+
+
+Los cuatro casos difieren en tensión, sección, disposición y método, por lo que sus porcentajes no son comparables entre sí; sin embargo, coinciden en la dirección y en el orden de magnitud del efecto, con la ampacidad reduciéndose entre 5\,\pct{} y 57\,\pct{}. Además, todos describen el entorno mediante un valor uniforme por escenario; ninguno aísla el efecto de la posición, la extensión o el patrón de una región de distinta conductividad. Como las propiedades del suelo nativo y del relleno también cambian durante la vida útil, la estimación de ampacidad requiere supuestos documentados, datos del sitio y modelos verificables y actualizables \parencites{fariz2026}{mobius2025}.
+
+
+La dificultad metodológica, por tanto, consiste en elegir una representación adecuada del entorno. El modelo homogéneo sustituye la distribución espacial por una conductividad única o promedio, $k_{eq}$ \parencite[3--4]{cigre2025}; es útil como referencia, pero oculta zonas locales de baja disipación cercanas al conductor, donde se forma el punto caliente. Los métodos FEM representan la geometría y las propiedades espaciales, pero requieren construir, mallar y verificar cada escenario \parencites[93--99]{cigre2025}[1--3]{aldulaimi2024}, lo que encarece la exploración sistemática de muchas configuraciones heterogéneas.
+
+
+La Figura~\ref{fig:brecha} ordena la cadena que conecta la presión del crecimiento de la demanda y de la generación sobre la red con el riesgo de tomar decisiones de diseño inseguras o no óptimas. La incertidumbre no proviene solo del terreno \parencite[4--6]{enescu2021}, sino también de cómo se lo representa en el cálculo. Por ello, el estudio separa el efecto físico de la heterogeneidad, que se evalúa mediante escenarios controlados, del error numérico del artefacto, que se evalúa mediante referencias analíticas, manufacturadas, FEM y casos publicados \parencite[93--99]{cigre2025}.
+
+
+Si el modelo subestima la temperatura, admite una corriente excesiva y acelera el envejecimiento del aislamiento \parencite[1--2,9]{khumalo2025}. Si la sobreestima, restringe capacidad disponible y favorece el sobredimensionamiento \parencite[4--6]{enescu2021}.
+
+
+\begin{figure}[htbp]
+\centering
+\resizebox{1.0\textwidth}{!}{%
+\begin{tikzpicture}[
+ box/.style={draw,rounded corners=3pt,align=center,text width=3.25cm,minimum height=1.25cm,font=\footnotesize},
+ arr/.style={-{Stealth[length=3mm]},thick},
+ darr/.style={-{Stealth[length=3mm]},thick,dashed}]
+\node[box,fill=lightgray] (cables) {Tramos con cables\\enterrados\\restricciones de espacio,\\servidumbre y seguridad};
+\node[box,fill=lightblue,right=0.75cm of cables] (real) {Entorno térmico\\enterrado\\$\kx$ variable: humedad,\\estratos, secado, suelo de relleno};
+\node[box,fill=red!10,right=0.75cm of real] (gap) {Efecto no\\cuantificado sobre\\$T(x,y)$, $\Delta \Tmax$ y $\Delta \Imax$};
+\node[box,fill=yellow!15,below=1.0cm of cables] (context) {Presión de red\\SEIN, demanda, renovables\\continuidad y capacidad};
+\node[box,fill=green!10,below=1.0cm of real] (simpl) {Representación\\homogénea\\$k=k_{eq}$ y resistencias\\térmicas equivalentes};
+\node[box,fill=orange!12,below=1.0cm of gap] (impact) {Riesgo de decisión\\subestimar: envejecimiento\\sobreestimar: capacidad ociosa};
+\draw[arr] (context) -- (cables);
+\draw[arr] (cables) -- (real);
+\draw[arr] (real) -- (gap);
+\draw[arr] (real) -- (simpl);
+\draw[arr] (simpl) -- (gap);
+\draw[darr] (context.south) -- ($(context.south)+(0,-0.55cm)$)
+ -- ($(impact.south)+(0,-0.55cm)$) -- (impact.south);
+\draw[arr] (gap) -- (impact);
+\draw[arr] (simpl) -- (impact);
+\end{tikzpicture}
+}%
+\caption[Crecimiento de red, heterogeneidad térmica y riesgo en ampacidad]{Relación entre presión de red, uso de cables enterrados, entorno térmico heterogéneo, simplificación homogénea y riesgo de decisión sobre la ampacidad. Fuente: Elaboración propia.}
+\label{fig:brecha}
+\end{figure}
+
+
+La expansión y transformación del SEIN aumentan la exposición a instalaciones enterradas cuya capacidad depende de condiciones térmicas difíciles de cuantificar durante el diseño y de observar durante la operación. La brecha consiste en determinar, dentro del dominio 2D estacionario, cuándo y cuánto cambian $T(x,y)$, $\Tmax$ e $\Imax$ por el contraste, el patrón, la extensión y la proximidad de la heterogeneidad del medio que rodea a los cables.
+
+\section{IDENTIFICACIÓN Y DESCRIPCIÓN DEL PROBLEMA DE ESTUDIO}
+\label{sec:identificacion}
+
+\label{sec:planteamiento-problema}
+
+
+El problema real se manifiesta cuando una estimación térmica que no representa adecuadamente el entorno enterrado sustenta decisiones de ampacidad: si la temperatura se subestima, el cable opera por encima de su límite térmico; si se sobreestima, se restringe capacidad utilizable.
+
+
+El problema subyacente es un vacío de conocimiento: no se ha establecido de forma reproducible cómo el contraste, el patrón, la extensión y la proximidad de las heterogeneidades de $\kx$ modifican $T(x,y)$, $\Tmax$ e $\Imax$ frente a una representación homogénea equivalente, ni en qué condiciones esas diferencias son relevantes. Un promedio simple no responde esta cuestión, porque la geometría, las interfaces y las discontinuidades del suelo interactúan en la conducción del calor \parencite[4--6]{enescu2021}: una misma fracción de material de baja conductividad tiene efectos distintos según esté junto al cable o lejos de él.
+
+
+El problema técnico consiste en diseñar y evaluar una formulación computacional integrada, reproducible y verificada que represente explícitamente $\kx$, aproxime $T(x,y)$ y cuantifique su efecto sobre $\Tmax$ e $\Imax$. La formulación parte del enfoque PINN \parencite[686--690]{raissi2019} y de la línea base normativa \parencites{iec60287}{iec60853}, y debe documentar exactitud, consistencia física y robustez mediante referencias analíticas, soluciones manufacturadas, soluciones FEM y casos publicados \parencite[3--4,93--99]{cigre2025}.
+
+
+El objeto de estudio es el arreglo de cables--entorno térmico en instalaciones subterráneas: un objeto físico formado por los cables multicapa y su disposición, el lecho de asiento, el suelo de relleno y el suelo nativo \parencites[3--6]{enescu2021}{ieee442}[1,10]{kim2025}. La unidad de análisis es una sección transversal 2D de este objeto, con cables XLPE, suelo nativo, suelo de relleno y, cuando corresponde, relleno con propiedades térmicas mejoradas, en una disposición plana o en trébol. El artefacto PINN 2D es el producto tecnológico diseñado para representarlo computacionalmente y no se confunde con el objeto físico de estudio.
+
+\subsection{UBICACIÓN DEL PROYECTO}
+
+
+El proyecto se ubica en la intersección de tres líneas: el cálculo térmico y la ampacidad de cables enterrados, las redes neuronales informadas por la física y la ciencia del diseño. Se desarrolla como tesis profesionalizante de la Maestría en Inteligencia Artificial de la Unidad de Posgrado de la Facultad de Ingeniería Industrial y de Sistemas de la Universidad Nacional de Ingeniería.
+
+
+Respecto de la primera línea, usa la IEC 60287 como línea base cuando el caso es comparable \parencite{iec60287} y soluciones FEM como referencia independiente. Respecto de la segunda, aporta una comparación trazable de arquitecturas PINN con continuidad de temperatura y flujo en las interfaces. Respecto de la tercera, entrega un artefacto situado, evidencia y principios de diseño \parencites{peffers2007}{gregor2013}. El contexto de aplicación proviene de los proyectos citados en la problemática: Punta Lomitas \parencites{coes2021puntaLomitasEO}{coes2022puntaLomitasExpansion}{engie2023puntaLomitas}{osinergmin2024puntaLomitas}, Palián \parencite{proinversion2026palian}, los planes de transmisión \parencite{coes2022planTransmision20232032}{proinversion2024planTransmision}{coes2023diagnostico20252034} y las centrales renovables descritas por el MINEM \parencites{minem2024nuevasRER}{minem2025nuevasCentrales} y la OLADE \parencite{olade2025generacionALC2024}.
+
+\subsection{JUSTIFICACIÓN}
+
+
+\paragraph{Justificación práctica.}
+Responde al problema real: reducir la incertidumbre que conduce a decisiones de diseño u operación inseguras o excesivamente conservadoras sobre la ampacidad. La investigación identifica configuraciones donde un valor homogéneo oculta una restricción térmica local, en línea con los cambios de capacidad por humedad y resistividad reportados por \textcite[1,6--9]{khumalo2025}. Este conocimiento es útil cuando la evacuación de energía depende de circuitos enterrados con bajo margen térmico \parencite[14842,14851]{fariz2026}.
+
+
+\paragraph{Justificación científica.}
+Responde al problema subyacente y separa dos brechas. La brecha física consiste en cuantificar cuándo y cuánto la heterogeneidad modifica $T(x,y)$ e $\Imax$ frente a una representación homogénea equivalente \parencite{cigre2025}. La brecha en inteligencia artificial científica consiste en comprobar si una PINN puramente física alcanza exactitud de ingeniería ante contrastes de $1400\times$ y aporta capacidades que FEM no ofrece directamente: la estimación inversa conjunta de parámetros y corriente $(\theta, I)$ en una sola corrida y un modelo paramétrico $T(x,y;I)$ con tiempos de inferencia de milisegundos. Los resultados PINN previos se obtuvieron en dominios térmicos controlados \parencites[1--3,17]{xing2023}[1,3,16]{pan2025}; aquí se evalúan en una geometría multimaterial donde el entrenamiento y las interfaces aún deben verificarse \parencite[2--6]{ren2025}.
+
+
+\paragraph{Justificación tecnológica.}
+El artefacto produce un campo térmico diferenciable al incorporar la ecuación diferencial en la función de pérdida \parencite[686--690]{raissi2019}. Frente a los sustitutos supervisados convencionales con FEM \parencite[1--3,12]{aldulaimi2024}, la formulación física impone localmente la conservación de energía y la continuidad en interfaces; al integrarse con un número reducido de anclas FEM en espacio multiparamétrico, habilita evaluaciones en milisegundos para lazos de diseño y optimización que requieren miles de consultas \parencite[93--99]{cigre2025}.
+
+
+\paragraph{Justificación metodológica.}
+DSR hace investigable el problema técnico al vincular la situación física con la construcción y evaluación del artefacto \parencite[55--56]{peffers2007}. El estudio aporta un procedimiento reproducible de especificación y verificación y principios de diseño sobre interfaces y heterogeneidad del terreno, según la distinción entre artefacto situado y contribución abstracta de \textcite[342--350]{gregor2013}.
+
+
+\subsection{ALCANCES Y LIMITACIONES}
+
+
+\paragraph{Alcances.}
+El alcance temático comprende la conducción de calor bidimensional y estacionaria en secciones de cables XLPE enterrados, con la heterogeneidad del suelo nativo, el lecho de asiento y el relleno, y la comparación heterogénea--homogénea de la temperatura y la ampacidad. El alcance metodológico comprende el diseño y la evaluación de un artefacto PINN mediante DSR, verificado con soluciones analíticas y manufacturadas, referencias FEM convergentes y casos publicados con datos suficientes. El alcance espacial considera configuraciones representativas de circuitos de evacuación de centrales solares y eólicas y de enlaces urbanos, sin limitarse a una instalación propietaria. El estudio se desarrolla entre julio de 2026 y junio de 2027, con corte bibliográfico en junio de 2026. El producto incluye la arquitectura lógica, el prototipo PINN, los datos de escenarios, las pruebas, el informe de evaluación y principios de diseño reproducibles.
+
+
+\paragraph{Limitaciones.}
+El alcance físico se circunscribe al régimen bidimensional estacionario con fuente Joule $I^2R(T)$ \parencites[752--760]{neher1957}[cláusulas 4--5]{iec60287} y la verificación frente a referencias analíticas, manufacturadas, FEM~$P_2$ \parencite{cigre2022} y casos publicados \parencite[3--4,93--99]{cigre2025}. Las restricciones específicas de datos, alcance físico y escalamiento multiparamétrico se concentran en la Sección~\ref{sec:limitaciones}.
+
+\section{FORMULACIÓN DEL PROBLEMA}
+
+La matriz de consistencia del Anexo~\ref{anx:matriz-consistencia} relaciona la formulación del problema con los objetivos, las hipótesis, las variables, la evidencia y los controles.
+
+
+\subsection{PROBLEMA GENERAL}
+
+
+En el arreglo de cables--entorno térmico, la heterogeneidad espacial del suelo nativo, el lecho de asiento y el relleno produce campos de temperatura $T(x,y)$, temperaturas máximas $\Tmax$ y ampacidades $\Imax$ distintos de los de una representación homogénea equivalente \parencite[4--6]{enescu2021}. Esas diferencias son difíciles de cuantificar de forma reproducible y de clasificar según su relevancia para el diseño y la operación. Las representaciones homogéneas son rápidas, pero no describen el campo de conductividad térmica espacialmente variable $\kx$; los modelos FEM la representan, pero exigen construir, mallar y verificar cada escenario \parencite[93--99]{cigre2025}. Se necesita, por tanto, una formulación computacional verificada y trazable que represente $\kx$, estime el campo térmico y documente la exactitud, la consistencia física y la robustez del análisis.
+
+
+\subsection{PROBLEMAS ESPECÍFICOS}
+
+
+Los problemas específicos descomponen la brecha general en cuatro necesidades encadenadas (Figura~\ref{fig:articulacion-problemas-especificos}). La sistematización de la evidencia y los principios de diseño no constituyen un problema adicional; corresponden a la evaluación y comunicación de DSR descritas en el Sección~\ref{sec:metodologia}.
+
+
+\begin{enumerate}[label=PE\arabic*.]
+\item La representación física del artefacto no está formalizada en entradas, requisitos y criterios de calidad que ordenen el cable multicapa, las interfaces, las fuentes, los contornos y $\kx$.
+\item No se dispone de un paquete reproducible de soluciones analíticas y manufacturadas, referencias FEM convergentes y casos publicados para verificar el artefacto en el dominio delimitado.
+\item No se ha cuantificado de forma trazable cómo el contraste, el patrón, la extensión y la proximidad de las heterogeneidades modifican $T(x,y)$, $\Tmax$ y la localización del punto caliente.
+\item No se han identificado las condiciones que producen discrepancia relevante de ampacidad entre una representación 2D heterogénea verificada y una homogénea equivalente.
+\end{enumerate}
+
+
+\begin{figure}[htbp]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+ problema/.style={draw,rounded corners=3pt,minimum height=2.1cm,text width=3.6cm,align=center,font=\small,inner sep=5pt},
+ insumo/.style={align=center,font=\footnotesize,text width=3.6cm},
+ flujo/.style={-{Stealth[length=3mm]},line width=1.1pt},
+ dato/.style={font=\small\bfseries,fill=white,inner sep=1.5pt}]
+\node[problema,fill=lightgray] (pe1) {\textbf{PE1}\\Representación física no formalizada};
+\node[problema,fill=lightblue,right=0.9cm of pe1] (pe2) {\textbf{PE2}\\Referencias de verificación no integradas};
+\node[problema,fill=green!10,right=0.9cm of pe2] (pe3) {\textbf{PE3}\\Escenarios no trazables};
+\node[problema,fill=yellow!15,right=0.9cm of pe3] (pe4) {\textbf{PE4}\\Discrepancia de ampacidad no identificada};
+\node[insumo,above=0.45cm of pe1] (i1) {Cable multicapa, interfaces, fuentes, contornos y $\kx$};
+\node[insumo,above=0.45cm of pe2] (i2) {Analíticas, manufacturadas, FEM y casos publicados};
+\node[insumo,above=0.45cm of pe3] (i3) {Contraste, patrón, extensión y proximidad};
+\node[insumo,above=0.45cm of pe4] (i4) {Representaciones homogénea y heterogénea 2D};
+\foreach \i in {1,2,3,4} {\draw[flujo] (i\i) -- (pe\i);}
+\draw[flujo] (pe1) -- node[dato] {D1} (pe2);
+\draw[flujo] (pe2) -- node[dato] {D2} (pe3);
+\draw[flujo] (pe3) -- node[dato] {D3} (pe4);
+\end{tikzpicture}%
+}
+\caption[Articulación secuencial de los problemas específicos]{Articulación secuencial de los problemas específicos. Cada problema recibe los insumos indicados y produce una definición o evidencia (D1--D3) necesaria para el siguiente. Fuente: Elaboración propia.}
+\label{fig:articulacion-problemas-especificos}
+\end{figure}
+
+
+\subsection{PREGUNTA DE INVESTIGACIÓN}
+\label{subsec:pregunta-investigacion}
+
+
+¿En qué condiciones el contraste, el patrón, la extensión y la proximidad de las heterogeneidades térmicas modifican $T(x,y)$, $\Tmax$ e $\Imax$ respecto de una representación homogénea equivalente y superan los umbrales de relevancia definidos?
+
+\section{OBJETIVOS}
+\label{sec:objetivos}
+
+\subsection{OBJETIVO GENERAL}
+
+
+Diseñar y evaluar un artefacto computacional basado en una red neuronal informada por física (PINN) que represente el arreglo de cables--entorno térmico, estime el campo de temperatura $T(x,y)$, la temeperatura máxima $\Tmax$ y la ampacidad $\Imax$, que cuantifique el efecto de la heterogeneidad térmica espacial y documente su exactitud, su consistencia física y su robustez. La reproducibilidad se sustenta en un repositorio público con el código fuente, los datos empleados y sus fuentes, de modo que cada resultado pueda reconstruirse.
+
+
+\subsection{OBJETIVOS ESPECÍFICOS}
+
+Los objetivos específicos siguen una secuencia de construcción y evaluación: (i) la especificación del objeto y del artefacto sustenta su construcción y verificación; (ii) el artefacto verificado permite evaluar los escenarios térmicos; y (iii) el expediente de evidencia térmica permite comparar la ampacidad. La Figura~\ref{fig:articulacion-objetivos-especificos} representa esta relación. Cada producto intermedio tiene doble papel: es la Variable Dependiente (VD) del bloque que lo genera y la entrada heredada de la Variable Independiente (VI) del bloque siguiente. 
+
+\begin{enumerate}[label=\textbf{OE\arabic*.}]
+\item Elaborar una especificación trazable de las entradas físicas, los requisitos funcionales y los criterios de calidad del artefacto para representar el arreglo de cables--entorno térmico, incluyendo dominios multicapa, fuentes térmicas, condiciones de contorno, interfaces y conductividad térmica espacialmente variable $\kx$.
+
+\textbf{Indicador:} cobertura del 100\,\pct{} de los requisitos críticos identificados y trazabilidad requisito--prueba.
+
+\item Construir el artefacto, formulando modelos PINN físico-híbridos especializados para interfaces multicapa y seleccionando sistemáticamente las configuraciones de mejor desempeño físico, y verificarlo frente a un conjunto de soluciones analíticas o manufacturadas, benchmarks FEM con convergencia y casos publicados, clasificando su estado de aceptación según la exactitud, la consistencia física y la robustez entre ejecuciones.
+
+\textbf{Indicador:} requisito mínimo de aceptación $E_T<\SI{0.10}{\kelvin}$, NRMSE menor que 0,50\,\pct{} y desequilibrio energético $\leq 1{,}0\,\pct{}$, y meta estricta de campaña ($E_T<\SI{0.05}{\kelvin}$, NRMSE menor que 0,25\,\pct{} y desequilibrio $<0{,}5\,\pct{}$) por semilla de confirmación, donde $E_T=|T_{\max}^{\mathrm{PINN}}-T_{\max}^{\mathrm{ref}}|$ y NRMSE es el error cuadrático medio normalizado del campo.
+
+\item Aplicar el artefacto verificado a un catálogo de escenarios controlados por contraste de parámetros, patrón de ubicación, extensión y proximidad de heterogeneidades del suelo nativo y de los suelos de relleno, y consolidar un expediente de evidencia con los cambios en $\Tmax$, el campo de temperatura $T(x,y)$, la localización del punto caliente y el efecto pareado $\Delta T_{\max}$ frente a la referencia de entorno heterogéneo entrenado.
+
+\textbf{Indicador:} requisito mínimo de aceptación $E_T<\SI{0.25}{\kelvin}$, NRMSE menor que 1,5\,\pct{} y desequilibrio $\leq 1{,}0\,\pct{}$ por semilla, asegurando detectabilidad frente a $\delta_T=\SI{1}{\kelvin}$.
+
+\item Usar el expediente de evidencia térmica y un catálogo de representaciones pareadas para elaborar un expediente comparativo de ampacidad entre la representación 2D heterogénea y las representaciones homogéneas, e identificar las condiciones que generan mayor discrepancia.
+
+\textbf{Indicador:} error relativo de $I_{\max}$ menor que 1\,\pct{} por semilla, $\Delta I$ y efecto mínimo de 2\,\pct{}.
+\end{enumerate}
+
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[
+ objetivo/.style={draw,rounded corners=3pt,minimum height=1.7cm,text width=2.95cm,align=center,font=\small},
+ flujo/.style={-{Stealth[length=3mm]},thick}]
+\node[objetivo,fill=lightgray] (oe1) {\textbf{OE1}\\Especificar entradas y criterios};
+\node[objetivo,fill=lightblue,right=0.45cm of oe1] (oe2) {\textbf{OE2}\\Construir y verificar};
+\node[objetivo,fill=green!10,right=0.45cm of oe2] (oe3) {\textbf{OE3}\\Evaluar escenarios};
+\node[objetivo,fill=yellow!15,right=0.45cm of oe3] (oe4) {\textbf{OE4}\\Comparar ampacidad};
+\draw[flujo] (oe1) -- node[font=\footnotesize,fill=white] {VD1} (oe2);
+\draw[flujo] (oe2) -- node[font=\footnotesize,fill=white] {VD2} (oe3);
+\draw[flujo] (oe3) -- node[font=\footnotesize,fill=white] {VD3} (oe4);
+\node[objetivo,fill=red!8,below=0.8cm of oe4] (vd4) {\textbf{VD4}\\Expediente comparativo};
+\draw[flujo] (oe4) -- (vd4);
+\end{tikzpicture}
+\caption[Articulación secuencial de los objetivos específicos]{Articulación secuencial de los objetivos específicos. Fuente: Elaboración propia.}
+\label{fig:articulacion-objetivos-especificos}
+\end{figure}
+
+
+\subsection{CRITERIOS DE ACEPTACIÓN Y PROPOSICIONES DE DISEÑO}
+
+
+\subsubsection{PROPOSICIÓN GENERAL}
+
+
+La incorporación explícita de la conductividad térmica espacialmente variable $\kx$ en un artefacto PINN 2D permite reproducir referencias verificadas con exactitud, consistencia física y estabilidad entre ejecuciones. Además, muestra diferencias de temperatura máxima y ampacidad frente a un entorno homogéneo equivalente cuando existen regiones de baja o alta conductividad próximas al cable. El proceso reporta, además, su trazabilidad y reproducibilidad.
+
+
+\subsubsection{PROPOSICIONES ESPECÍFICAS}
+
+
+Las hipótesis específicas enuncian los resultados esperados para cada objetivo específico. La Figura~\ref{fig:articulacion-hipotesis-especificas} muestra cómo se vincula cada hipótesis con sus principales indicadores de contraste.
+
+
+\begin{enumerate}[label=HE\arabic*.]
+
+
+\item La especificación trazable, elaborada a partir de un paquete
+inicial completo y documentado, cubre el 100\,\pct{} de los requisitos
+críticos identificados y vincula cada requisito con al menos una prueba
+física o funcional.
+
+
+\item El artefacto desarrollado con una especificación trazable y combinado con referencias válidas analíticas, manufacturadas, soluciones FEM convergentes o publicadas
+es aceptado dentro del dominio de verificación: $E_T<\SI{0.10}{\kelvin}$,
+el NRMSE es menor que 0,50\,\pct{} y el desequilibrio energético no supera
+1,0\,\pct{}. La meta estricta de campaña es
+$E_T<\SI{0.05}{\kelvin}$, NRMSE $<0{,}25\,\pct{}$ y
+desequilibrio $<0{,}5\,\pct{}$.
+
+
+\item El artefacto verificado, aplicado a los distintos tipos de escenario térmico, permite clasificar el efecto térmico. A igualdad de pérdidas, geometría y condiciones de contorno, una zona próxima al cable con menor conductividad térmica $k$ eleva $T_{\max}$ del conductor, mientras que un relleno de mayor conductividad térmica la reduce. El estudio determina el sentido y la relevancia de estos
+efectos mediante el umbral
+$\delta_T=\SI{1}{\kelvin}$, con un error numérico
+$E_T<\SI{0.25}{\kelvin}$; se admiten resultados sin efecto relevante o inconclusos.
+
+
+\item El promedio aritmético por área de la región 2D de zanja con una
+zona localizada de baja $k$, como comparador principal (Sección~\ref{subsec:homogenizacion}), sobreestima $I_{\max}$ respecto del
+comparador heterogéneo. El estudio compara la discrepancia
+mediante el umbral $\delta_I=2\,\pct{}$. 
+\end{enumerate}
+
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[
+ hip/.style={draw,rounded corners=3pt,minimum height=1.55cm,text width=3.15cm,align=center,font=\small},
+ indic/.style={align=center,font=\footnotesize,text width=3.15cm},
+ flujo/.style={-{Stealth[length=3mm]},thick}]
+\node[hip,fill=lightgray] (he1) {\textbf{HE1}\\Especificación trazable};
+\node[hip,fill=lightblue,right=0.55cm of he1] (he2) {\textbf{HE2}\\Artefacto aceptado};
+\node[hip,fill=green!10,right=0.55cm of he2] (he3) {\textbf{HE3}\\Efecto térmico};
+\node[hip,fill=yellow!15,right=0.55cm of he3] (he4) {\textbf{HE4}\\Efecto de ampacidad};
+\node[indic,below=0.55cm of he1] {Cobertura y trazabilidad};
+\node[indic,below=0.55cm of he2] {$E_T$, NRMSE, balance};
+\node[indic,below=0.55cm of he3] {$\Delta T_{\max}$, punto caliente};
+\node[indic,below=0.55cm of he4] {$I_{\max}$, $\Delta I$, margen};
+\draw[flujo] (he1) -- (he2);
+\draw[flujo] (he2) -- (he3);
+\draw[flujo] (he3) -- (he4);
+\end{tikzpicture}
+\caption[Articulación de hipótesis e indicadores principales]{Articulación de hipótesis e indicadores principales. Fuente: Elaboración propia.}
+\label{fig:articulacion-hipotesis-especificas}
+\end{figure}
+
+
+Se usa $\Delta T_{\max}=T_{\max}^{\mathrm{het}}-T_{\max}^{\mathrm{hom}}$ para medir el efecto físico entre escenarios, distinto de $E_T$, que es el error numérico frente a la referencia. La relevancia y la dispersión entre semillas se juzgan con las reglas de la Sección~\ref{subsec:relevancia-decision}.
+
+La incertidumbre numérica debe ser menor que el efecto analizado, en concordancia con la verificación de herramientas de ampacidad de \textcite[93--99]{cigre2025}. Cualquier modificación de los umbrales se justifica y versiona antes de la confirmación final, sin reclasificar retrospectivamente resultados, como recomiendan \textcite[350--351]{gregor2013} para contribuciones DSR.
+
+
+\subsection{DIMENSIONES OPERATIVAS DEL ESTUDIO}
+\label{sec:dimensiones-operativas}
+
+
+En cada etapa de la metodología DSR se transforma un paquete de entrada (VI) en un producto verificable (VD) conforme a su objetivo específico.
+
+
+\begin{table}[htbp]
+\centering
+\caption[Síntesis de entradas, estados y productos por objetivo]{Síntesis de entradas, estados y productos por objetivo. $P_1$: paquete inicial de requisitos y datos; $R_2$: conjunto de referencias de verificación (analíticas o manufacturadas, FEM convergentes o publicadas); $E_3$: catálogo de escenarios térmicos; $C_4$: catálogo de pares de representación heterogénea--homogénea para comparar la ampacidad. Fuente: Elaboración propia.}
+\label{tab:dimensiones-operativas}
+\scriptsize
+\begin{tabularx}{\textwidth}{L{1.2cm}L{3.7cm}L{3.3cm}Y}
+\toprule
+\textbf{Etapa} & \textbf{Entrada} & \textbf{Producto/estados} & \textbf{Indicadores y controles} \\
+\midrule
+OE1 & $P_1$: requisitos y datos & VD1: incompleta; pendiente; trazable aceptada & Cobertura (100\,\pct{}), trazabilidad y unidades \\
+OE2 & $\{\mathrm{VD1},R_2\}$: referencia & VD2: rechazado; restringido; aceptado & $E_T$, NRMSE, residuos, balance, semillas \\
+OE3 & $\{\mathrm{VD2},E_3\}$: escenarios & VD3: inconcluso; sin efecto; efecto relevante; crítico & $T(x,y)$, $T_{\max}$, $\Delta T_{\max}$, punto caliente \\
+OE4 & $\{\mathrm{VD3},C_4\}$: pares & VD4: sin discrepancia; reducción; aumento; inconcluso & $I_{\max}$, $\Delta I$, margen, comparadores \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+
+\subsubsection{VARIABLES INDEPENDIENTES DISCRETAS (ENTRADAS)}
+
+
+Cada etapa tiene una variable independiente (VI) discreta. La
+\textbf{VI1} es el paquete inicial de requisitos y datos $P_1$.
+Las demás incorporan el producto de la etapa anterior:
+\textbf{VI2} reúne VD1 y las referencias de verificación $R_2$;
+\textbf{VI3} reúne VD2 aceptada y los escenarios térmicos $E_3$;
+y \textbf{VI4} reúne VD3 concluyente y los pares de comparación
+de ampacidad $C_4$.
+
+
+Cada realización es un objeto de entrada completo. Por ejemplo,
+VI3 incluye el artefacto aceptado y un escenario con su mapa $\kx$,
+materiales, contraste, extensión y ubicación. Estos atributos
+describen el caso; no constituyen VI adicionales. Del mismo modo, las capas, neuronas, épocas, semillas y pesos de pérdida son metadatos del procedimiento numérico, no variables del estudio.
+
+
+\subsubsection{VARIABLES DEPENDIENTES (SALIDAS)}
+
+
+Cada objetivo específico produce una variable dependiente (VD)
+discreta: \textbf{VD1}, la especificación trazable; \textbf{VD2},
+el artefacto y su expediente de verificación; \textbf{VD3},
+el expediente de evidencia térmica; y \textbf{VD4}, el expediente
+comparativo de ampacidad. La Tabla~\ref{tab:dimensiones-operativas}
+detalla las realizaciones de las VI y los estados de las VD, que se asignan con reglas fijadas antes de la evaluación final.
+
+
+Los errores, residuos, $T(x,y)$, $\Tmax$, $\Delta\Tmax$, $\Imax$,
+$\Delta I\pct$ y el margen térmico son indicadores, no VD.
+La exactitud, la consistencia física, la robustez, la trazabilidad
+y la reproducibilidad son criterios transversales de evaluación DSR;
+no definen una quinta VD ni una quinta correspondencia
+problema--objetivo.
+
+
+\subsubsection{DISEÑO DISCRETO DE CASOS Y PARÁMETROS CONTROLADOS}
+
+
+La Figura~\ref{fig:modelo-conceptual} muestra la secuencia
+entrada--proceso--salida y cómo VD1--VD3 se incorporan a las entradas
+de las etapas siguientes.
+
+
+\begin{figure}[H]
+\centering
+\resizebox{0.94\linewidth}{!}{%
+\begin{tikzpicture}[
+ etapa/.style={draw,rounded corners=3pt,align=center,
+ text width=3.15cm,minimum height=1.05cm,font=\small},
+ io/.style={draw,rounded corners=3pt,align=center,
+ text width=3.15cm,minimum height=0.95cm,font=\small},
+ arr/.style={-{Stealth[length=3mm]},thick}]
+\node[io,fill=lightgray] (vi1) {\textbf{VI1}\\Paquete inicial $P_1$};
+\node[io,fill=lightblue,right=0.65cm of vi1] (vi2)
+ {\textbf{VI2}\\$\{\mathrm{VD1},R_2\}$};
+\node[io,fill=green!10,right=0.65cm of vi2] (vi3)
+ {\textbf{VI3}\\$\{\mathrm{VD2},E_3\}$};
+\node[io,fill=yellow!15,right=0.65cm of vi3] (vi4)
+ {\textbf{VI4}\\$\{\mathrm{VD3},C_4\}$};
+
+
+\node[etapa,below=0.55cm of vi1] (oe1) {\textbf{OE1}\\Especificar};
+\node[etapa,below=0.55cm of vi2] (oe2)
+ {\textbf{OE2}\\Construir y verificar};
+\node[etapa,below=0.55cm of vi3] (oe3)
+ {\textbf{OE3}\\Evaluar escenarios};
+\node[etapa,below=0.55cm of vi4] (oe4)
+ {\textbf{OE4}\\Comparar ampacidad};
+
+
+\node[io,fill=lightgray,below=0.55cm of oe1] (vd1)
+ {\textbf{VD1}\\Especificación trazable};
+\node[io,fill=lightblue,below=0.55cm of oe2] (vd2)
+ {\textbf{VD2}\\Artefacto verificado};
+\node[io,fill=green!10,below=0.55cm of oe3] (vd3)
+ {\textbf{VD3}\\Expediente térmico};
+\node[io,fill=yellow!15,below=0.55cm of oe4] (vd4)
+ {\textbf{VD4}\\Expediente de ampacidad};
+
+
+\node[io,fill=red!8,text width=14.5cm,
+ below=1.05cm of vd2,xshift=1.9cm] (p)
+ {\textbf{Parámetros y controles del caso (no son VI):}
+ $\kx$, $C_k$, $f_h$, $d_h/D$, geometría, pérdidas, contornos,
+ dominio y configuración numérica aceptada.};
+
+
+\foreach \n in {1,2,3,4}{
+ \draw[arr] (vi\n) -- (oe\n);
+ \draw[arr] (oe\n) -- (vd\n);
+}
+\draw[arr] (vd1.east) to[bend left=22]
+ node[font=\footnotesize,fill=white] {hereda} (vi2.south west);
+\draw[arr] (vd2.east) to[bend left=22]
+ node[font=\footnotesize,fill=white] {hereda} (vi3.south west);
+\draw[arr] (vd3.east) to[bend left=22]
+ node[font=\footnotesize,fill=white] {hereda} (vi4.south west);
+\end{tikzpicture}
+}%
+\caption{Modelo entrada--proceso--salida. VD1--VD3 se incorporan
+a VI2--VI4, respectivamente. Fuente: Elaboración propia.}
+\label{fig:modelo-conceptual}
+\end{figure}
+
+Las comparaciones son pareadas: se mantienen la geometría, los
+contornos, el dominio y la configuración numérica aceptada.
+Solo cambia el atributo o la representación que se contrasta.
+Para \textbf{VD3} se prescriben pérdidas iguales. Para \textbf{VD4}
+se conserva la ley de pérdidas, no su valor, porque la corriente
+y la temperatura se recalculan al determinar la ampacidad.
+La representación heterogénea 2D se compara principalmente con
+el promedio por área definido en la
+Sección~\ref{subsec:homogenizacion}; las alternativas conservadoras
+u optimistas se reservan para el análisis de sensibilidad.
+
+\section{METODOLOGÍA}
+\label{sec:metodologia}
+
+\subsection{TIPO, NIVEL Y ENFOQUE}
+
+
+La investigación tiene un enfoque aplicado, cuantitativo y explicativo. Es cuantitativa porque calcula y compara temperaturas, errores, residuos y variaciones de ampacidad; es explicativa porque analiza cómo el contraste, la ubicación y la extensión de la heterogeneidad modifican $T(x,y)$, $T_{\max}$ e $I_{\max}$. El desarrollo tecnológico y la verificación numérica se organizan mediante ciencia del diseño (DSR), adaptada de \textcite[55--56]{peffers2007}. La evaluación sigue los criterios de utilidad, calidad y eficacia descritos por \textcite[342--351]{gregor2013} y la evaluación formativa de \textcite[198--203]{delport2024}: cada incremento del artefacto supera pruebas físicas y numéricas antes de usarse en la demostración.
+
+
+\subsection{MÉTODOS DE TRABAJO}
+
+
+\subsubsection{ADAPTACIÓN DE LA CIENCIA DEL DISEÑO}
+\label{subsec:sintesis-dsr}
+
+
+El Procedimiento~\ref{proc:dsr-corto} unifica las seis actividades DSR con las etapas de intervención del estudio y fija el momento de demostración, evaluación y comunicación. Cada etapa produce un objeto verificable (VD1--VD4) que se convierte en la entrada de la siguiente.
+
+
+\begin{procedure}[!htbp]
+\noindent\rule{\textwidth}{0.6pt}
+\begin{enumerate}[label=\textbf{A\arabic*.},leftmargin=1.1cm,itemsep=0.25\baselineskip,topsep=0.25\baselineskip]
+\item \textbf{Especificación física y requisitos:} identificar el problema térmico, delimitar el dominio 2D y formalizar entradas, interfaces y criterios de calidad (VD1).
+\item \textbf{Diseño lógico y prototipo:} estructurar la biblioteca \texttt{pinn\_thermal}, los modelos físico-híbridos y la función de pérdida pura ($w_d=0$).
+\item \textbf{Construcción y verificación piloto:} auditar las 29 referencias FEM $P_2$ (Etapa 0), ejecutar la selección sistemática multiparalela y confirmar el artefacto bajo F2 (VD2).
+\item \textbf{Demostración y evaluación térmica:} aplicar el artefacto congelado a los 24 escenarios controlados de heterogeneidad pareados (VD3).
+\item \textbf{Comparación de ampacidad:} estimar $I_{\max}$ heterogénea frente a comparadores homogéneos equivalentes sobre $\Omega_{\mathrm{zanja}}$ (VD4).
+\item \textbf{Síntesis DSR y comunicación:} consolidar principios de diseño, límites de validez y artefactos reproducibles.
+\end{enumerate}
+\noindent\rule{\textwidth}{0.6pt}
+\caption[Secuencia metodológica DSR en seis etapas]{Secuencia metodológica DSR y etapas de intervención del estudio. Fuente: Elaboración propia a partir de \textcite{peffers2007,gregor2013,delport2024}.}
+\label{proc:dsr-corto}
+\end{procedure}
+
+
+La Figura~\ref{fig:sintesis-metodologica-dsr} muestra cómo se encadenan esos productos. La síntesis final no agrega un problema, objetivo ni hipótesis: transforma la evidencia de VD1--VD4 en un procedimiento reproducible y en principios de diseño, que pueden confirmarse, modificarse o descartarse según los resultados \parencite[342--350]{gregor2013}.
+
+
+\begin{figure}[!htbp]
+\centering
+\resizebox{0.88\linewidth}{!}{%
+\begin{tikzpicture}[nodo/.style={draw,rounded corners=3pt,align=center,text width=2.55cm,minimum height=0.95cm,font=\footnotesize},flecha/.style={-{Stealth[length=3mm]},thick}]
+\node[nodo,fill=lightgray] (a1) {VD1\\Especificación};
+\node[nodo,fill=lightblue,right=0.45cm of a1] (a2) {VD2\\Artefacto verificable};
+\node[nodo,fill=green!10,right=0.45cm of a2] (a3) {VD3\\Evidencia térmica};
+\node[nodo,fill=yellow!15,right=0.45cm of a3] (a4) {VD4\\Ampacidad};
+\node[nodo,fill=orange!12,below=0.75cm of a2,xshift=1.5cm] (cierre) {Síntesis DSR\\Principios y procedimiento};
+\draw[flecha] (a1) -- (a2);
+\draw[flecha] (a2) -- (a3);
+\draw[flecha] (a3) -- (a4);
+\draw[flecha] (a4.south) |- (cierre.east);
+\draw[flecha,dashed] (cierre.west) -| (a1.south);
+\end{tikzpicture}
+}
+\caption[Síntesis metodológica DSR]{Síntesis metodológica DSR. La línea discontinua indica la retroalimentación hacia la especificación cuando un incremento falla. Fuente: Elaboración propia.}
+\label{fig:sintesis-metodologica-dsr}
+\end{figure}
+
+
+\subsubsection{ARTEFACTO PROPUESTO}
+\label{subsec:artefacto-corto}
+
+
+El artefacto propuesto es una biblioteca Python orientada a objetos basada en PyTorch \parencite{paszke2019pytorch} que integra especificación, modelado físico, entrenamiento y verificación. Recibe geometrías y propiedades de archivos JSON, construye modelos PINN y genera referencias independientes en FEniCSx/DOLFINx \parencite{baratta2023dolfinx} con formulación simbólica UFL \parencite{alnas2014ufl}, elementos finitos Basix \parencite{scroggs2022basix}, mallado conforme Gmsh \parencite{geuzaine2009gmsh} y factorización directa MUMPS \parencite{amestoy2001mumps}, bajo el entorno WSL en MS Windows 11. Conserva configuraciones y resultados en artefactos reproducibles. Como muestra la Figura~\ref{fig:arquitectura}, su arquitectura lógica separa especificación, representación física, solucionador, verificación, experimentación y trazabilidad; esta separación favorece la reutilización de los principios de diseño con independencia de la implementación \parencite[342--350]{gregor2013}.
+
+
+\begin{figure}[!htbp]
+\centering
+\resizebox{0.88\linewidth}{!}{%
+\begin{tikzpicture}[nodo/.style={draw,rounded corners=3pt,align=center,text width=3.25cm,minimum height=1.05cm,font=\small},flecha/.style={-{Stealth[length=3mm]},thick}]
+\node[nodo,fill=lightgray] (s) {1. Especificación\\Caso y requisitos};
+\node[nodo,fill=lightblue,right=0.65cm of s] (p) {2. Representación\\PDE e interfaces};
+\node[nodo,fill=green!10,right=0.65cm of p] (sol) {3. Solucionador\\PINN (entrenamiento)};
+\node[nodo,fill=blue!10,below=0.75cm of sol] (ver) {4. Inferencia y verif.\\$\theta^*$ congelados vs. FEM};
+\node[nodo,fill=yellow!15,left=0.65cm of ver] (exp) {5. Experimentación\\Escenarios y ampacidad};
+\node[nodo,fill=lightgray,left=0.65cm of exp] (tra) {6. Trazabilidad\\Datos y versiones};
+\draw[flecha] (s) -- (p);
+\draw[flecha] (p) -- (sol);
+\draw[flecha] (sol) -- (ver);
+\draw[flecha] (ver) -- (exp);
+\draw[flecha] (exp) -- (tra);
+\end{tikzpicture}
+}
+\caption[Arquitectura lógica del artefacto DSR]{Arquitectura lógica del artefacto DSR. Fuente: Elaboración propia.}
+\label{fig:arquitectura}
+\end{figure}
+
+
+\subsubsection{MODELO FÍSICO}
+
+
+En régimen estacionario, la Fórmula~\ref{for:calor} expresa el balance de energía usado para construir el prototipo. En ella, $Q$ representa las pérdidas eleçtricos volumétricas, que son no nulas solo dentro de los conductores y que en el contexto de este análisis son fuentes de calor, y $\kx$ representa la variación la conductividad térmica del material dentro dominio de análsis.
+
+
+\begin{formula}[!htbp]
+\centering
+\begin{equation}
+\label{for:calor}
+\nabla\cdot(k(x,y)\nabla T)+Q=0.
+\end{equation}
+\caption[Ecuación de conducción estacionaria]{Ecuación de conducción estacionaria. Fuente: Elaboración propia a partir de \textcite{carslaw1959conduction,kakac2018heatConduction,hahn2012heatConduction}.}
+\end{formula}
+
+
+Esta ecuación se aplica en los cables, en el suelo de relleno y en el suelo nativo \parencites{carslaw1959conduction}{kakac2018heatConduction}{patankar1980numerical}[3]{xing2023}. En el contorno exterior se usan condiciones de temperatura (Dirichlet), flujo (Neumann) o convección (Robin), según el caso de referencia \parencite[3--5]{enescu2020}. Asimismo, en las interfaces se conservan la temperatura y el flujo normal; la Fórmula~\ref{for:interfaz} fija estas condiciones, que impiden introducir saltos térmicos sin justificación física:
+
+
+\begin{formula}[!htbp]
+\centering
+\begin{equation}
+\label{for:interfaz}
+T_1=T_2,
+\qquad
+\mathbf n\cdot k_1\nabla T_1=\mathbf n\cdot k_2\nabla T_2
+\quad\text{en }\Gamma_{12}.
+\end{equation}
+\caption[Condiciones de interfaz entre dos materiales]{Condiciones de interfaz entre dos materiales. Fuente: Elaboración propia.}
+\end{formula}
+
+
+\subsubsection{FUNCIÓN DE PÉRDIDA Y AMPACIDAD}
+
+
+La PINN minimiza la función de la Fórmula~\ref{for:loss}, una suma ponderada de restricciones físicas \parencites{raissi2019}{lawal2022}{pan2025}:
+
+
+\begin{formula}[!htbp]
+\centering
+\begin{equation}
+\label{for:loss}
+\mathcal L=w_f\mathcal L_{PDE}+w_b\mathcal L_{cont}+w_i\mathcal L_{int}+w_c\mathcal L_{const}+w_d\mathcal L_{datos}+w_e\mathcal L_{energia}.
+\end{equation}
+\caption[Función de pérdida compuesta del artefacto PINN]{Función de pérdida compuesta del artefacto PINN. Fuente: Elaboración propia.}
+\end{formula}
+
+
+$\mathcal L_{PDE}$ penaliza el incumplimiento de la Fórmula~\ref{for:calor}; $\mathcal L_{cont}$ y $\mathcal L_{int}$, el de los contornos y de la Fórmula~\ref{for:interfaz}; y $\mathcal L_{energia}$, el defecto global de conservación. Se fija $w_d=0$ para no entrenar con temperaturas de referencia: las soluciones analíticas, manufacturadas y FEM se reservan para evaluar el resultado de la red entrenada. La arquitectura PINN M2 añade $w_c\mathcal L_{const}$ por ser una formulación mixta que predice temperatura y flujo, y debe hacer cumplir la relación constitutiva entre ambos \parencite{gladstone2022fopinn}.
+
+
+Las pérdidas eléctricas entran como calor de Joule. Para cada conductor $j$, la Fórmula~\ref{for:joule-resistencia} corrige la resistencia efectiva con la temperatura media de su sección, $\bar T_{c,j}$, y reparte la potencia de forma uniforme en su área $A_{c,j}$; fuera de los conductores, $Q=0$. Cada caso usa una sola modalidad de resistencia, DC o AC efectiva documentada, sin volver a aplicar los factores de efecto piel y de proximidad cuando el dato ya es AC.
+
+
+\begin{formula}[!htbp]
+\centering
+\begin{equation}
+\label{for:joule-resistencia}
+\begin{aligned}
+R_{ef,j}(\bar T_{c,j})&=R_{ef,20,j}\left[1+\alpha_{20,j}(\bar T_{c,j}-T_{20})\right],\\
+Q_j&=\frac{I_j^2R_{ef,j}(\bar T_{c,j})}{A_{c,j}}.
+\end{aligned}
+\end{equation}
+\caption[Resistencia efectiva y fuente Joule por conductor]{Resistencia efectiva y fuente Joule uniforme por conductor. Fuente: Elaboración propia a partir de \textcite{iec60287}.}
+\end{formula}
+
+
+La ampacidad es la mayor corriente que mantiene la temperatura máxima en la región de los conductores, $\Omega_c$, por debajo del límite $T_{\lim}$ (Fórmula~\ref{for:ampacidad}). Por tanto, su cálculo depende directamente del campo $T(x,y;I)$.
+\label{subsec:busqueda-ampacidad}
+
+
+\begin{formula}[!htbp]
+\centering
+\begin{equation}
+\label{for:ampacidad}
+I_{\max}=\max\left\{I:\max_{(x,y)\in\Omega_c}T(x,y;I)\leq T_{\lim}\right\}.
+\end{equation}
+\caption[Condición para calcular la ampacidad]{Condición para calcular la ampacidad. Fuente: Elaboración propia.}
+\end{formula}
+
+
+El Procedimiento~\ref{proc:ampacidad-acoplada} resuelve esa condición. Primero acopla la resistencia con la temperatura (Paso 1); luego busca la corriente límite de tres formas: por búsqueda acotada, por PINN inversa y por PINN paramétrica (Pasos 2--4). FEM y PINN realizan búsquedas independientes con la misma ley y las mismas tolerancias (Paso 5).
+
+
+\begin{procedure}[!htbp]
+\noindent\rule{\textwidth}{0.6pt}
+\begin{enumerate}[label=\textbf{Paso \arabic*.},leftmargin=1.55cm,itemsep=0.25\baselineskip,topsep=0.25\baselineskip]
+\item \textbf{Acoplamiento electrotérmico (punto fijo):} para una corriente dada $I$, inicializar $\bar T_{c,j}^{(0)}=T_{\mathrm{amb}}$, calcular $R_{ef,j}(\bar T_{c,j})$ y $Q_j$ (Fórmula~\ref{for:joule-resistencia}) y actualizar con relajación hasta lograr $|\Delta\bar T_{c,j}|<\SI{0.001}{\kelvin}$, cambio relativo de fuente $<10^{-4}$ y balance energético compatible (máx. 100 iteraciones) \parencites{iec60287}{neher1957}{enescu2021}.
+\item \textbf{Modo desacoplado (\texttt{solve\_with\_pinn}):} partir de $I_L=0$ y una corriente positiva $I_U$ de ficha, duplicando $I_U$ hasta encerrar $T_{\lim}$ con $T_{\max}(I_L)\leq T_{\lim}<T_{\max}(I_U)$ (máx. 12 ampliaciones; si no encierra o no converge, declarar inconcluso). Refinar mediante bisección o Newton-FD con arranque en caliente evaluando $I_M=(I_L+I_U)/2$ hasta $(I_U-I_L)/I_U\leq 10^{-3}$ y $|T_{\max}(I_M)-T_{\lim}|\leq\SI{0.05}{\kelvin}$ (máx. 60 iteraciones).
+\item \textbf{Modo PINN inversa conjunta (\texttt{solve\_inverse\_pinn}):} optimizar simultáneamente pesos $\theta$ y corriente $I$ en una sola corrida diferenciable imponiendo la restricción $T_{\max}=T_{\lim}$.
+\item \textbf{Modo PINN paramétrica $T(x,y;I)$ y $T(x,y;\boldsymbol{\xi})$:} entrenar una única vez la arquitectura físico-híbrida sobre el rango operativo de corrientes o parámetros geométricos y térmicos $\boldsymbol{\xi}$ para evaluar posteriormente cualquier configuración en etapa de inferencia en milisegundos ($\theta^*$ congelados).
+\item \textbf{Auditoría independiente:} ejecutar búsquedas separadas en FEM y PINN conservando intervalos $[I_L,I_U]$, punto medio, iteraciones y balance energético.
+\end{enumerate}
+\noindent\rule{\textwidth}{0.6pt}
+\caption[Cálculo de ampacidad acoplada (desacoplado, inverso y paramétrico)]{Algoritmo de cálculo de ampacidad acoplada en modos desacoplado, inverso conjunto y paramétrico. Fuente: Elaboración propia a partir de \textcite{iec60287,neher1957,enescu2021}.}
+\label{proc:ampacidad-acoplada}
+\end{procedure}
+
+
+\subsubsection{PROTOCOLO REPRODUCIBLE DE SELECCIÓN}
+\label{subsec:protocolo-pinn}
+
+
+La Tabla~\ref{tab:protocolo-corto} fija los elementos reproducibles del piloto. El piloto compara, bajo el mismo contrato de residuo fuerte, arquitecturas fieles a los artículos fundacionales (M0, M1, M2 base, CUSP, DCSNN y FBPINN base), variantes afinadas al dominio (M0R y extensiones log-radiales) y las propuestas de arquitecturas físico-híbridas mejoradas (\textbf{CUSPR/CUSP\_EXACT} y \textbf{M1\_EXACT}), sobre casos manufacturados y cables de alto contraste. Se conservan las tres semillas de desarrollo y el mismo presupuesto por candidato. El estado de cada candidata se selecciona por controles físicos, no por el error frente al método FEM.
+
+
+\begingroup\footnotesize\setlength{\tabcolsep}{3pt}
+\begin{longtable}{L{3.2cm}L{\dimexpr\linewidth-3.2cm-4\tabcolsep\relax}}
+\caption[Configuración de entrenamiento y confirmación]{Configuración propuesta de entrenamiento y confirmación. Fuente: Elaboración propia.}\label{tab:protocolo-corto}\\
+\toprule
+\textbf{Elemento} & \textbf{Regla reproducible} \\
+\midrule\endfirsthead
+\toprule
+\textbf{Elemento} & \textbf{Regla reproducible} \\
+\midrule\endhead
+\midrule\multicolumn{2}{r}{\textit{Continúa en la página siguiente}}\\
+\endfoot
+\bottomrule\endlastfoot
+Arquitectura & Campaña de 5 etapas sobre 10 candidatas principales (M0, M0R, M1, M2, CUSP, CUSPR, DCSNN, FBPINN, M1\_EXACT y CUSP\_EXACT) de 18 registradas en \texttt{ModelRegistry}. \\
+Red y precisión & \texttt{24x2} en selección sistemática inicial y \texttt{32x3} en evaluación profunda y confirmación, $\tanh$, precisión mixta \texttt{float32} (Adam) $\to$ \texttt{float64} (L-BFGS sobre CPU). \\
+Escalamiento & Coordenadas normalizadas (con mapeo conforme $C^\infty$ en zanjas grandes y soporte DtN) y temperatura adimensionalizada. \\
+Colocación & Interior mixto con remuestreo focalizado cada 100 pasos; muestreo uniforme en superficies (\texttt{focus\_surfaces=False}) para balance energético exacto y cuadratura por área efectiva en casos curados estratificados. \\
+Pérdidas y estabilidad & Ponderaciones físicas normalizadas (atenuación $d_{\mathrm{esquina}}^\beta$ en esquinas Dirichlet--Robin); $w_d=0$ en F2--F4; \texttt{DivergenceGuard} con tolerancia a caídas $\geq 50\,\pct{}$ dentro de \texttt{warmup\_steps}. \\
+Optimización & Adam \parencite{kingma2015adam} o precondicionamiento ENGD \parencite{mueller2023engd} $\to$ L-BFGS \parencites{liu1989lbfgs}{byrd1995lbfgsb} (con protocolo Multigrid de dos niveles en corridas largas). \\
+Semillas & Desarrollo: 7, 11 y 23 (campaña adaptativa 0, 1 y 2). Confirmación: 101, 211, 307, 401 y 503. \\
+Selección & Selección sistemática entre etapas por ranking multicriterio unificado \texttt{Score\_total} (menor = mejor, peso $3\times$ a casos físicos sobre MMS); decisión final mediante selección física sistemática sin usar error FEM. \\
+Congelamiento & Arquitectura, pesos, escalas, muestreo y presupuestos antes de F2--F4. \\
+\end{longtable}
+\endgroup
+
+
+El Procedimiento~\ref{proc:entrenamiento-seleccion-pinn} detalla la secuencia de entrenamiento puro y selección física sistemática, sin fuga de datos FEM, aplicada a las arquitecturas candidatas: M0/M0R \parencite{raissi2019}, M1 \parencites{jagtap2020cpinn}{jagtap2020xpinn}, M2 \parencite{gladstone2022fopinn}, CUSP/CUSPR \parencite{tseng2023cusp}, DCSNN \parencite{hu2022dcsnn}, FBPINN \parencite{moseley2023fbpinn} y las variantes de contorno exacto M1\_EXACT/CUSP\_EXACT \parencite{sukumar2022exact}. Si ninguna cumple los controles físicos, se rediseña y repite el piloto antes de confirmar.
+
+
+\begin{procedure}[!htbp]
+\noindent\rule{\textwidth}{0.6pt}
+\begin{enumerate}[label=\textbf{Paso \arabic*.},leftmargin=1.55cm,itemsep=0.25\baselineskip,topsep=0.25\baselineskip]
+\item \textbf{Inicialización congelada:} cargar el caso JSON con física pura ($w_d=0$), normalizar coordenadas (mapeo conforme y soporte DtN cuando aplica) y generar colocación interior mixta más muestreo uniforme en superficies (\texttt{focus\_surfaces=False}) con cuadratura por área efectiva en casos estratificados.
+\item \textbf{Fase exploratoria (\texttt{float32}):} entrenar con Adam \parencite{kingma2015adam} o precondicionamiento ENGD \parencite{mueller2023engd}, aplicando atenuación $d_{\mathrm{esquina}}^\beta$ en esquinas incompatibles, remuestreo focalizado cada 100 pasos y monitoreo \texttt{DivergenceGuard} (tolerando caídas $\geq 50\,\pct{}$ en \texttt{warmup\_steps}).
+\item \textbf{Fase de refinamiento (\texttt{float64}):} promover pesos y tensores a doble precisión para ejecutar L-BFGS sobre CPU \parencites{liu1989lbfgs}{byrd1995lbfgsb}, empleando el protocolo Multigrid de dos niveles en corridas largas.
+\item \textbf{Selección física sistemática:} auditar residuos PDE, saltos de interfaz y balance energético $\varepsilon_E$, y ordenar candidatas con \texttt{Score\_total} (menor = mejor, peso $3\times$ a casos físicos) sin utilizar el error frente al método FEM para seleccionar ni ajustar hiperparámetros.
+\item \textbf{Congelamiento y confirmación:} congelar arquitectura, pesos y presupuestos del piloto; si ninguna candidata supera los controles, rediseñar y repetir el piloto antes de la auditoría ciega con las cinco semillas de confirmación (101, 211, 307, 401 y 503).
+\end{enumerate}
+\noindent\rule{\textwidth}{0.6pt}
+\caption[Entrenamiento PINN puro y selección física sistemática]{Secuencia de entrenamiento físico puro (\texttt{float32} $\to$ \texttt{float64}) y selección física sistemática reproducible sin fuga de datos FEM. Fuente: Elaboración propia.}
+\label{proc:entrenamiento-seleccion-pinn}
+\end{procedure}
+
+
+\subsubsection{POBLACIÓN, MUESTRA Y CASOS}
+
+
+La población es el conjunto de configuraciones 2D de cables y entornos heterogéneos dentro del dominio definido. La muestra es intencional y determinista, integrada por los 29 casos de verificación, los 24 escenarios pareados descritos a continuación y el conjunto externo de 420 configuraciones públicadas por CYMCAP de cables de \SI{231}{\kilo\volt} \parencite{araujo2026cymcap}.
+
+
+La Tabla~\ref{tab:catalogo-corto} resume las seis familias del catálogo de 29 casos auditados en la Etapa 0. Los casos analíticos y manufacturados verifican el solucionador con problemas de solución simple; los casos de cables y casos tomadas de la literatura especializada comprueban su comportamiento en geometrías reales de mayor complejidad. Los escenarios de heterogeneidad se construyen sobre dos disposiciones trifásicas de cables XLPE: C0, en una disposición plana, adaptada de \textcite{aras2005}, y C1, en trébol, con los mismos materiales, pérdidas y contornos. La Tabla~\ref{tab:diseno-heterogeneidades-corto} fija sus niveles: se varía un parámetro a la vez desde un caso base, lo que da 12 controles y escenarios por disposición, 24 en total, cada uno con su comparador homogéneo por área y cinco semillas de confirmación.
+
+\begingroup\footnotesize\setlength{\tabcolsep}{3pt}
+\begin{longtable}{L{3.3cm}C{1.0cm}L{\dimexpr\linewidth-8.3cm-8\tabcolsep\relax}L{4.0cm}}
+\caption[Catálogo de 29 casos auditados por familia y verificación]{Catálogo completo de 29 casos auditados por familia física y de verificación. Fuente: Elaboración propia.}\label{tab:catalogo-corto}\\
+\toprule
+\textbf{Familia (n.º casos)} & \textbf{Casos} & \textbf{Finalidad física} & \textbf{Referencia} \\
+\midrule\endfirsthead
+\toprule
+\textbf{Familia (n.º casos)} & \textbf{Casos} & \textbf{Finalidad física} & \textbf{Referencia} \\
+\midrule\endhead
+\midrule\multicolumn{4}{r}{\textit{Continúa en la página siguiente}}\\
+\endfoot
+\bottomrule\endlastfoot
+Analíticos radiales/coaxiales & 4 & Conducción radial exacta en disco, anillo y coaxial. & Solución analítica exacta. \\
+Manufacturados (MMS) & 6 & Verificación de código, $k(x,y)$ suave e interfaces. & Solución manufacturada \parencite{roache2002mms}. \\
+Cables XLPE y estratos & 6 & Cables XLPE simples/multicapa y suelos discretos de 2 estratos. & FEM $P_2$ convergente + \textcite{iec60287}. \\
+Aras plano y trébol & 5 & Disposiciones trifásicas plana y trébol, suelo nativo y relleno. & FEM $P_2$ convergente + \textcite{aras2005}. \\
+Inclusiones y simetría & 4 & Zonas de baja/alta $k$, alta heterogeneidad y simetría de zanja. & FEM $P_2$ convergente. \\
+Familia Kim 2024/2025 & 4 & Cables en zanja con hormigón PAC, estratos y variantes estacionales. & FEM $P_2$ convergente + \textcite{kim2025}. \\
+\midrule
+\textbf{Total auditado} & \textbf{29} & \textbf{Cobertura integral F2} (+ 24 escenarios pareados C0/C1). & \textbf{29/29 mallas FEM $P_2$ verificadas}. \\
+\end{longtable}
+\endgroup
+
+
+\begingroup\scriptsize\setlength{\tabcolsep}{3pt}
+\begin{longtable}{L{2.0cm}L{4.0cm}L{3.2cm}L{\dimexpr\linewidth-9.2cm-8\tabcolsep\relax}}
+\caption[Diseño controlado de heterogeneidades y niveles físicos]{Diseño controlado de heterogeneidades y niveles físicos. Fuente: Elaboración propia.}\label{tab:diseno-heterogeneidades-corto}\\
+\toprule
+\textbf{Factor} & \textbf{Símbolo y niveles} & \textbf{Diseño del barrido} & \textbf{Control y registro} \\
+\midrule\endfirsthead
+\toprule
+\textbf{Factor} & \textbf{Símbolo y niveles} & \textbf{Diseño del barrido} & \textbf{Control y registro} \\
+\midrule\endhead
+\midrule\multicolumn{4}{r}{\textit{Continúa en la página siguiente}}\\
+\endfoot
+\bottomrule\endlastfoot
+Patrón & Homogéneo, inclusión rectangular de baja $k$, inclusión rectangular de alta $k$ o estrato horizontal. & Tipo de heterogeneidad controlado para C0 y C1. & Solo cambia la representación térmica del entorno. \\
+Contraste & $C_k=k_h/k_{\mathrm{nativo}}$: baja conductividad $\{0{,}5;0{,}25\}$; alta conductividad $\{2;4\}$; base homogénea $C_k=1$. & Variación de un parámetro a la vez desde el caso base. & Se conserva geometría, dominio, contornos y pérdidas. \\
+Extensión & $w/D\in\{2;4\}$; base $w/D=2$. & Nivel ancho o alto según el tipo de inclusión. & $D=0{,}1067$ m; $f_h$ se calcula por área, sin ajuste térmico. \\
+Proximidad & $d_h/D\in\{0{,}5;2\}$; base $d_h/D=0{,}5$. & Separación libre respecto de la envolvente del cable. & Se ubica sobre el conductor central o superior sin intersección. \\
+Fracción & $f_h=|\Omega_h|/|\Omega_e|$. & Derivada de patrón, extensión y ubicación. & Se registra por caso y se conserva el comparador homogéneo por área. \\
+\end{longtable}
+\endgroup
+
+
+\subsubsection{DISEÑO DE COMPARACIONES}
+\label{subsec:homogenizacion}
+
+
+El experimento de comparaciones es numérico y pareado, sin ser un diseño factorial estadístico. La Tabla~\ref{tab:experimentacion-dsr} ubica cada momento de la experimentación dentro del ciclo DSR y la evidencia que produce.
+
+\begin{table}[!htbp]
+\centering
+\caption[Experimentación dentro del ciclo DSR]{Experimentación dentro del ciclo DSR. Fuente: Elaboración propia.}
+\label{tab:experimentacion-dsr}
+\begin{tabularx}{\textwidth}{L{3.2cm}Y Y}
+\toprule
+\textbf{Momento DSR} & \textbf{Propósito} & \textbf{Evidencia} \\
+\midrule
+Verificación & Comprobar implementación física y numérica. & VD2: errores, residuos, balance y dominio. \\
+Demostración & Mostrar el comportamiento en heterogeneidades. & VD3: campo, $T_{\max}$, punto caliente y límites. \\
+Evaluación & Comparar ampacidad entre representaciones. & VD4: $I_{\max}$, $\Delta I$, margen y clasificación. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+
+Cuando se evalúa heterogeneidad, solo cambia la representación térmica del entorno; se conservan el dominio, los cables, los contornos y las semillas. En VD3 se usan pérdidas iguales en ambos miembros del par, para aislar el efecto de $\kx$. En VD4 se mantiene la ley de resistencias de la Fórmula~\ref{for:joule-resistencia} y se busca la ampacidad de cada miembro por separado, porque cambian la corriente admisible y la temperatura.
+
+
+El miembro homogéneo sustituye $\kx$ por una conductividad única $k_{eq}$, calculada como promedio por área (cota superior de Wiener) sobre la región física de zanja o zona de influencia térmica $\Omega_{\mathrm{zanja}}$, independiente del truncamiento numérico del dominio (Fórmula~\ref{for:keq-area}):
+
+
+\begin{formula}[!htbp]
+\centering
+\begin{equation}
+\label{for:keq-area}
+k_{eq}=\frac{\sum_{m\in\Omega_{\mathrm{zanja}}} A_m k_m}{\sum_{m\in\Omega_{\mathrm{zanja}}} A_m}.
+\end{equation}
+\caption[Conductividad homogénea equivalente por área]{Conductividad homogénea equivalente por área. Fuente: Elaboración propia.}
+\end{formula}
+
+
+Este valor se calcula antes de resolver los campos y no se ajusta para igualar temperaturas ni ampacidades. Conserva la media espacial de la conductividad, pero no garantiza una resistencia térmica equivalente; por eso, el artefacto implementa el solucionador normativo \texttt{IEC60287Solver} (\textcite{iec60287}) acoplado a $k_{eq}$ y, como análisis de sensibilidad separado, a la media armónica $k_{\mathrm{harm}}$ (cota inferior de Wiener) \parencites{iec60287}{ieee442}{farouki1981thermal}{devries1966thermal}{enescu2021}.
+
+
+\subsection{TÉCNICAS E INSTRUMENTOS DE DATOS}
+
+
+La evidencia proviene de la revisión documental, de las soluciones analíticas o manufacturadas, y de los casos de referencia obtenidos con métodos FEM, casos publicados y ejecuciones computacionales propias. Cada caso conserva identificación, geometría, materiales, pérdidas, contornos, semilla, versión de código, configuración, hardware (\texttt{Intel Core Ultra 7 165U}, 12 núcleos físicos / 14 hilos lógicos, \SI{31,5}{\giga\byte} de RAM) y huellas de salida en el repositorio público del proyecto (\url{https://github.com/lkoc/tesis_MIA_2026-2_pinn}). Esta trazabilidad permite reconstruir las razones por las que se aceptó, refinó o descartó un cambio del artefacto.
+
+\subsection{TÉCNICAS DE ANÁLISIS Y MÉTRICAS}
+
+La Fórmula~\ref{for:metricas-evaluacion} define el conjunto básico de métricas. $E_T$ y NRMSE miden el error numérico de la red PINN frente a la referencia; $\Delta I$, el efecto físico de la heterogeneidad sobre la ampacidad; y $\varepsilon_E$, el desequilibrio entre la potencia generada y la que sale del dominio a través de las fronteras. El error numérico $E_T$ de la red PINN no se confunde con el efecto físico $\Delta T_{\max}=T_{\max}^{het}-T_{\max}^{hom}$ de la comparación con el caso pareado con heterogeneidad simplificada (caso homogéneo).
+
+
+
+\begin{formula}[!htbp]
+\centering
+\begin{equation}
+\label{for:metricas-evaluacion}
+\begin{aligned}
+E_T&=|T_{\max}^{PINN}-T_{\max}^{ref}|,&\qquad
+\mathrm{NRMSE}&=100\frac{\sqrt{\sum_i a_i(T_i^{PINN}-T_i^{ref})^2}}{T_{\max}^{ref}-T_{amb}},\\
+\Delta I&=100\frac{I_{het}-I_{hom}}{I_{hom}},&\qquad
+\varepsilon_E&=100\frac{|P_{gen}-P_{sal}|}{P_{gen}}.
+\end{aligned}
+\end{equation}
+\caption[Métricas de evaluación]{Métricas de error térmico, efecto sobre la ampacidad y balance energético. Fuente: Elaboración propia.}
+\end{formula}
+
+
+Los pesos $a_i$ representan el área de cuadratura y suman uno. $P_{gen}=\int_\Omega Q\,\mathrm{d}A$ es la potencia generada y $P_{sal}$, el flujo que sale por las fronteras del dominio. Un valor negativo de $\Delta I$ indica reducción de ampacidad. La exactitud de ampacidad de F4 se mide aparte, como error relativo de $I_{\max}^{PINN}$ frente a $I_{\max}^{FEM}$. También se reportan MAE, error máximo, residuos y margen térmico $T_{\lim}-T_{\max}$. Para la selección estadística y multicriterio de arquitecturas paramétricas sobre el conjunto de validación externa, se aplican la prueba no paramétrica de Friedman \parencite{friedman1937ranks}, contrastes pareados post-hoc de Wilcoxon \parencite{wilcoxon1945individual} con corrección secuencial de Holm \parencite{holm1979simple}, intervalos de confianza Bootstrap al $95\,\pct{}$ \parencite{efron1993bootstrap} y el índice TOPSIS \parencite{hwang1981madm} con sensibilidad Monte Carlo Dirichlet.
+
+
+\subsection{VERIFICACIÓN Y CRITERIOS DSR}
+
+
+\subsubsection{INDEPENDENCIA DE MALLA FEM $P_2$ Y MARGEN DE SEGURIDAD $4\times$}
+\label{subsec:independencia-malla-fem}
+
+
+Las referencias FEM se resuelven en el ecosistema abierto FEniCSx: mallado no estructurado conforme con Gmsh \parencite{geuzaine2009gmsh} ajustado a interfaces y conductores (al menos ocho elementos por diámetro de conductor y dos en la capa más delgada), formulación débil en UFL \parencite{alnas2014ufl}, espacios de Lagrange continuos de segundo orden $P_2$ mediante Basix \parencite{scroggs2022basix} sobre DOLFINx \parencite{baratta2023dolfinx}, y factorización LU directa multifrontal con MUMPS \parencite{amestoy2001mumps} para eliminar el error de convergencia iterativa. La ley de pérdidas, el acoplamiento y los contornos son idénticos a los de la PINN, es decir usan el mismo input que define cada caso que es un archivo "json", pero no se comparten entrenamientos ni campos.
+
+
+Cada caso se somete a refinamiento geométrico progresivo $L_1 \to L_6$ con razón nominal $r_{\mathrm{nom}}=h_k/h_{k+1}=1{,}65>1{,}3$ ($\approx 2{,}72\times$ grados de libertad por nivel en 2D, acotado en $2\times 10^6$ DOFs), siguiendo las prácticas de \textcite{roache1994gci}, \textcite{celik2008gci} y \textcite{asme2009vv20}. La referencia debe ser al menos cuatro veces ($4\times$) más precisa que la meta estricta aplicada a las redes PINN (\texttt{STRICT}: $E_T<\SI{0.05}{\kelvin}$, $\mathrm{NRMSE}<0{,}25\,\pct{}$). Por ello, las puertas de malla se fijan en $|\Delta T_{\max}|_{\mathrm{par}}<\SI{0.0125}{\kelvin}$, $\mathrm{NRMSE}_{\mathrm{par}}<0{,}0625\,\pct{}$ y $\varepsilon_E<0{,}5\,\pct{}$, además de un cambio relativo $<0{,}1\,\pct{}$ en ampacidad; en la temperatura y el NRMSE, estas puertas son ocho veces ($8\times$) más estrictas que F2 (\texttt{RELAXED}). Aquí $|\Delta T_{\max}|_{\mathrm{par}}$ denota la diferencia entre dos mallas consecutivas, no el efecto físico de la heterogeneidad.
+
+
+\begin{formula}[!htbp]
+\centering
+\begin{equation}
+\label{for:gci-tur}
+u_{\mathrm{comp}}=\sqrt{u_{\mathrm{PINN}}^2+u_{\mathrm{FEM}}^2}\leq 1{,}031\,u_{\mathrm{PINN}}\;\;\bigl(u_{\mathrm{FEM}}\leq \tfrac{1}{4}\,u_{\mathrm{PINN}}\bigr),
+\qquad
+\mathrm{GCI}_{\mathrm{coarse}}=F_s\,\frac{|\Delta T_{\max}|\,r^p}{r^p-1}.
+\end{equation}
+\caption[Margen $4\times$ e índice GCI de independencia de malla]{Propagación de incertidumbre por relación $\mathrm{TUR}\geq 4:1$ e índice $\mathrm{GCI}_{\mathrm{coarse}}$ para refinamiento de malla. Fuente: Adaptado de \textcite{roache1994gci,celik2008gci,asme2009vv20}.}
+\end{formula}
+
+
+La Fórmula~\ref{for:gci-tur} justifica este margen por dos razones complementarias. Primero, según el principio metrológico de relación de incertidumbre de prueba ($\mathrm{TUR}\geq 4:1$; \textcite{oberkampf2010vv}; \textcite{asme2009vv20}), mantener $u_{\mathrm{FEM}}\leq \frac{1}{4}u_{\mathrm{PINN}}$ garantiza que la discretización FEM contamine en menos de $3{,}1\,\pct{}$ la métrica atribuida a la PINN. Segundo, en el índice conservador de convergencia de malla $\mathrm{GCI}_{\mathrm{coarse}}$ con factor de seguridad $F_s=3{,}0$ \parencite{roache1994gci,celik2008gci}, para $r=1{,}65$ y orden $p=2$ el amplificador $F_s\,r^p/(r^p-1)\approx 4{,}74$; así, exigir $|\Delta T_{\max}|_{\mathrm{par}}<\SI{0.0125}{\kelvin}$ acota $\mathrm{GCI}_{\mathrm{coarse}}$ en torno a \SI{0.05}{\kelvin} y mantiene el error real frente a la solución exacta por debajo de \SI{0.01}{\kelvin} \parencite[93--99]{cigre2025}. Si un par $(L_k,L_{k+1})$ converge, se retiene la malla $L_k$ y se reporta su $\mathrm{GCI}_{\mathrm{coarse}}$; la búsqueda local del máximo y la cuadratura de evaluación se estabilizan bajo \SI{0.005}{\kelvin} y $0{,}05$ puntos porcentuales. El Procedimiento~\ref{proc:independencia-malla-fem} sintetiza el protocolo automatizado ejecutado en la Etapa 0 sobre los 29 casos del catálogo.
+
+
+\begin{procedure}[!htbp]
+\noindent\rule{\textwidth}{0.6pt}
+\begin{enumerate}[label=\textbf{Paso \arabic*.},leftmargin=1.55cm,itemsep=0.25\baselineskip,topsep=0.25\baselineskip]
+\item \textbf{Mallado conforme:} construir la geometría multimaterial en Gmsh \parencite{geuzaine2009gmsh} con al menos ocho elementos por diámetro de conductor y dos elementos en la capa aislante más delgada.
+\item \textbf{Resolución directa $P_2$:} ensamblar la formulación débil en UFL \parencite{alnas2014ufl} sobre elementos de Lagrange $P_2$ en Basix/DOLFINx \parencites{scroggs2022basix}{baratta2023dolfinx} y resolver mediante factorización LU multifrontal con MUMPS \parencite{amestoy2001mumps}.
+\item \textbf{Refinamiento geométrico:} ejecutar niveles sucesivos $L_1 \to L_6$ con razón nominal $r_{\mathrm{nom}}=h_k/h_{k+1}=1{,}65>1{,}3$ (tope $2\times 10^6$ DOFs).
+\item \textbf{Compuerta de seguridad $4\times$:} evaluar cada par consecutivo $(L_k,L_{k+1})$ y exigir $|\Delta T_{\max}|_{\mathrm{par}}<\SI{0.0125}{\kelvin}$, $\mathrm{NRMSE}_{\mathrm{par}}<0{,}0625\,\pct{}$, $\varepsilon_E<0{,}5\,\pct{}$ y variación de ampacidad $<0{,}1\,\pct{}$.
+\item \textbf{Retención y reporte GCI:} al superar la compuerta, retener la malla $L_k$, calcular el orden aparente $p_{\mathrm{obs}}$ y reportar $\mathrm{GCI}_{\mathrm{coarse}}$ ($F_s=3{,}0$, Fórmula~\ref{for:gci-tur}) junto con el control de simetría y soluciones exactas.
+\end{enumerate}
+\noindent\rule{\textwidth}{0.6pt}
+\caption[Auditoría de independencia de malla FEM $P_2$]{Procedimiento automatizado de refinamiento e independencia de malla FEM $P_2$ con margen de seguridad $4\times$. Fuente: Elaboración propia a partir de \textcite{roache1994gci,celik2008gci,asme2009vv20}.}
+\label{proc:independencia-malla-fem}
+\end{procedure}
+
+
+La Etapa 0 auditó los 29 casos del catálogo y alcanzó 29/29 convergencias FEM $P_2$ (niveles retenidos: $L_1$: 11, $L_2$: 5, $L_3$: 10, $L_4$: 2, $L_5$: 1). La Tabla~\ref{tab:resumen-independencia-malla} resume los indicadores por familia: ningún caso superó $\SI{0.0121}{\kelvin}$ ni $0{,}0587\,\pct{}$ de NRMSE entre mallas consecutivas, y la simetría entre \texttt{symmetric\_full} y \texttt{symmetric\_half} coincidió en $\SI{0.0000}{\kelvin}$.
+
+
+\begin{table}[!htbp]
+\centering
+\scriptsize\setlength{\tabcolsep}{3.5pt}
+\caption[Resultados de independencia de malla FEM $P_2$]{Resumen de convergencia de malla FEM $P_2$ en Etapa 0 (29/29 casos, criterio $4\times$: $|\Delta T_{\max}|<\SI{0.0125}{\kelvin}$ y NRMSE $<0{,}0625\,\pct{}$). Fuente: Elaboración propia.}
+\label{tab:resumen-independencia-malla}
+\begin{tabularx}{\textwidth}{L{3.2cm}C{0.85cm}C{2.15cm}C{1.65cm}C{1.55cm}Y}
+\toprule
+\textbf{Familia} & \textbf{Conv.} & \textbf{DOFs} & \textbf{Máx. $|\Delta T_{\max}|$} & \textbf{Máx. NRMSE} & \textbf{Control exacto / simetría} \\
+\midrule
+Analíticos radiales/coaxiales & 4/4 & 37\,011--83\,813 & \SI{0.0100}{\kelvin} & 0,0176\,\pct{} & \texttt{annulus}: \SI{0.0092}{\kelvin} vs. exacta \\
+Manufacturados (MMS) & 6/6 & 3\,741--27\,809 & \SI{0.0030}{\kelvin} & 0,0587\,\pct{} & $\le 8{,}5\times 10^{-5}$ K vs. exacta \\
+Cables XLPE y estratos & 6/6 & 40\,273--406\,089 & \SI{0.0106}{\kelvin} & 0,0060\,\pct{} & $\mathrm{GCI}_{\mathrm{coarse}}\le \SI{0.0513}{\kelvin}$ \\
+Aras plano y trébol & 5/5 & 75\,073--272\,445 & \SI{0.0121}{\kelvin} & 0,0055\,\pct{} & $\mathrm{GCI}_{\mathrm{coarse}}\le \SI{0.0582}{\kelvin}$ \\
+Inclusiones y simetría & 4/4 & 83\,370--210\,653 & \SI{0.0111}{\kelvin} & 0,0056\,\pct{} & Simetría $|\Delta T_{\max}|=\SI{0.0000}{\kelvin}$ \\
+Familia Kim 2024/2025 & 4/4 & 142\,067--163\,147 & \SI{0.0119}{\kelvin} & 0,0081\,\pct{} & $\mathrm{GCI}_{\mathrm{coarse}}\le \SI{0.0574}{\kelvin}$ \\
+\midrule
+\textbf{Total Etapa 0} & \textbf{29/29} & \textbf{3\,741--406\,089} & \textbf{$\le\SI{0.0121}{\kelvin}$} & \textbf{$\le 0{,}0587\,\pct{}$} & \textbf{100\,\pct{} bajo puerta $4\times$} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+
+Las Figuras~\ref{fig:convergencia-malla-fem} y \ref{fig:gci-orden-fem} respaldan visualmente esta convergencia: en todos los casos multimalla las curvas NRMSE y $|\Delta T_{\max}|$ descienden por debajo de la puerta $4\times$ siguiendo la pendiente teórica $O(\mathrm{DOF}^{-1})$, con órdenes aparentes $p_{\mathrm{obs}}\in[1{,}77;\;3{,}37]$ centrados en el orden formal cuadrático $p=2{,}0$ \parencite{celik2008gci}. Asimismo, la Figura~\ref{fig:verificacion-exacta-fem} confirma la exactitud del solucionador frente a los 9 casos con solución analítica o manufacturada y la consistencia con las referencias de \textcite{aras2005} y \textcite{kim2025}.
+
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.98\textwidth]{campana/stage0_mesh_convergence_trajectories.png}
+\caption[Trayectorias de convergencia FEM $P_2$]{Trayectorias log-log de convergencia FEM $P_2$ (NRMSE y $|\Delta T_{\max}|$ frente a DOFs) respecto a la pendiente teórica $O(\mathrm{DOF}^{-1})$, la puerta de malla $4\times$ y la meta \texttt{STRICT} PINN. Fuente: Elaboración propia.}
+\label{fig:convergencia-malla-fem}
+\end{figure}
+
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.98\textwidth]{campana/stage0_mesh_gci_and_orders.png}
+\caption[Índice GCI y orden observado FEM $P_2$]{Discrepancia final, índice $\mathrm{GCI}_{\mathrm{coarse}}$ ($F_s=3$) en los 29 casos y orden aparente $p_{\mathrm{obs}}\in[1{,}77;\;3{,}37]$ frente al orden formal $p=2$ en los 16 casos multimalla. Fuente: Elaboración propia.}
+\label{fig:gci-orden-fem}
+\end{figure}
+
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.98\textwidth]{campana/stage0_analytic_and_paper_verification.png}
+\caption[Verificación FEM $P_2$ frente a soluciones exactas y literatura]{Error FEM $P_2$ frente a 9 soluciones analíticas/MMS y control térmico con barras $\pm\mathrm{GCI}_{\mathrm{coarse}}$ en casos de simetría y literatura. Fuente: Elaboración propia.}
+\label{fig:verificacion-exacta-fem}
+\end{figure}
+
+
+\subsubsection{PUERTAS DE ACEPTACIÓN Y CRITERIOS DSR}
+
+
+La Tabla~\ref{tab:criterios-corto} organiza las puertas de aceptación. F2 verifica el artefacto frente a referencias convergentes; F3, cada escenario térmico; y F4, la ampacidad. F2 y F3 son puertas distintas y acumulativas: superar F3 no dispensa de F2. Un caso se acepta solo si las cinco semillas cumplen su puerta y sus controles físicos. Si un incremento falla, se vuelve al diseño, como permite la secuencia DSR \parencite[56]{peffers2007}.
+
+
+\begingroup\footnotesize\setlength{\tabcolsep}{3pt}
+\begin{longtable}{L{3.1cm}L{\dimexpr\linewidth-6.7cm-6\tabcolsep\relax}L{3.6cm}}
+\caption[Criterios DSR de aceptación]{Criterios DSR de aceptación. Fuente: Elaboración propia.}\label{tab:criterios-corto}\\
+\toprule
+\textbf{Criterio} & \textbf{Evidencia} & \textbf{Regla} \\
+\midrule\endfirsthead
+\toprule
+\textbf{Criterio} & \textbf{Evidencia} & \textbf{Regla} \\
+\midrule\endhead
+\midrule\multicolumn{3}{r}{\textit{Continúa en la página siguiente}}\\
+\endfoot
+\bottomrule\endlastfoot
+Meta estricta (STRICT) & $T_{\max}$, campo y balance en campaña. & $E_T<\SI{0.05}{\kelvin}$, NRMSE $<0{,}25\,\pct{}$ y $\varepsilon_E<0{,}5\,\pct{}$. \\
+Verificación F2 (RELAXED) & $T_{\max}$ y campo frente a referencia convergente. & $E_T<\SI{0.10}{\kelvin}$, NRMSE $<0{,}50\,\pct{}$ y $\varepsilon_E\leq 1{,}0\,\pct{}$. \\
+Escenarios F3 & $T_{\max}$ y campo por escenario y semilla. & $E_T<\SI{0.25}{\kelvin}$, NRMSE $<1{,}5\,\pct{}$ y $\varepsilon_E\leq 1{,}0\,\pct{}$. \\
+Ampacidad F4 & Búsqueda independiente y comprobación térmica. & Error relativo de $I_{\max}<1{,}0\,\pct{}$. \\
+Robustez & Cinco semillas y envolvente con error numérico. & $\delta_T=\SI{1}{\kelvin}$ y $\delta_I=2\,\pct$. Se exige $(\max_s z_s-\min_s z_s)/2+b_z<\delta_z$. \\
+Reproducibilidad & Datos, versión, código y semilla. & Resultado reconstruible. \\
+Contribución DSR & Requisitos, límites y principios de diseño. & Síntesis transferible. \\
+\end{longtable}
+\endgroup
+
+
+Las campañas exploratorias, con otras pérdidas, referencias, semillas o reglas de parada, se conservan como evidencia de desarrollo y no acreditan automáticamente el protocolo de confirmación. Los cambios de regla requieren justificación y control de versión, sin reclasificar resultados previos \parencite[350--351]{gregor2013}.
+
+
+\subsubsection{RELEVANCIA Y REGLAS DE DECISIÓN}
+\label{subsec:relevancia-decision}
+
+
+Antes de la confirmación se adoptan como efectos mínimos de interés $\delta_T=\SI{1}{\kelvin}$ para $\Delta T_{\max}$ y $\delta_I=2\,\pct$ para $\Delta I$. Son criterios de diseño del estudio para distinguir cambios de ingeniería de cualquier tipo de discrepancias numéricas. Cada caso y cada par se ejecuta con las cinco semillas de confirmación 101, 211, 307, 401 y 503, sin descartar ejecuciones desfavorables. Se conservan la mediana, el mínimo, el máximo y el número de ejecuciones aceptadas de cada indicador pareado $z_s$. Para incorporar la incertidumbre numérica se construye la envolvente conservadora
+\[
+J_z=[\min_s z_s-b_z,\ \max_s z_s+b_z],
+\]
+donde $b_z$ estima el error numérico de la diferencia a partir de los casos FEM y de la incertidumbre de referencia. La regla de dispersión exige $(\max_s z_s-\min_s z_s)/2+b_z<\delta_z$. Si esta condición no se cumple, alguna semilla falla o la envolvente cruza un límite de clasificación, el expediente se declara inconcluso, sin sustituir ni reclasificar ejecuciones.
+
+
+En VD3 hay ausencia de efecto relevante cuando $J_T\subseteq[-\SI{1}{\kelvin},\SI{1}{\kelvin}]$ y un efecto relevante si toda la envolvente supera 1 K o queda por debajo de $-1$ K. Hay condición crítica numérica si, a un nivel de pérdidas similares, la cota inferior de la temperatura heterogénea supera $T_{\lim}$ a corriente fija; si la envolvente cruza el límite admisible, el estado es inconcluso. Por ejemplo, una envolvente de $[1{,}2;1{,}6]$ K indica efecto relevante; $[0{,}2;0{,}7]$ K, ausencia de efecto; y $[0{,}8;1{,}3]$ K, resultado inconcluso.
+
+
+En VD4 hay ausencia de discrepancia relevante si $J_I\subseteq[-2\,\pct,2\,\pct]$, reducción si su extremo superior es menor que $-2\,\pct$ y aumento si su extremo inferior es mayor que $2\,\pct$. HE3 y HE4 pueden no sostenerse; por ello, el análisis admite resultados sin efecto, con efecto, críticos o inconclusos. La ausencia de efecto en un caso constituye un resultado válido dentro del protocolo experimental.
+
+
+\subsection{ETAPAS DE INTERVENCIÓN}
+
+
+Las seis etapas de intervención del Procedimiento~\ref{proc:dsr-corto} (especificación, diseño y prototipo, verificación piloto, evaluación térmica, comparación de ampacidad y síntesis DSR) avanzan mediante productos verificables y puertas de decisión explícitas; el paso entre etapas depende del cumplimiento verificable de cada puerta de decisión. La Etapa 0 de auditoría FEM forma parte de la verificación piloto (A3).
+
+
+Algunas mejoras transversales compatibles con el residuo fuerte ya operan en el entrenador común, sin aumentar el catálogo de 18 arquitecturas: mapeos conformes de zanja y fronteras DtN, cuadratura ponderada por área con atenuación $d_{\mathrm{esquina}}^\beta$, precondicionamiento ENGD/Multigrid de dos niveles y precisión mixta \texttt{float32} $\to$ \texttt{float64}. En cambio, las alternativas estructurales inspiradas en FEM (formulación variacional débil $H^1$, condensación analítica de capas delgadas y refinamiento adaptativo con capacidad local) se documentarán en la síntesis DSR como opciones futuras, junto con ablaciones opcionales mediante inicializadores híbridos discretos, desactivados por defecto en la campaña principal.
+
+
+\subsection{ASPECTOS ÉTICOS, INTEGRIDAD CIENTÍFICA Y REPRODUCIBILIDAD}
+\label{sec:etica-integridad}
+
+
+El estudio es de riesgo mínimo y naturaleza puramente computacional: no involucra sujetos humanos, muestras biológicas ni datos personales sensibles comprendidos en la Ley N.° 29733. La investigación se rige por el Código de Ética del Investigador de la UNI (R.R. 1200-2016) y las disposiciones de originalidad y control antiplagio (R.R. 1829-2018). El uso de herramientas de inteligencia artificial generativa como asistencia de código o redacción se restringe a tareas instrumentales bajo diseño, verificación numérica independiente y responsabilidad íntegra de los tesistas. El repositorio abierto (\url{https://github.com/lkoc/tesis_MIA_2026-2_pinn}) emplea bibliotecas con licencias permisivas (PyTorch BSD, FEniCSx LGPL, Gmsh GPL) y publica únicamente scripts, configuraciones JSON y parámetros derivados, sin redistribuir texto protegido de normas IEC o CIGRÉ.

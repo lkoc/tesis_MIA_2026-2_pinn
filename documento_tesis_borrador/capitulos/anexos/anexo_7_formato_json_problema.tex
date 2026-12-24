@@ -1,0 +1,63 @@
+\clearpage
+\section{FORMATO JSON DE DEFINICIÓN DE PROBLEMAS (\texttt{pinn-v4-problem-1})}
+\label{sec:anexo-json-problema}
+\begin{singlespace}\small
+
+Todo escenario térmico 2D en \texttt{pinn\_thermal} se define mediante un único archivo JSON declarativo, libre de código ejecutable arbitrario, validado por \texttt{ProblemValidator.validate()} (\texttt{core/schema.py}). El validador comprueba la sintaxis de cada campo, la unicidad de \texttt{priority} (donde mayor prioridad sobrescribe regiones de fondo), la positividad estricta de $k(x,y)>0$ y la cobertura del $100\,\pct{}$ del dominio sobre una rejilla de $201\times 201$ puntos.
+
+\begingroup\scriptsize\setlength{\tabcolsep}{3pt}
+\begin{table}[htbp]
+\centering
+\caption[Estructura, campos y opciones del esquema JSON pinn-v4-problem-1]{Estructura, campos y opciones del esquema JSON \texttt{pinn-v4-problem-1}. Fuente: Elaboración propia.}\label{tab:anexo-json-schema}
+\begin{tabularx}{\textwidth}{L{2.8cm} L{1.5cm} Y}
+\toprule
+\textbf{Clave / Objeto} & \textbf{Carácter} & \textbf{Opciones admitidas y descripción} \\
+\midrule
+\texttt{schema}, \texttt{id} & Obligatorio & \texttt{"pinn-v4-problem-1"} (retrocompatible con \texttt{v3}) e identificador único no vacío. \\
+\texttt{domain} & Obligatorio & \texttt{\{"shape":"rectangle","bounds":[x0,x1,y0,y1]\}} o \texttt{\{"shape":"annulus","center":[cx,cy],"inner\_radius\_m":ri,"outer\_radius\_m":ro,"bounds":[...]\}}. \\
+\texttt{regions[]} & Obligatorio ($\ge 1$) & Cada región exige \texttt{id} único, \texttt{priority} entero único, \texttt{shape} y \texttt{conductivity}; opcionales: \texttt{kind} (\texttt{"soil"|"conductor"|"material"}), \texttt{source} ($Q$, defecto \texttt{0.0}), \texttt{heat\_capacity}, \texttt{material}, \texttt{metadata}. \\
+\texttt{region.shape} & Obligatorio & \texttt{"rectangle"} (\texttt{bounds}), \texttt{"disk"} (\texttt{center}, \texttt{radius\_m}), \texttt{"annulus"} (\texttt{center}, \texttt{inner\_radius\_m}, \texttt{outer\_radius\_m}) o \texttt{"polygon"} (\texttt{vertices}: lista $\ge 3$ de $[x,y]$). \\
+\texttt{FieldSpec} (\texttt{conductivity}, \texttt{source}, etc.) & Polimórfico & (1) Número finito; (2) \texttt{\{"expression": "..."\}} (AST seguro en \texttt{x,y}); (3) \texttt{\{"piecewise": [\{"when":..., "value":...\}, \{"default":...\}]\}}; (4) \texttt{\{"table": \{"axis":"x"|"y", "coordinates":[...], "values":[...], "interpolation":"linear"|"nearest"|"step"\}\}}; (5) \texttt{table} 2D (\texttt{"axes":["x","y"], "x":[...], "y":[...], "values":[[...]]}); (6) \texttt{\{"layers": \{"axis":"x"|"y", "interfaces":[...], "values":[...], "smoothing":0.0\}\}}; (7) \texttt{\{"patch": \{"base":k0, "center":[cx,cy], "width":w, "height":h, "value":kp, "smoothing":0.08\}\}}. \\
+\texttt{boundaries} & Obligatorio & Lados \texttt{bottom, top, left, right} (rectángulo) o \texttt{inner, outer} (anillo). Cada lado elige: \texttt{\{"type":"dirichlet","value":...\}}, \texttt{\{"type":"neumann","q\_n\_W\_m2":...\}} o \texttt{\{"type":"robin","h\_W\_m2K":h,"T\_inf\_C":...\}}. \\
+Claves opcionales & Opcional & \texttt{title}, \texttt{description}, \texttt{family}, \texttt{units}, \texttt{temperature\_scale\_K} ($>0$), \texttt{interfaces} (\texttt{\{"id","axis","position","regions":[r1,r2]\}}), \texttt{reference} (\texttt{\{"exact":...\}}), \texttt{metadata} (p. ej. \texttt{electrical}) y \texttt{annotations}. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+\endgroup
+
+\textbf{Ejemplo mínimo completo de uso:} el siguiente JSON define un cable XLPE en suelo estratificado con convección superficial (\texttt{robin}), bordes laterales adiabáticos (\texttt{neumann}) y fondo isotérmico (\texttt{dirichlet}), seguido de su carga y resolución en Python:
+
+\begin{lstlisting}[style=pinnjson,caption={Ejemplo autocontenido de definicion de problema en JSON (problem.json)}]
+{
+  "schema": "pinn-v4-problem-1",
+  "id": "demo_xlpe_estratificado",
+  "domain": {"shape": "rectangle", "bounds": [-4.0, 4.0, -4.0, 0.0]},
+  "temperature_scale_K": 50.0,
+  "regions": [
+    {"id": "suelo", "kind": "soil", "priority": 0,
+     "shape": {"type": "rectangle", "bounds": [-4.0, 4.0, -4.0, 0.0]},
+     "conductivity": {"layers": {"axis": "y", "interfaces": [-1.0], "values": [0.5, 1.0], "smoothing": 0.0}}},
+    {"id": "conductor", "kind": "conductor", "priority": 1,
+     "shape": {"type": "disk", "center": [0.0, -0.7], "radius_m": 0.0055},
+     "conductivity": 400.0, "source": 148050.4},
+    {"id": "xlpe", "kind": "material", "priority": 2,
+     "shape": {"type": "annulus", "center": [0.0, -0.7], "inner_radius_m": 0.0055, "outer_radius_m": 0.012},
+     "conductivity": 0.286, "source": 0.0}
+  ],
+  "boundaries": {
+    "bottom": {"type": "dirichlet", "value": 20.0},
+    "top": {"type": "robin", "h_W_m2K": 15.0, "T_inf_C": 25.0},
+    "left": {"type": "neumann", "q_n_W_m2": 0.0},
+    "right": {"type": "neumann", "q_n_W_m2": 0.0}
+  }
+}
+\end{lstlisting}
+
+\begin{lstlisting}[style=pinnpython,caption={Validacion, consulta de campos y resolucion desde Python}]
+from pinn_thermal import load_problem, solve_pinn
+from pinn_thermal.core.trainer import TrainConfig
+
+prob = load_problem("problem.json")  # Ejecuta ProblemValidator.validate()
+art = solve_pinn(prob, architecture="M0R", config=TrainConfig(adam_steps=800, lbfgs_steps=150, lbfgs_dtype="float64"))
+\end{lstlisting}
+\end{singlespace}

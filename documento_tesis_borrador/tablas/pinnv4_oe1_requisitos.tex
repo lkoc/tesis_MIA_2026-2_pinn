@@ -1,0 +1,21 @@
+\begin{table}[htbp]
+\centering
+\caption[Matriz de trazabilidad requisito--prueba (OE1)]{Matriz de trazabilidad entre requisitos críticos de \texttt{PINN\_V4} y pruebas verificadas (\texttt{VD1}, cobertura 100\,\pct{}). Fuente: Elaboración propia.}
+\label{tab:oe1-requisitos}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabularx}{\textwidth}{L{1.1cm} L{4.2cm} L{4.0cm} Y}
+\toprule
+\textbf{ID} & \textbf{Requisito crítico} & \textbf{Módulo / Contrato} & \textbf{Prueba y evidencia verificada} \\
+\midrule
+R1 & Geometría multicapa 2D y prioridad de regiones & \texttt{problem.py}, \texttt{schema.py} & Validación de esquema \texttt{pinn-v4-problem-1} en 29/29 casos. \\
+R2 & Conductividad heterogénea $\kx$ (constante, expresión, estratos, tablas) & \texttt{fields.py} & Auditoría MMS en 9/9 casos ($\mathrm{NRMSE} \le 0{,}0469\pct$). \\
+R3 & Continuidad de temperatura y flujo normal en interfaces & \texttt{objective.py}, \texttt{exact.py} & Salto $[T]=0{,}0\;\si{\kelvin}$ y flujo RMS $\le 0{,}140\pct$ en \texttt{xlpe\_discrete\_layers}. \\
+R4 & Contornos Dirichlet, Neumann y Robin exactos o débiles & \texttt{exact.py}, \texttt{objective.py} & Residuo $<10^{-12}$ en \texttt{float64}; simetría $|\Delta\Tmax|=0{,}0000\;\si{\kelvin}$. \\
+R5 & Conservación energética integral ($\varepsilon_E < 0{,}5\pct$) & \texttt{objective.py} (\texttt{energy=100.0}) & Ablación Etapa 2 (80/80) y balance $0{,}006\pct$ en caso curado. \\
+R6 & Acoplamiento electrotérmico $R(\bar{T})$ y ampacidad $I_{\max}$ & \texttt{ampacity.py} & Modos Newton-FD, inverso $(\theta,I)$ ($+1{,}57\pct$) y paramétrico ($+1{,}69\pct$). \\
+R7 & Comparador homogéneo $k_{eq}$ e \texttt{IEC 60287} & \texttt{iec60287.py} & Suite \texttt{pytest} (\texttt{test\_iec60287.py}, 3/3 pruebas aprobadas). \\
+R8 & Trazabilidad y reproducibilidad (\texttt{physics\_sha256}) & \texttt{ranking.py}, \texttt{artifact.py} & Suite \texttt{pytest} (180 pruebas recolectadas en 14 módulos) y JSON auditables. \\
+\bottomrule
+\end{tabularx}
+\end{table}

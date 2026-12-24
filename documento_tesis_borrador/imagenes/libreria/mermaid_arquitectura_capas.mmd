@@ -1,0 +1,42 @@
+%%{init: {'theme': 'base', 'themeVariables': {'fontFamily': 'Arial, sans-serif', 'fontSize': '16px', 'primaryColor': '#EBF3FA', 'primaryBorderColor': '#4E7BA6', 'primaryTextColor': '#111111', 'lineColor': '#3A5A78'}}}%%
+flowchart TB
+    subgraph L4["Capa 4: Interfaces de Usuario y Orquestación"]
+        UI1["<b>Streamlit</b><br/>frontend/app.py"] ~~~ UI2["<b>API Pública / CLI</b><br/>__init__.py, cli.py"] ~~~ UI3["<b>Cuadernos</b><br/>notebooks_campaign/"]
+    end
+
+    subgraph L2["Capa 2: Registro de 18 Arquitecturas PINN (models/)"]
+        M1["<b>Base y Regionales</b><br/>M0, M0R, M1, M2, DCSNN"] ~~~ M2["<b>Híbridos Exactos</b><br/>CUSP, CUSPR, M1_EXACT"] ~~~ M3["<b>Multiescala y Ref.</b><br/>FBPINN, DeepXDE"]
+    end
+
+    subgraph TRAIN["ETAPA DE ENTRENAMIENTO (Offline — Física Pura w_d=0)"]
+        T1["<b>PhysicsObjective</b><br/>Residuos EDP y Autograd"] ~~~ T2["<b>PINNTrainer</b><br/>float32→float64, ENGD"] ~~~ T3["<b>ParallelRunner</b><br/>Campañas y PINN Inversa"]
+    end
+
+    subgraph INFER["ETAPA DE INFERENCIA Y AUDITORÍA (Online — Pesos θ* Congelados)"]
+        I1["<b>SolutionArtifact</b><br/>predict(xy) en θ*"] ~~~ I2["<b>PINN Paramétrica</b><br/>T(x,y;I) en 11,09 ms"] ~~~ I3["<b>PhysicsAuditor</b><br/>Balance, FEM y Mapas 2D"]
+    end
+
+    subgraph FEM["Motor Externo FEM P2 (fem/, Sin PyTorch)"]
+        F1["<b>FEniCSxAdapter</b><br/>runner.py, Mallas L1–L6"] ~~~ F2["<b>Gmsh + DOLFINx P2</b><br/>worker.py, ufl_backend.py"]
+    end
+
+    subgraph L1A["Capa 1A: Dominio Matemático y Normativa (100% Libre de PyTorch)"]
+        G1["<b>Esquema y Geometría</b><br/>schema.py, Shape2D, FieldSpec"] ~~~ G2["<b>Problema y Normas IEC</b><br/>ThermalProblem2D, IEC 60287/60502"]
+    end
+
+    L4 --> L2
+    L4 --> INFER
+    L4 --> FEM
+    L2 --> TRAIN
+    L2 --> INFER
+    TRAIN -. "model.pt (pesos θ*)" .-> INFER
+    TRAIN --> L1A
+    INFER --> L1A
+    FEM --> L1A
+
+    style L4 fill:#F2EFF8,stroke:#7A68A6,stroke-width:1.8px
+    style L2 fill:#FDF6E7,stroke:#C28E2B,stroke-width:1.8px
+    style TRAIN fill:#EAF5EE,stroke:#4E8C64,stroke-width:2px
+    style INFER fill:#EBF3FA,stroke:#4E7BA6,stroke-width:2px
+    style FEM fill:#FCEEEB,stroke:#B85D4E,stroke-width:1.8px
+    style L1A fill:#EEF1F4,stroke:#5C6670,stroke-width:1.8px

@@ -1,0 +1,204 @@
+\clearpage
+\section{ARQUITECTURA, CLASES, CONTRATOS E/S Y USO DE LA LIBRERÍA \texttt{pinn\_thermal}}
+\label{sec:anexo-libreria}
+
+El artefacto computacional de esta tesis se materializa en el paquete Python modular \texttt{pinn\_thermal} (\texttt{src/pinn\_thermal/}, disponible en \url{https://github.com/lkoc/tesis_MIA_2026-2_pinn}), diseñado bajo principios de programación orientada a objetos con separación estricta entre la definición matemática del dominio, los modelos neuronales PINN, el motor externo de referencia FEM~$P_2$, los comparadores normativos IEC y las capas de visualización e interfaz.
+
+\subsection{ARQUITECTURA POR CAPAS Y FLUJO DE EJECUCIÓN}
+\label{subsec:anexo-lib-capas}
+
+La Figura~\ref{fig:anexo5-arquitectura-capas} presenta la arquitectura modular por capas de \texttt{pinn\_thermal}. La \textbf{Capa~1A} (geometría, campos y contratos JSON) permanece $100\,\pct{}$ libre de dependencias de \texttt{PyTorch}, garantizando que las redes PINN, el subproceso \texttt{FEniCSx}/\texttt{Gmsh} \parencites{baratta2023dolfinx}{geuzaine2009gmsh} y los módulos normativos \texttt{IEC 60287}/\texttt{IEC 60502-2} \parencites{iec60287}{iec6050222014} consulten exactamente las mismas funciones $k(x,y)$, $Q(x,y)$ y reglas de contorno.
+
+\begin{figure}[H]
+\centering
+\resizebox{0.94\textwidth}{!}{%
+\begin{tikzpicture}[
+  nodo/.style={draw=darkblue!65,rounded corners=3pt,align=center,text width=3.35cm,minimum height=1.05cm,inner sep=4pt,font=\footnotesize},
+  arr/.style={-{Stealth[length=2mm]},thick,draw=darkblue!75}
+]
+\node[nodo,fill=gray!12] (app) at (-5.1,0) {\textbf{Interfaz}\\[2pt]Streamlit y cuadernos};
+\node[nodo,fill=gray!12] (api) at (0,0) {\textbf{API pública}\\[2pt]Contratos JSON};
+\node[nodo,fill=gray!12] (campaign) at (5.1,0) {\textbf{Campaña}\\[2pt]Sensibilidad y semillas};
+
+\node[nodo,fill=lightblue!45] (registry) at (-5.1,-2.15) {\textbf{Registro}\\[2pt]Base de 18 modelos};
+\node[nodo,fill=lightblue!45] (arch) at (0,-2.15) {\textbf{Arquitecturas}\\[2pt]Globales y especializadas};
+\node[nodo,fill=lightblue!45] (config) at (5.1,-2.15) {\textbf{Configuración}\\[2pt]Puntos, red y optimizador};
+
+\node[nodo,fill=green!12] (problem) at (-5.1,-4.30) {\textbf{Dominio físico}\\[2pt]Problema y geometría};
+\node[nodo,fill=green!12] (objective) at (0,-4.30) {\textbf{Objetivo físico}\\[2pt]PDE, contornos e interfaces};
+\node[nodo,fill=green!12] (trainer) at (5.1,-4.30) {\textbf{Entrenamiento}\\[2pt]Adam y L-BFGS};
+
+\node[nodo,fill=yellow!15] (artifact) at (-5.1,-6.45) {\textbf{Artefacto}\\[2pt]Pesos y resultados};
+\node[nodo,fill=yellow!15] (audit) at (0,-6.45) {\textbf{Auditoría}\\[2pt]Balance y salto físico};
+\node[nodo,fill=yellow!15] (parallel) at (5.1,-6.45) {\textbf{Paralelismo}\\[2pt]Trabajos aislados};
+
+\node[nodo,fill=orange!12] (fem) at (-5.1,-8.60) {\textbf{Referencia}\\[2pt]FEM $P_2$ convergente};
+\node[nodo,fill=orange!12] (iec) at (0,-8.60) {\textbf{Normativa}\\[2pt]IEC 60287 / 60502};
+\node[nodo,fill=orange!12] (report) at (5.1,-8.60) {\textbf{Salida}\\[2pt]Ampacidad y reporte};
+
+\draw[arr] (app) -- (registry); \draw[arr] (api) -- (arch); \draw[arr] (campaign) -- (config);
+\draw[arr] (registry) -- (problem); \draw[arr] (arch) -- (objective); \draw[arr] (config) -- (trainer);
+\draw[arr] (problem) -- (artifact); \draw[arr] (objective) -- (audit); \draw[arr] (trainer) -- (parallel);
+\draw[arr] (artifact) -- (fem); \draw[arr] (audit) -- (iec); \draw[arr] (parallel) -- (report);
+\end{tikzpicture}%
+}
+\caption[Arquitectura modular por capas de pinn\_thermal]{Arquitectura modular por capas y aislamiento de PyTorch en el paquete \texttt{pinn\_thermal}. Fuente: Elaboración propia.}
+\label{fig:anexo5-arquitectura-capas}
+\end{figure}
+
+El ciclo completo de ejecución ---desde la validación del archivo JSON hasta el entrenamiento con precisión mixta (\texttt{float32}$\to$\texttt{float64}), la auditoría física y el cálculo de ampacidad--- sigue el diagrama de secuencia de la Figura~\ref{fig:anexo5-uml-secuencia}.
+
+\begin{figure}[H]
+\centering
+\resizebox{0.98\textwidth}{!}{%
+\begin{tikzpicture}[
+  actor/.style={draw=darkblue!65,fill=blue!8,rounded corners=2pt,align=center,text width=2.05cm,minimum height=0.90cm,inner sep=3pt,font=\footnotesize},
+  life/.style={draw=darkblue!45,dashed,line width=0.35pt},
+  msg/.style={-{Stealth[length=1.8mm]},thick,draw=darkblue!75},
+  phase/.style={draw=orange!65,fill=orange!8,rounded corners=2pt,align=center,text width=13.35cm,minimum height=0.42cm,inner sep=2pt,font=\footnotesize}
+]
+\node[actor] (u) at (-6.2,0.2) {Usuario\\Notebook};
+\node[actor] (p) at (-3.72,0.2) {ThermalProblem2D};
+\node[actor] (t) at (-1.24,0.2) {PINNTrainer};
+\node[actor] (o) at (1.24,0.2) {PhysicsObjective};
+\node[actor] (a) at (3.72,0.2) {SolutionArtifact\\Auditor};
+\node[actor] (c) at (6.2,0.2) {Ampacidad / IEC};
+
+\foreach \n in {u,p,t,o,a,c} \draw[life] (\n.south) -- ([yshift=-9.0cm]\n.south);
+
+\draw[msg] (-6.2,-1.25) -- node[above,font=\footnotesize,fill=white,inner sep=1pt] {load\_problem(problem.json)} (-3.72,-1.25);
+\draw[msg] (-3.72,-2.05) -- node[above,font=\footnotesize,fill=white,inner sep=1pt] {geometría y contornos} (-1.24,-2.05);
+\draw[msg] (-1.24,-2.85) -- node[above,font=\footnotesize,fill=white,inner sep=1pt] {TrainConfig y lote} (1.24,-2.85);
+
+\node[phase] at (0,-3.55) {Fase 1: entrenamiento híbrido Adam $\rightarrow$ L-BFGS};
+\draw[msg] (-1.24,-4.25) -- node[above,font=\footnotesize,fill=white,inner sep=1pt] {Adam / L-BFGS} (1.24,-4.25);
+\draw[msg] (1.24,-4.85) -- node[above,font=\footnotesize,fill=white,inner sep=1pt] {gradientes y actualización} (-1.24,-4.85);
+\draw[msg] (-1.24,-5.55) -- node[above,font=\footnotesize,fill=white,inner sep=1pt] {guardar checkpoint} (3.72,-5.55);
+
+\node[phase] at (0,-6.25) {Fase 2: inferencia, auditoría física y ampacidad};
+\draw[msg] (3.72,-6.95) -- node[above,font=\footnotesize,fill=white,inner sep=1pt] {$T(x,y)$ y balance $\varepsilon_E$} (6.2,-6.95);
+\draw[msg] (6.2,-7.75) -- node[above,font=\footnotesize,fill=white,inner sep=1pt] {$T_{\max}$ e $I_{\max}$} (-6.2,-7.75);
+
+\foreach \n in {u,p,t,o,a,c} \fill[white,draw=darkblue!65] ([yshift=-9.0cm]\n.south) circle (1.5pt);
+\end{tikzpicture}%
+}
+\caption[Diagrama de secuencia del flujo de resolución en pinn\_thermal]{Diagrama UML de secuencia del flujo de carga, entrenamiento híbrido, auditoría física y ampacidad. Fuente: Elaboración propia.}
+\label{fig:anexo5-uml-secuencia}
+\end{figure}
+
+\subsection{CLASES PRINCIPALES, RELACIONES, ENTRADAS Y SALIDAS}
+\label{subsec:anexo-lib-clases}
+
+La Figura~\ref{fig:anexo5-uml-clases} muestra el diagrama UML de clases principales de \texttt{pinn\_thermal} y sus relaciones de composición, herencia y dependencia, mientras que la Tabla~\ref{tab:anexo-lib-clases} detalla sus módulos reales, entradas (\textit{inputs}) y salidas (\textit{outputs}).
+
+\begin{figure}[H]
+\centering
+\resizebox{0.98\textwidth}{!}{%
+\begin{tikzpicture}[
+  clase/.style={draw=darkblue!65,rounded corners=2pt,align=center,text width=3.05cm,minimum height=1.45cm,inner sep=4pt,font=\footnotesize},
+  rel/.style={-{Stealth[length=2mm]},thick,draw=darkblue!75},
+  dep/.style={-{Stealth[length=2mm]},thick,dashed,draw=darkblue!60}
+]
+\node[clase,fill=gray!10] (registry) at (-5.2,0) {\textbf{ModelRegistry}\\[3pt]\texttt{create()}\\ \texttt{list\_models()}};
+\node[clase,fill=lightblue!35] (trainer) at (-1.75,0) {\textbf{PINNTrainer}\\[3pt]\texttt{train()}\\ Adam / L-BFGS};
+\node[clase,fill=yellow!15] (amp) at (1.75,0) {\textbf{AmpacitySolver}\\[3pt]\texttt{solve\_with\_pinn()}\\ \texttt{solve\_inverse\_pinn()}};
+\node[clase,fill=green!10] (audit) at (5.2,0) {\textbf{PhysicsAuditor}\\[3pt]\texttt{audit()}\\ residuos / balance};
+
+\node[clase,fill=lightblue!25] (base) at (-5.2,-3.0) {\textbf{BasePINNModel}\\[3pt]\texttt{field(xy)}\\ \texttt{predict(xy)}};
+\node[clase,fill=green!12] (objective) at (-1.75,-3.0) {\textbf{PhysicsObjective}\\[3pt]\texttt{compute\_losses()}\\ términos físicos};
+\node[clase,fill=yellow!12] (artifact) at (1.75,-3.0) {\textbf{SolutionArtifact}\\[3pt]\texttt{predict(xy)}\\ modelo persistido};
+\node[clase,fill=orange!12] (iec) at (5.2,-3.0) {\textbf{IECComparators}\\[3pt]\texttt{IEC60287Solver}\\ \texttt{IEC60502Solver}};
+
+\node[clase,fill=gray!12] (problem) at (-1.75,-6.0) {\textbf{ThermalProblem2D}\\[3pt]\texttt{evaluate\_k(xy)}\\ \texttt{evaluate\_Q(xy)}};
+\node[clase,fill=gray!12] (fields) at (1.75,-6.0) {\textbf{Shape2D / FieldSpec}\\[3pt]\texttt{geometry}\\[1pt]\texttt{constant / piecewise / layers}};
+
+\draw[rel] (registry) -- node[left,font=\footnotesize,fill=white,inner sep=1pt] {instancia} (base);
+\draw[rel] (trainer) -- node[left,font=\footnotesize,fill=white,inner sep=1pt] {entrena} (base);
+\draw[rel] (trainer) -- node[right,font=\footnotesize,fill=white,inner sep=1pt] {minimiza} (objective);
+\draw[rel] (trainer) -- node[right,font=\footnotesize,fill=white,inner sep=1pt] {produce} (artifact);
+\draw[rel] (audit) -- node[right,font=\footnotesize,fill=white,inner sep=1pt] {audita} (artifact);
+\draw[dep] (amp) -- node[left,font=\footnotesize,fill=white,inner sep=1pt] {usa entrenado} (artifact);
+\draw[rel] (base) -- node[left,font=\footnotesize,fill=white,inner sep=1pt] {consulta} (problem);
+\draw[rel] (problem) -- node[above,font=\footnotesize,fill=white,inner sep=1pt] {compone} (fields);
+\draw[dep] (iec) -- node[right,font=\footnotesize,fill=white,inner sep=1pt] {homogeneiza} (problem);
+\draw[dep] (amp) -- node[right,font=\footnotesize,fill=white,inner sep=1pt] {solución inversa} (problem);
+\end{tikzpicture}%
+}
+\caption[Diagrama UML de clases principales de pinn\_thermal]{Diagrama UML de clases principales y relaciones de composición, herencia y dependencia en \texttt{pinn\_thermal}. Fuente: Elaboración propia.}
+\label{fig:anexo5-uml-clases}
+\end{figure}
+
+\begingroup\scriptsize\setlength{\tabcolsep}{3pt}
+\begin{longtable}{L{3.1cm} L{2.4cm} L{4.7cm} L{4.5cm}}
+\caption[Clases, entradas y salidas de la librería pinn\_thermal]{Clases principales, estructuras de datos, entradas y salidas de la librería \texttt{pinn\_thermal}. Fuente: Elaboración propia.}\label{tab:anexo-lib-clases}\\
+\toprule
+\textbf{Clase / Estructura} & \textbf{Módulo} & \textbf{Entradas (\textit{Inputs})} & \textbf{Salidas (\textit{Outputs})} \\
+\midrule\endfirsthead
+\toprule
+\textbf{Clase / Estructura} & \textbf{Módulo} & \textbf{Entradas (\textit{Inputs})} & \textbf{Salidas (\textit{Outputs})} \\
+\midrule\endhead
+\bottomrule\endfoot
+\texttt{ThermalProblem2D} & \texttt{core/problem.py} & Ruta o \texttt{dict} JSON bajo contrato \texttt{pinn-v4-problem-1} (\texttt{domain}, \texttt{regions} con regla \textit{last-wins}, \texttt{boundaries}, \texttt{interfaces}). & Consultas vectorizadas \texttt{evaluate\_k(xy)}, \texttt{evaluate\_Q(xy)}, \texttt{owner\_index(xy)}, \texttt{cable\_groups}, \texttt{scale\_info} y \texttt{sample\_points(...)}. \\
+\midrule
+\texttt{FieldSpec} y \texttt{Shape2D} & \texttt{core/fields.py}, \texttt{shapes.py} & Especificaciones \texttt{constant}, \texttt{expression} (AST seguro), \texttt{piecewise}, \texttt{table}, \texttt{layers}, \texttt{patch} y primitivas 2D. & Evaluación exacta en \texttt{NumPy} y tensores diferenciables \texttt{PyTorch}, más muestreo de contornos con normales $\mathbf{n}$. \\
+\midrule
+\texttt{BasePINNModel} y \texttt{ModelRegistry} & \texttt{core/base\_model.py} & \texttt{ThermalProblem2D}, hiperparámetros (\texttt{width}, \texttt{depth}, \texttt{activation}, \texttt{initializer}) y tensor \texttt{xy} $(N,2)$ con gradiente. & Diccionario \texttt{\{"T": (N,1), "q": (N,2)\}} y banderas \texttt{enforces\_exact\_dirichlet}, \texttt{enforces\_exact\_cable\_interfaces}. \\
+\midrule
+\texttt{PhysicsObjective} & \texttt{core/objective.py} & Modelo PINN, nubes de colocación, pesos de pérdida, \texttt{source\_scale} diferenciable, \texttt{area\_quadrature}. & Diccionario de pérdidas adimensionalizadas (\texttt{total}, \texttt{pde}, \texttt{bc\_*}, \texttt{interface\_*}, \texttt{energy\_balance}) y pesos RBA/GradNorm. \\
+\midrule
+\texttt{TrainConfig} y \texttt{PINNTrainer} & \texttt{core/trainer.py} & Presupuesto (\texttt{adam\_steps}, \texttt{lbfgs\_steps}), \texttt{dtype="float32"}, \texttt{lbfgs\_dtype="float64"}, \texttt{engd\_preconditioner}, \texttt{focus\_surfaces}. & \texttt{SolutionArtifact} persistido en disco (\texttt{model.pt}, \texttt{result.json}, \texttt{status.json}) con el mejor estado físico sin divergencia. \\
+\midrule
+\texttt{SolutionArtifact} y \texttt{PhysicsAuditor} & \texttt{core/artifact.py}, \texttt{evaluation.py} & Directorio de corrida o modelo entrenado y referencia FEM~$P_2$ opcional. & Predicción \texttt{art.predict(xy)}, auditoría física (balance $\varepsilon_E$, saltos $[T]_\Gamma$, $[q_n]_\Gamma$), \texttt{NRMSE}, $|\Delta\Tmax|$ y compuerta \texttt{STRICT}. \\
+\midrule
+\texttt{AmpacitySolver} y \texttt{AmpacityResult} & \texttt{core/ampacity.py} & \texttt{R\_20\_ohm\_m}, \texttt{alpha\_20\_per\_K}, \texttt{T\_limit}, \texttt{ac\_factor} y método (\texttt{bisection}, \texttt{newton} o \texttt{solve\_inverse\_pinn}). & \texttt{AmpacityResult}: \texttt{ampacity\_A}, \texttt{T\_max\_C}, \texttt{T\_conductor\_mean\_C}, \texttt{power\_W\_m}, \texttt{R\_eff\_ohm\_m} e historial de iteraciones. \\
+\midrule
+\texttt{IEC60287Solver} e \texttt{IEC60502...Solver} & \texttt{core/iec60287.py} & \texttt{ThermalProblem2D} (o geometría de cable) y regla de homogeneización (\texttt{arithmetic\_trench}, \texttt{harmonic\_trench}, \texttt{native\_soil}). & \texttt{IEC60287Result} ($T_1\text{--}T_4$, $\Tmax$, $\Imax$), \texttt{IEC60502FactorResult} ($k_{\mathrm{temp}},k_{\mathrm{depth}},k_{\mathrm{res}},k_{\mathrm{group}}$) y tabla \texttt{compare\_iec\_formulations}. \\
+\midrule
+\texttt{ParallelRunner} y \texttt{FEniCSxAdapter} & \texttt{core/parallel.py}, \texttt{fem/runner.py} & Lista de \texttt{RunTask} (aislamiento multiproceso \texttt{spawn} e hilos BLAS) y problema 2D para mallado \texttt{Gmsh} + \texttt{DOLFINx}~$P_2$. & Resumen por lote de corridas PINN y archivo de referencia convergente \texttt{fem\_p2\_Lk.npz}. \\
+\midrule
+\texttt{ParametricDirectPINN} y \texttt{ParametricPINNTrainer} & \texttt{models/parametric.py}, \texttt{core/parametric\_trainer.py} & Lote de problemas LHS, tronco base \texttt{M0R}, \texttt{ParametricTrainConfig} (\texttt{reset\_lbfgs}) y anclas FEM opcionales. & Campo paramétrico $T(x,y;\boldsymbol{\xi})$, paralelismo intra-caso (6 hilos) y \textit{snapshot} \texttt{model\_post\_adam.pt}. \\
+\midrule
+\texttt{FunctionalTransfer} y \texttt{host\_hardware} & \texttt{core/transfer.py}, \texttt{core/manifest.py} & Red maestra 2D, red estudiante y configuración de muestreo multiescala. & Destilación de Sobolev ($T$ y $\nabla T$) y registro trazable de CPU, núcleos y RAM. \\
+\end{longtable}
+\endgroup
+
+\textbf{Contratos de entrada y salida en disco:} cada caso de entrada se serializa en JSON bajo \texttt{pinn-v4-problem-1} (Anexo~\ref{sec:anexo-json-problema}), mientras que cada corrida entrenada produce un directorio autocontenido bajo \texttt{pinn-v4-artifact-1} con \texttt{problem.json}, \texttt{model.pt} (pesos y normalización) y \texttt{result.json} (métricas físicas, balance energético $\varepsilon_E$, comparación FEM y configuración \texttt{TrainConfig}).
+
+\subsection{GUÍA PRÁCTICA DE USO EN PYTHON}
+\label{subsec:anexo-lib-uso}
+
+Los tres extractos siguientes muestran el flujo completo de trabajo en Python: (1) carga, entrenamiento con precisión mixta y auditoría física; (2) cálculo de ampacidad acoplada directa e inversa $(\theta, I)$; y (3) comparación pareada contra la norma IEC~60287 / IEC~60502-2 y ejecución paralela multiproceso.
+
+\begin{lstlisting}[style=pinnpython,caption={Carga de problema, entrenamiento float32->float64 y auditoria fisica}]
+from pinn_thermal import load_problem, PINNTrainer, TrainConfig
+from pinn_thermal.core.evaluation import PhysicsAuditor
+
+prob = load_problem("cases/thesis_curated/xlpe_discrete_layers/problem.json")
+cfg = TrainConfig(
+    adam_steps=800, lbfgs_steps=150,
+    dtype="float32", lbfgs_dtype="float64",
+    focus_surfaces=False, area_quadrature=True, device="cpu", seed=42,
+)
+art = PINNTrainer(cfg).train(prob, architecture="M1_EXACT", out_dir="runs/xlpe_m1exact")
+audit = PhysicsAuditor(prob, art.model).audit_regions_and_interfaces()
+print(f"Tmax={art.summary['Tmax_pred_C']:.3f} C | Balance={audit['global_energy_balance_rel']:.4%}")
+\end{lstlisting}
+
+\begin{lstlisting}[style=pinnpython,caption={Calculo de ampacidad acoplada en modo directo (Newton-FD) e inverso conjunto}]
+from pinn_thermal.core.ampacity import AmpacitySolver
+
+amp = AmpacitySolver(R_20_ohm_m=1.93e-4, alpha_20_per_K=3.93e-3, T_limit=90.0, method="newton")
+res_dir = amp.solve_with_pinn(prob, architecture="M1_EXACT", config=cfg, initial_upper_A=500.0)
+res_inv = amp.solve_inverse_pinn(prob, architecture="M1_EXACT", config=cfg, initial_current_A=450.0)
+print(f"Directo: {res_dir.ampacity_A:.2f} A | Inverso conjunto: {res_inv.ampacity_A:.2f} A")
+\end{lstlisting}
+
+\begin{lstlisting}[style=pinnpython,caption={Comparacion normativa IEC 60287 / IEC 60502-2 y ejecucion paralela}]
+from pinn_thermal.core.iec60287 import compare_iec_formulations
+from pinn_thermal.core.parallel import ParallelRunner, RunTask
+
+df_iec = compare_iec_formulations(prob, T_limit=90.0, R_20=1.93e-4, alpha_20=3.93e-3)
+tasks = [RunTask(task_id=f"s{s}", problem=prob, architecture="M0R",
+                 config=TrainConfig(seed=s), out_dir=f"runs/s{s}") for s in (1, 2, 3)]
+summary = ParallelRunner(max_workers=3).run(tasks)
+\end{lstlisting}

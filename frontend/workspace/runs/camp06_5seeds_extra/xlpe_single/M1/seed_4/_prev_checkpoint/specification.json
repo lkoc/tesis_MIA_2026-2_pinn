@@ -1,0 +1,423 @@
+{
+  "compatibility_profile": {
+    "activation": "tanh",
+    "architecture": "M1",
+    "depth": 2,
+    "domain_shape": "rectangle",
+    "exact_boundary": false,
+    "exact_constraints": false,
+    "formulation": "strong",
+    "input_normalization": "region_coordinates",
+    "mixed": false,
+    "model_kind": "baseline_subdomain",
+    "partition": "region",
+    "region_kinds": {
+      "background": "soil",
+      "cable_0_layer_0": "conductor",
+      "cable_0_layer_1": "conductor",
+      "cable_0_layer_2": "conductor",
+      "cable_0_layer_3": "conductor"
+    },
+    "region_names": [
+      "background",
+      "cable_0_layer_0",
+      "cable_0_layer_1",
+      "cable_0_layer_2",
+      "cable_0_layer_3"
+    ],
+    "subnets": {
+      "region:background": {
+        "in_features": 3,
+        "out_features": 1,
+        "shape_signature": [
+          [
+            3,
+            24
+          ],
+          [
+            24,
+            24
+          ],
+          [
+            24,
+            1
+          ]
+        ]
+      },
+      "region:cable_0_layer_0": {
+        "in_features": 2,
+        "out_features": 1,
+        "shape_signature": [
+          [
+            2,
+            24
+          ],
+          [
+            24,
+            24
+          ],
+          [
+            24,
+            1
+          ]
+        ]
+      },
+      "region:cable_0_layer_1": {
+        "in_features": 3,
+        "out_features": 1,
+        "shape_signature": [
+          [
+            3,
+            24
+          ],
+          [
+            24,
+            24
+          ],
+          [
+            24,
+            1
+          ]
+        ]
+      },
+      "region:cable_0_layer_2": {
+        "in_features": 3,
+        "out_features": 1,
+        "shape_signature": [
+          [
+            3,
+            24
+          ],
+          [
+            24,
+            24
+          ],
+          [
+            24,
+            1
+          ]
+        ]
+      },
+      "region:cable_0_layer_3": {
+        "in_features": 3,
+        "out_features": 1,
+        "shape_signature": [
+          [
+            3,
+            24
+          ],
+          [
+            24,
+            24
+          ],
+          [
+            24,
+            1
+          ]
+        ]
+      }
+    },
+    "width": 24
+  },
+  "config": {
+    "accuracy_stop": null,
+    "activation": "tanh",
+    "adam_early_switch": null,
+    "adam_steps": 0,
+    "architecture": "M1",
+    "area_quadrature": true,
+    "attention": null,
+    "base_architecture": "M1",
+    "chain_from": null,
+    "chain_mode": "residual",
+    "compile_model": "auto",
+    "corner_attenuation_beta": 0.0,
+    "depth": 2,
+    "device": "cpu",
+    "divergence_stop": null,
+    "dtn_farfield_sides": [],
+    "dtype": "float32",
+    "engd_damping": 0.01,
+    "engd_preconditioner": false,
+    "engd_probe_points": 16,
+    "engd_update_every": 25,
+    "exact_energy": true,
+    "fbpinn_grid_nx": 2,
+    "fbpinn_grid_ny": 2,
+    "fbpinn_overlap": 0.25,
+    "fbpinn_trench_zoom": false,
+    "final_dtype": "float64",
+    "first_order_optimizer": "Adam",
+    "focus_criterion": "residual",
+    "focus_surfaces": false,
+    "focused": true,
+    "freeze_chain_source": true,
+    "full_audit": true,
+    "init_seed": 4,
+    "initializer": null,
+    "initializer_settings": {},
+    "input_normalization": "region_coordinates",
+    "intra_case_workers": 1,
+    "lbfgs_dtype": "float64",
+    "lbfgs_iterations": 10,
+    "lbfgs_log_every": 10,
+    "lbfgs_steps": 50,
+    "log_every": 50,
+    "lr": 0.0001,
+    "lr_scheduler": "cosine",
+    "multigrid_2level": false,
+    "multigrid_coarse_depth": null,
+    "multigrid_coarse_fraction": 0.25,
+    "multigrid_coarse_width": null,
+    "point_schedule_stages": 0,
+    "point_schedule_start": 0.5,
+    "points": {
+      "n_boundary": 96,
+      "n_face": 64,
+      "n_interior": 512,
+      "n_layer": 64
+    },
+    "resample_every": 100,
+    "resume_from": null,
+    "sampling": "mixed",
+    "sampling_seed": 215,
+    "soil_envelope_gain": 1.0,
+    "study": {
+      "continuation_round": 2,
+      "continued_from": "C:\\usr\\ths_mia_fiis\\tesis_MIA_2026-2_pinn\\frontend\\workspace\\runs\\camp06_5seeds_extra\\xlpe_single\\M1\\seed_4",
+      "cum_adam_steps": 4010,
+      "cum_lbfgs_steps": 550
+    },
+    "trace_parameterization": "standard",
+    "transfer_mode": "weights",
+    "transfer_steps": 150,
+    "use_cuda_streams": true,
+    "validation_every": 250,
+    "warm_start_from": "C:\\usr\\ths_mia_fiis\\tesis_MIA_2026-2_pinn\\frontend\\workspace\\runs\\camp06_5seeds_extra\\xlpe_single\\M1\\seed_4\\_prev_checkpoint",
+    "weight_decay": 0.0,
+    "weights": {
+      "constitutive": 15.0,
+      "dirichlet": 100.0,
+      "energy": 100.0,
+      "interface_flux": 100.0,
+      "interface_temperature": 100.0,
+      "neumann": 10.0,
+      "pde": 1.0,
+      "robin": 10.0
+    },
+    "width": 24
+  },
+  "flux_convention": "q = -k * grad(T); normal exterior",
+  "format": "pinn-v4-artifact-1",
+  "physics_sha256": "8dc699fd67a47fb73b86e2f37e63f0744dce5208e7b108098a28b14773a58865",
+  "problem": {
+    "boundaries": {
+      "bottom": {
+        "type": "dirichlet",
+        "value": 20.0
+      },
+      "left": {
+        "type": "dirichlet",
+        "value": 20.0
+      },
+      "right": {
+        "type": "dirichlet",
+        "value": 20.0
+      },
+      "top": {
+        "type": "dirichlet",
+        "value": 20.0
+      }
+    },
+    "domain": {
+      "bounds": [
+        -4.0,
+        4.0,
+        -4.0,
+        0.0
+      ],
+      "shape": "rectangle"
+    },
+    "family": "cable",
+    "id": "xlpe_single",
+    "metadata": {
+      "conductors": {
+        "centers": [
+          [
+            0.0,
+            -0.7
+          ]
+        ],
+        "layers": [
+          {
+            "inner_radius_m": 0,
+            "k_W_mK": 400,
+            "outer_radius_m": 0.0055
+          },
+          {
+            "inner_radius_m": 0.0055,
+            "k_W_mK": 0.286,
+            "outer_radius_m": 0.012
+          },
+          {
+            "inner_radius_m": 0.012,
+            "k_W_mK": 380,
+            "outer_radius_m": 0.013
+          },
+          {
+            "inner_radius_m": 0.013,
+            "k_W_mK": 0.45,
+            "outer_radius_m": 0.015
+          }
+        ],
+        "pair": null,
+        "radius_m": 0.015
+      },
+      "electrical": {
+        "R20_ohm_m": 0.000193,
+        "alpha_1_K": 0.00393,
+        "current_A": 270.0,
+        "power_W_m": 14.069700000000001
+      },
+      "literature_references": [
+        {
+          "bibtex_key": "iec60502_2_2014",
+          "citation": "IEC (2014). IEC 60502-2: Power cables with extruded insulation and their accessories for rated voltages from 6 kV up to 30 kV.",
+          "zotero_pdf": "zotero_offline/pdfs/iec60502_2_2014__IEC_60502-2-2014.pdf"
+        },
+        {
+          "bibtex_key": "iec60287",
+          "citation": "IEC (2023). IEC 60287-1-1: Electric cables - Calculation of the current rating - Part 1-1.",
+          "zotero_pdf": "zotero_offline/pdfs/International Electrotechnical Commission - 2023 - IEC 60287-1-12023 – electric cables – calculation of the current rating – part 1-1 Current rating.pdf"
+        },
+        {
+          "bibtex_key": "anders2005",
+          "citation": "Anders, G. J. (2005). Rating of Electric Power Cables in Unfavorable Thermal Environment. IEEE Press / Wiley.",
+          "doi": "10.1109/9780471718741",
+          "zotero_pdf": "zotero_offline/pdfs/Rating of electric power cables in unfavorable thermal environment.pdf"
+        },
+        {
+          "bibtex_key": "aras2005",
+          "citation": "Aras, F., Oysu, C., & Yilmaz, G. (2005). An assessment of the methods for calculating ampacity of underground power cables. Electric Power Components and Systems, 33(12), 1385-1402.",
+          "doi": "10.1080/15325000590964425",
+          "zotero_pdf": "zotero_offline/pdfs/aras2005assessment__Aras_ampacitiy_2005.pdf"
+        },
+        {
+          "bibtex_key": "thue1999electrical",
+          "citation": "Thue, W. A. (1999). Electrical Power Cable Engineering. Marcel Dekker.",
+          "zotero_pdf": "zotero_offline/pdfs/thue1999electrical__Electrical_Power_Cable_Engineering.pdf"
+        }
+      ],
+      "original_definition": {},
+      "original_domain": {
+        "bounds": [
+          -4.0,
+          4.0,
+          -4.0,
+          0.0
+        ]
+      },
+      "paper_reported_results": {
+        "normative_cable": "XLPE MV 1x95 mm2 Cu (270 A, R20=0.193 ohm/km)",
+        "stage0_fem_p2_Tmax_C": 36.854,
+        "stage0_fem_retained_mesh": "L3"
+      },
+      "source": {
+        "adaptation": "Dominio controlado 8 x 4 m; suelo homogeneo k=1.0 W/(m K); Dirichlet 20 C; perdidas DC a 20 C (14.070 W/m); 4 capas concentricas r=5.5/12/13/15 mm.",
+        "citation": "Cable MV XLPE 1x95 mm2 Cu (IEC 60502-2 / IEC 60287-1-1, I=270 A, R20=0.193 ohm/km); entorno homogeneo de referencia inspirado en Aras et al. (2005) y Anders (2005).",
+        "docs_reference": "docs/trazabilidad_29_casos_estudio.md",
+        "legacy_citation": "examples/xlpe_single_cable/data",
+        "traceability_level": "normative_iec_baseline"
+      }
+    },
+    "reference": {},
+    "regions": [
+      {
+        "conductivity": 1.0,
+        "id": "background",
+        "priority": 0,
+        "shape": {
+          "bounds": [
+            -4.0,
+            4.0,
+            -4.0,
+            0.0
+          ],
+          "type": "rectangle"
+        },
+        "source": 0.0
+      },
+      {
+        "conductivity": 400,
+        "id": "cable_0_layer_0",
+        "priority": 1,
+        "shape": {
+          "center": [
+            0.0,
+            -0.7
+          ],
+          "radius_m": 0.0055,
+          "type": "disk"
+        },
+        "source": 148050.40018644894
+      },
+      {
+        "conductivity": 0.286,
+        "id": "cable_0_layer_1",
+        "priority": 2,
+        "shape": {
+          "center": [
+            0.0,
+            -0.7
+          ],
+          "inner_radius_m": 0.0055,
+          "outer_radius_m": 0.012,
+          "type": "annulus"
+        },
+        "source": 0.0
+      },
+      {
+        "conductivity": 380,
+        "id": "cable_0_layer_2",
+        "priority": 3,
+        "shape": {
+          "center": [
+            0.0,
+            -0.7
+          ],
+          "inner_radius_m": 0.012,
+          "outer_radius_m": 0.013,
+          "type": "annulus"
+        },
+        "source": 0.0
+      },
+      {
+        "conductivity": 0.45,
+        "id": "cable_0_layer_3",
+        "priority": 4,
+        "shape": {
+          "center": [
+            0.0,
+            -0.7
+          ],
+          "inner_radius_m": 0.013,
+          "outer_radius_m": 0.015,
+          "type": "annulus"
+        },
+        "source": 0.0
+      }
+    ],
+    "schema": "pinn-v4-problem-1",
+    "temperature_scale_K": 50.0,
+    "title": "xlpe_single"
+  },
+  "runtime": {
+    "torch": "2.9.0+xpu"
+  },
+  "schema_version": 4,
+  "seeds": {
+    "init": 4,
+    "sampling": 215,
+    "validation": 1000218
+  }
+}

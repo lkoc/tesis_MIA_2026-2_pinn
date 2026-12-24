@@ -1,0 +1,488 @@
+\clearpage
+\section{FICHAS TÉCNICAS, DIAGRAMAS Y CÓDIGO DE LAS ARQUITECTURAS PINN}
+\label{sec:anexo-arquitecturas}
+
+Este anexo documenta las diez arquitecturas troncales evaluadas en \texttt{PINN\_V4} (\texttt{6.1} a \texttt{6.10}), todas derivadas de la interfaz común \texttt{BasePINNModel} (\texttt{src/pinn\_thermal/models/base.py}). Cada ficha presenta su definición matemática y origen bibliográfico, las extensiones introducidas en esta tesis, su diagrama de bloques, un resumen cuantitativo de su desempeño en las campañas experimentales y un extracto del código Python que la implementa.
+
+La Tabla~\ref{tab:anexo-6-mapa} resume cómo las ocho variantes restantes del registro de 18 configuraciones (\texttt{M0\_EXACT\_BC}, \texttt{M0\_EXACT}, \texttt{M1\_EXACT\_BC}, \texttt{DCSNN\_EXACT\_BC}, \texttt{DCSNN\_EXACT}, \texttt{FBPINN\_EXACT}, \texttt{DeepXDE\_FNN} y \texttt{DeepXDE\_PFNN}) se obtienen directamente envolviendo las arquitecturas troncales con operadores exactos de contorno \parencite{sukumar2022exact} o adaptadores externos \parencites{lu2021deepxde}{sheng2021pfnn}.
+
+\begingroup\scriptsize\setlength{\tabcolsep}{4pt}
+\begin{table}[htbp]
+\centering
+\caption[Correspondencia entre arquitecturas troncales y variantes derivadas]{Correspondencia entre las 10 arquitecturas troncales y las 8 variantes derivadas del registro. Fuente: Elaboración propia.}\label{tab:anexo-6-mapa}
+\begin{tabularx}{\textwidth}{L{2.8cm} L{2.4cm} Y}
+\toprule
+\textbf{Arquitectura troncal} & \textbf{Sub-anexo} & \textbf{Variantes derivadas / envoltorios en \texttt{registry.py}} \\
+\midrule
+\texttt{M0}, \texttt{M1}, \texttt{DCSNN}, \texttt{FBPINN} & 6.1, 6.3, 6.6, 6.10 & \texttt{M0\_EXACT\_BC}, \texttt{M0\_EXACT}, \texttt{M1\_EXACT\_BC}, \texttt{DCSNN\_EXACT\_BC}, \texttt{DCSNN\_EXACT}, \texttt{FBPINN\_EXACT} (envueltas con \texttt{ExactBoundaryPINN} en \texttt{exact.py}). \\
+Referencia externa & --- & \texttt{DeepXDE\_FNN} y \texttt{DeepXDE\_PFNN} (\texttt{deepxde\_models.py}): adaptadores de referencia basados en \textcite{lu2021deepxde} y \textcite{sheng2021pfnn}. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+\endgroup
+
+% ===========================================================================
+% 6.1 M0
+% ===========================================================================
+\clearpage
+\subsection{ARQUITECTURA M0: RED GLOBAL MULTICAPA (VANILLA PINN)}
+\label{subsec:anexo-m0}
+\begin{singlespace}\small
+
+\textbf{Definición y origen:} Aproxima el campo térmico mediante una única red neuronal multicapa continua $\mathcal{N}_\theta$ sobre todo el dominio $\Omega$:
+\[
+\widehat{T}(\mathbf{x}) = T_{\mathrm{ref}} + \Delta T_{\mathrm{car}}\,\mathcal{N}_\theta(\tilde{\mathbf{x}}), \qquad \mathbf{q}(\mathbf{x}) = -k(\mathbf{x})\nabla\widehat{T}(\mathbf{x}),
+\]
+donde $\tilde{\mathbf{x}}$ es la coordenada afín normalizada a $[-1,1]^2$. Su origen corresponde a la formulación clásica de \textcite{raissi2019}, con soporte opcional de características de Fourier \parencite{wang2021fourier} y activación senoidal SIREN \parencite{sitzmann2020siren}.
+
+\textbf{Agregados en esta tesis (\texttt{M0GlobalPINN}, \texttt{baseline.py}):} Normalización afín automática al centroide y semiancho de $\Omega$, reescalado de salida con $T_{\mathrm{ref}}$ y escala energética $\Delta T_{\mathrm{car}}$ inferida de $Q/k$, soporte de lote segmentado (\texttt{\_batched\_raw\_by\_slice}) y compatibilidad con envoltorios ADF (\texttt{M0\_EXACT\_BC} / \texttt{M0\_EXACT}).
+
+\begin{center}
+\resizebox{0.92\textwidth}{!}{%
+\begin{tikzpicture}[
+  blk/.style={draw=darkblue!70, rounded corners=3pt, fill=lightblue!30, align=center, minimum height=0.85cm, font=\footnotesize, inner sep=4pt},
+  arr/.style={-{Stealth[length=2mm]}, thick, color=darkblue}
+]
+\node[blk, fill=gray!12] (in) {$(x,y)$};
+\node[blk, right=0.5cm of in] (norm) {Normalización\\$\tilde{\mathbf{x}}\in[-1,1]^2$};
+\node[blk, right=0.5cm of norm] (mlp) {MLP global\\$\mathcal{N}_\theta(\tilde{\mathbf{x}})$};
+\node[blk, right=0.5cm of mlp] (scale) {$T_{\mathrm{ref}}+\Delta T_{\mathrm{car}}\mathcal{N}_\theta$};
+\node[blk, fill=green!10, right=0.5cm of scale] (out) {$(\widehat{T},\,\mathbf{q}=-k\nabla\widehat{T})$};
+\draw[arr] (in) -- (norm); \draw[arr] (norm) -- (mlp); \draw[arr] (mlp) -- (scale); \draw[arr] (scale) -- (out);
+\end{tikzpicture}%
+}
+\end{center}
+
+\textbf{Desempeño en campañas:} En la Etapa~1 obtuvo $\text{Score}=159{,}52$ ($25\,\pct{}$ \texttt{STRICT}, únicamente en casos MMS suaves). En la Etapa~2 registró $\text{Score}=157{,}78$, $\text{NRMSE}=11{,}65\,\pct{}$, $|\Delta\Tmax|=39{,}84\;\si{\kelvin}$ y balance energético de $41{,}94\,\pct{}$, siendo descartada en la Etapa~2 al confirmarse que una MLP $C^\infty$ sin escala regional no resuelve el quiebre de pendiente $1400\times$ entre cobre y XLPE.
+
+\begin{lstlisting}[style=pinnpython,caption={Extracto clave de M0GlobalPINN (src/pinn\_thermal/models/baseline.py)}]
+class M0GlobalPINN(_OffsetMLPModel):
+    """Red MLP global unica con normalizacion afin y escala caracteristica."""
+    def field(self, xy: torch.Tensor) -> dict[str, torch.Tensor]:
+        raw = self._forward_raw(xy)
+        T = self.T_ref + self.T_scale * raw
+        grad_T = torch.autograd.grad(T.sum(), xy, create_graph=True)[0]
+        k = self.problem.evaluate_k_torch(xy)
+        return {"T": T, "q": -k * grad_T}
+\end{lstlisting}
+\end{singlespace}
+
+% ===========================================================================
+% 6.2 M0R
+% ===========================================================================
+\clearpage
+\subsection{ARQUITECTURA M0R: RED GLOBAL CON ESCALADO TÉRMICO REGIONAL}
+\label{subsec:anexo-m0r}
+\begin{singlespace}\small
+
+\textbf{Definición y origen:} Extiende la red global \parencite{raissi2019} inyectando el identificador regional \textit{one-hot} $\mathbf{e}_{r(\mathbf{x})}$ \parencite{hu2022dcsnn} y modulando la amplitud de salida según la conductividad local:
+\[
+\widehat{T}(\mathbf{x}) = T_{\mathrm{ref}} + s_{r(\mathbf{x})}\,\mathcal{N}_\theta\bigl(\tilde{\mathbf{x}},\,\mathbf{e}_{r(\mathbf{x})}\bigr), \qquad s_r = \Delta T_{\mathrm{car}}\,\mathrm{clip}\!\left(\sqrt{k_{\mathrm{med}}/k_r},\;0{,}05,\;8{,}0\right).
+\]
+
+\textbf{Agregados en esta tesis (\texttt{RegionScaledGlobalPINN}, \texttt{dcsnn.py}):} Acoplamiento físico de escala $\propto k_r^{-1/2}$ que atenúa gradientes espurios dentro del conductor metálico ($k\approx 385\text{--}400\;\si{\watt\per\metre\per\kelvin}$) y amplifica la sensibilidad en el aislamiento XLPE ($k=0{,}285$) sin dividir la red. En la campaña opera con \texttt{activation="sin"}, \texttt{width=96} y \texttt{depth=4}.
+
+\begin{center}
+\resizebox{0.92\textwidth}{!}{%
+\begin{tikzpicture}[
+  blk/.style={draw=darkblue!70, rounded corners=3pt, fill=lightblue!30, align=center, minimum height=0.82cm, font=\footnotesize, inner sep=4pt},
+  arr/.style={-{Stealth[length=2mm]}, thick, color=darkblue}
+]
+\node[blk, fill=gray!12] (in) {$(x,y)$};
+\node[blk, right=0.45cm of in] (idx) {\texttt{owner\_index}\\$r(\mathbf{x})$};
+\node[blk, right=0.45cm of idx] (feat) {$[\tilde{\mathbf{x}},\,\mathbf{e}_{r(\mathbf{x})}]$};
+\node[blk, right=0.45cm of feat] (mlp) {MLP única\\$\mathcal{N}_\theta$};
+\node[blk, right=0.45cm of mlp] (amp) {$\times s_r + T_{\mathrm{ref}}$};
+\node[blk, fill=green!10, right=0.45cm of amp] (out) {$(\widehat{T},\,\mathbf{q})$};
+\draw[arr] (in) -- (idx); \draw[arr] (idx) -- (feat); \draw[arr] (feat) -- (mlp);
+\draw[arr] (mlp) -- (amp); \draw[arr] (amp) -- (out);
+\draw[arr] (idx.south) -- ++(0,-0.32) -| (amp.south);
+\end{tikzpicture}%
+}
+\end{center}
+
+\textbf{Desempeño en campañas:} \textbf{Líder absoluta (\#1) en todas las etapas}: Etapa~1 ($28{,}19$), Etapa~2 ($7{,}06$, $50\,\pct{}$ \texttt{STRICT}), Etapa~3 ($35{,}75$, $87/87$, $|\Delta\Tmax|_{\mathrm{fis}}=2{,}950\;\si{\kelvin}$, la más rápida con $19\,843\;\si{\second}$), Etapa~4A ($34{,}73$, $87/87$, $16\,932\;\si{\second}$) y Etapa~4B ($29{,}31$ en $8\,000$ pasos, $8/8$, $|\Delta\Tmax|_{\mathrm{fis}}=1{,}727\;\si{\kelvin}$, $8\,140\;\si{\second}$).
+
+\begin{lstlisting}[style=pinnpython,caption={Extracto clave de RegionScaledGlobalPINN / M0R (src/pinn\_thermal/models/dcsnn.py)}]
+scales = [float(np.clip(np.sqrt(k_med / max(k_r, 1e-12)), 0.05, 8.0)) * self.T_scale
+          for k_r in region_k]
+self.register_buffer("region_scales", torch.tensor(scales, dtype=torch.float32))
+
+def field(self, xy: torch.Tensor) -> dict[str, torch.Tensor]:
+    idx = self.problem.owner_index_torch(xy)
+    onehot = torch.nn.functional.one_hot(idx, num_classes=self.n_regions).to(xy.dtype)
+    raw = self.net(torch.cat([self._normalize_xy(xy), onehot], dim=1))
+    T = self.T_ref + self.region_scales[idx].unsqueeze(1) * raw
+    grad_T = torch.autograd.grad(T.sum(), xy, create_graph=True)[0]
+    return {"T": T, "q": -self.problem.evaluate_k_torch(xy) * grad_T}
+\end{lstlisting}
+\end{singlespace}
+
+% ===========================================================================
+% 6.3 M1
+% ===========================================================================
+\clearpage
+\subsection{ARQUITECTURA M1: DESCOMPOSICIÓN MULTI-RED POR SUBDOMINIO}
+\label{subsec:anexo-m1}
+\begin{singlespace}\small
+
+\textbf{Definición y origen:} Asigna una subred neuronal independiente $\mathcal{N}_{\theta_r}$ a cada región material $r\in\{0,\dots,R-1\}$, acoplando temperatura y flujo normal mediante residuos débiles en las interfaces $\Gamma$:
+\[
+\widehat{T}(\mathbf{x}) = T_{\mathrm{ref}} + \Delta T_{\mathrm{car}}\,\mathcal{N}_{\theta_{r(\mathbf{x})}}\!\bigl(\mathcal{T}_{r(\mathbf{x})}(\mathbf{x})\bigr).
+\]
+Su base conceptual proviene de cPINN y XPINN \parencites{jagtap2020cpinn}{jagtap2020xpinn}.
+
+\textbf{Agregados en esta tesis (\texttt{M1SubdomainPINN}, \texttt{baseline.py}):} Transformaciones locales $\mathcal{T}_r$ especializadas por geometría: coordenadas polares escaladas en discos conductores, coordenadas log-radiales exactas $\bigl(\frac{2\ln(r/r_{\mathrm{in}})}{\ln(r_{\mathrm{out}}/r_{\mathrm{in}})}-1,\cos\theta,\sin\theta\bigr)$ en coronas dieléctricas y caja normalizada en suelos, con despacho vectorizado por lote regional (\texttt{region\_slices}).
+
+\begin{center}
+\resizebox{0.92\textwidth}{!}{%
+\begin{tikzpicture}[
+  blk/.style={draw=darkblue!70, rounded corners=3pt, fill=lightblue!30, align=center, minimum height=0.8cm, font=\footnotesize, inner sep=4pt},
+  arr/.style={-{Stealth[length=2mm]}, thick, color=darkblue}
+]
+\node[blk, fill=gray!12] (in) {$(x,y)$};
+\node[blk, right=0.45cm of in] (idx) {\texttt{owner\_index}\\$r(\mathbf{x})$};
+\node[blk, right=0.45cm of idx] (tr) {$\mathcal{T}_r(\mathbf{x})$\\(disco / log-corona / caja)};
+\node[blk, right=0.45cm of tr] (nets) {Subredes\\$\{\mathcal{N}_{\theta_r}\}_{r=0}^{R-1}$};
+\node[blk, fill=green!10, right=0.45cm of nets] (out) {$(\widehat{T},\,\mathbf{q})$\\+ acople en $\Gamma$};
+\draw[arr] (in) -- (idx); \draw[arr] (idx) -- (tr); \draw[arr] (tr) -- (nets); \draw[arr] (nets) -- (out);
+\end{tikzpicture}%
+}
+\end{center}
+
+\textbf{Desempeño en campañas:} Etapa~1 ($41{,}77$), Etapa~2 ($17{,}15$, promovida \#5), \textbf{\#2 global en la Etapa~3 ($36{,}63$, $87/87$, $|\Delta\Tmax|_{\mathrm{fis}}=3{,}104\;\si{\kelvin}$), \#2 en la Etapa~4A ($36{,}45$, $20{,}7\,\pct{}$ \texttt{STRICT}, menor desequilibrio energético máximo $0{,}745\,\pct{}$) y \#2 en la Etapa~4B ($32{,}57$, $8/8$, $|\Delta\Tmax|_{\mathrm{fis}}=2{,}445\;\si{\kelvin}$)}.
+
+\begin{lstlisting}[style=pinnpython,caption={Extracto clave de M1SubdomainPINN (src/pinn\_thermal/models/baseline.py)}]
+def _local_coords(self, region_idx: int, xy: torch.Tensor) -> torch.Tensor:
+    shape = self.problem.regions[region_idx].shape
+    if isinstance(shape, AnnulusShape):
+        dx, dy = xy[:, 0] - shape.cx, xy[:, 1] - shape.cy
+        r = torch.sqrt(dx * dx + dy * dy + 1e-12)
+        s = 2.0 * torch.log(r / shape.r_inner) / np.log(shape.r_outer / shape.r_inner) - 1.0
+        return torch.stack([s, dx / r, dy / r], dim=1)
+    return self._box_normalize(shape, xy)
+\end{lstlisting}
+\end{singlespace}
+
+% ===========================================================================
+% 6.4 M1_EXACT
+% ===========================================================================
+\clearpage
+\subsection{ARQUITECTURA M1\_EXACT: TRAZAS ARMÓNICAS E IMÁGENES MULTI-ESTRATO}
+\label{subsec:anexo-m1exact}
+\begin{singlespace}\small
+
+\textbf{Definición y origen:} \textbf{Formulación físico-híbrida especializada propuesta en esta tesis}, basada en levantamientos ADF \parencites{sukumar2022exact}{mcfall2009}, trazas armónicas de Fourier-Bessel e imágenes térmicas de \textcite{carslaw1959conduction}. En el suelo:
+\[
+\widehat{T}_{\mathrm{suelo}}(\mathbf{x}) = g_{\partial\Omega}(\mathbf{x}) + D_{\partial\Omega}(\mathbf{x})\!\left[\mathcal{N}_{\mathrm{suelo}}(\mathbf{x}) + \sum_c \alpha_c G_c^{\mathrm{img}}(\mathbf{x}) + \sum_m \mathcal{N}_{\mathrm{cusp},m}(\mathbf{x})\,|y-y_m|e^{-\frac{(y-y_m)^2}{\ell_m^2}}\right],
+\]
+y dentro de cada cable $c$ propaga de afuera hacia adentro la solución logarítmica exacta más modos armónicos $(r^m, r^{-m})$ y burbuja cuadrática, garantizando $[T]_\Gamma\equiv 0$ y $[k\partial_r T]_\Gamma\equiv 0$ de forma exacta.
+
+\textbf{Agregados en esta tesis (\texttt{ExactInterfaceCablePINN}, \texttt{exact.py}):} Soporte nativo para suelos \textbf{multi-estrato} (\texttt{backgrounds >= 1}), dipolo de imágenes de Kelvin/Carslaw--Jaeger $G_c^{\mathrm{img}}$, cúspides 2D localizadas en interfaces horizontales $y=y_m$ y estabilizador Sobolev $H^{1/2}$ en la cuadratura angular exterior del cable.
+
+\begin{center}
+\resizebox{0.92\textwidth}{!}{%
+\begin{tikzpicture}[
+  blk/.style={draw=darkblue!70, rounded corners=3pt, fill=lightblue!30, align=center, minimum height=0.8cm, font=\footnotesize, inner sep=4pt},
+  arr/.style={-{Stealth[length=2mm]}, thick, color=darkblue}
+]
+\node[blk, fill=gray!12] (in) {$(x,y)$};
+\node[blk, right=0.4cm of in] (soil) {Suelo ADF +\\$G_c^{\mathrm{img}}$ + cúspide $\varphi_m(y)$};
+\node[blk, right=0.4cm of soil] (ring) {Cuadratura angular\\$(T_{\mathrm{ext}}, q_{r,\mathrm{ext}})$};
+\node[blk, right=0.4cm of ring] (casc) {Cascada radial exacta\\$j=L-1\to 0$};
+\node[blk, fill=green!10, right=0.4cm of casc] (out) {$(\widehat{T},\,\mathbf{q})$\\$[T]_\Gamma=[q_n]_\Gamma\equiv 0$};
+\draw[arr] (in) -- (soil); \draw[arr] (soil) -- (ring); \draw[arr] (ring) -- (casc); \draw[arr] (casc) -- (out);
+\end{tikzpicture}%
+}
+\end{center}
+
+\textbf{Desempeño en campañas y casos curados:} Etapa~1 ($52{,}56$, $25\,\pct{}$ \texttt{STRICT}), Etapa~2 ($26{,}12$). \textbf{Protagonista de los casos curados y ampacidad (\texttt{NB04}/\texttt{NB04A}, \texttt{xlpe\_discrete\_layers}, \texttt{float32}$\to$\texttt{float64})}: $|\Delta\Tmax|=0{,}541\;\si{\kelvin}$, $\text{NRMSE}=0{,}986\,\pct{}$, \textbf{balance energético $0{,}006\,\pct{}$}, salto de interfaz $0{,}0\;\si{\kelvin}$ en las 5 interfaces, ampacidad inversa $(\theta,I)$ con error $+1{,}57\,\pct{}$ ($478{,}87\;\si{\ampere}$ vs. $471{,}49\;\si{\ampere}$ FEM~$P_2$) y paramétrica $+1{,}69\,\pct{}$.
+
+\begin{lstlisting}[style=pinnpython,caption={Extracto clave de ExactInterfaceCablePINN (src/pinn\_thermal/models/exact.py)}]
+def _soil_T(self, xy: torch.Tensor) -> torch.Tensor:
+    g_val, dist = _boundary_lift_and_distance(self.bc_geom, xy)
+    raw = self.soil_net(self._soil_features(xy))
+    for cusp_net, y_if, ell in zip(self.stratum_cusp_nets, self.stratum_y, self.stratum_ell):
+        dy = xy[:, 1:2] - y_if
+        raw = raw + cusp_net(self._soil_features(xy)) * torch.abs(dy) * torch.exp(-(dy * dy) / (ell * ell))
+    return g_val + dist * (raw + self._image_dipole_sum(xy))
+\end{lstlisting}
+\end{singlespace}
+
+% ===========================================================================
+% 6.5 M2
+% ===========================================================================
+\clearpage
+\subsection{ARQUITECTURA M2: FORMULACIÓN MIXTA TEMPERATURA-FLUJO CON BASE $1/r$}
+\label{subsec:anexo-m2}
+\begin{singlespace}\small
+
+\textbf{Definición y origen:} Predice simultáneamente $(\widehat{T}, \widehat{\mathbf{q}})$ como salidas de la red, imponiendo las ecuaciones de primer orden $\widehat{\mathbf{q}} + k\nabla\widehat{T} = \mathbf{0}$ y $-\nabla\cdot\widehat{\mathbf{q}} + Q = 0$ sin derivadas segundas sobre $k(\mathbf{x})$ discontinuo. Su origen corresponde a la formulación mixta FO-PINN \parencite{gladstone2022fopinn}.
+
+\textbf{Agregados en esta tesis (\texttt{M2MixedFluxPINN}, \texttt{baseline.py}):} Enriquecimiento analítico de la rama de flujo en coronas cilíndricas con la \textbf{base singular de Green $1/r$}:
+\[
+\widehat{\mathbf{q}}(\mathbf{x}) = q_{\mathrm{car}}\!\left[\tilde{\mathbf{q}}_\theta(\mathbf{x}) + c_\theta(\mathbf{x})\,\frac{r_{\mathrm{ref}}}{\max(r,\varepsilon)}\,\hat{\mathbf{e}}_r\right],
+\]
+capturando de forma exacta el decaimiento hiperbólico del flujo radial en capas dieléctricas delgadas.
+
+\begin{center}
+\resizebox{0.92\textwidth}{!}{%
+\begin{tikzpicture}[
+  blk/.style={draw=darkblue!70, rounded corners=3pt, fill=lightblue!30, align=center, minimum height=0.8cm, font=\footnotesize, inner sep=4pt},
+  arr/.style={-{Stealth[length=2mm]}, thick, color=darkblue}
+]
+\node[blk, fill=gray!12] (in) {$(x,y)$};
+\node[blk, right=0.45cm of in] (net) {Subredes mixtas\\$(\tilde{T},\,\tilde{q}_x,\,\tilde{q}_y,\,c_\theta)$};
+\node[blk, right=0.45cm of net] (basis) {Base radial $1/r$\\$\frac{r_{\mathrm{ref}}}{r}\hat{\mathbf{e}}_r$};
+\node[blk, fill=green!10, right=0.45cm of basis] (out) {$(\widehat{T},\,\widehat{\mathbf{q}})$\\$\|\widehat{\mathbf{q}}+k\nabla\widehat{T}\|^2$};
+\draw[arr] (in) -- (net); \draw[arr] (net) -- (basis); \draw[arr] (basis) -- (out);
+\end{tikzpicture}%
+}
+\end{center}
+
+\textbf{Desempeño en campañas:} Etapa~1 ($54{,}01$), \textbf{\#3 en la Etapa~2 ($13{,}35$, promovida a finalistas)}, \#5 en la Etapa~3 ($54{,}06$, $87/87$) y Etapa~4A ($53{,}65$, $87/87$). Destacó como la \textbf{mejor arquitectura relativa en zanjas extremas de 6 cables y 55 regiones} (\texttt{kim\_sand}, \texttt{kim\_pac}, \texttt{kim\_layered}, \texttt{kim\_v5\_summer}), alcanzando errores de pico entre $0{,}82$ y $2{,}10\;\si{\kelvin}$ en la Etapa~3.
+
+\begin{lstlisting}[style=pinnpython,caption={Extracto clave de M2MixedFluxPINN (src/pinn\_thermal/models/baseline.py)}]
+q_vec = self.q_scale * raw[:, 1:3]
+if isinstance(shape, AnnulusShape):
+    dx, dy = xy_r[:, 0] - shape.cx, xy_r[:, 1] - shape.cy
+    r = torch.sqrt(dx * dx + dy * dy + 1e-12)
+    radial = (shape.r_outer / r).unsqueeze(1) * torch.stack([dx / r, dy / r], dim=1)
+    q_vec = q_vec + self.q_scale * raw[:, 3:4] * radial
+\end{lstlisting}
+\end{singlespace}
+
+% ===========================================================================
+% 6.6 DCSNN
+% ===========================================================================
+\clearpage
+\subsection{ARQUITECTURA DCSNN: CAPTURA DE DISCONTINUIDAD POR AUMENTO}
+\label{subsec:anexo-dcsnn}
+\begin{singlespace}\small
+
+\textbf{Definición y origen:} Proyecta el dominio 2D con quiebres de pendiente a una variedad aumentada suave mediante indicadores regionales $\mathbf{e}_{r(\mathbf{x})}$ y funciones de nivel $\boldsymbol{\phi}(\mathbf{x})$:
+\[
+\widehat{T}(\mathbf{x}) = T_{\mathrm{ref}} + \Delta T_{\mathrm{car}}\,\mathcal{N}_\theta\bigl(\tilde{\mathbf{x}},\,\mathbf{e}_{r(\mathbf{x})},\,\boldsymbol{\phi}(\mathbf{x})/L_{\mathrm{ref}},\,\boldsymbol{\xi}_{\ln r}(\mathbf{x})\bigr).
+\]
+Su origen corresponde a \textcite{hu2022dcsnn} y a la teoría de conjuntos de nivel \parencite{osher2003levelset}.
+
+\textbf{Agregados en esta tesis (\texttt{DCSNNPINN}, \texttt{dcsnn.py}):} Generación automática de distancias con signo diferenciables $\phi_m(\mathbf{x})$ para cada interfaz geométrica, concatenadas con \textbf{rasgos log-radiales multiescala} $\ln\bigl(\sqrt{r_c^2+r_{0,c}^2}/L_{\mathrm{ref}}\bigr)$ por cada cable $c$, evitando el colapso de gradiente cerca del conductor.
+
+\begin{center}
+\resizebox{0.92\textwidth}{!}{%
+\begin{tikzpicture}[
+  blk/.style={draw=darkblue!70, rounded corners=3pt, fill=lightblue!30, align=center, minimum height=0.8cm, font=\footnotesize, inner sep=4pt},
+  arr/.style={-{Stealth[length=2mm]}, thick, color=darkblue}
+]
+\node[blk, fill=gray!12] (in) {$(x,y)$};
+\node[blk, right=0.45cm of in] (ext) {$\tilde{\mathbf{x}}$, $\mathbf{e}_{r(\mathbf{x})}$,\\$\phi_m/L_{\mathrm{ref}}$, $\ln r_c$};
+\node[blk, right=0.45cm of ext] (mlp) {Red única\\$\mathcal{N}_\theta$};
+\node[blk, fill=green!10, right=0.45cm of mlp] (out) {$(\widehat{T},\,\mathbf{q})$};
+\draw[arr] (in) -- (ext); \draw[arr] (ext) -- (mlp); \draw[arr] (mlp) -- (out);
+\end{tikzpicture}%
+}
+\end{center}
+
+\textbf{Desempeño en campañas:} Etapa~1 ($41{,}59$), \textbf{\#2 en la Etapa~2 ($10{,}18$, $25\,\pct{}$ \texttt{STRICT})}, \#4 en la Etapa~3 ($39{,}14$, $87/87$, $25{,}3\,\pct{}$ \texttt{STRICT}), \textbf{\#3 en la Etapa~4A ($36{,}51$, $87/87$, $28{,}7\,\pct{}$ \texttt{STRICT} y menor error medio físico $|\Delta\Tmax|_{\mathrm{fis}}=2{,}811\;\si{\kelvin}$)} y \textbf{\#3 en la Etapa~4B ($38{,}18$, $8/8$, menor error de campo físico $\text{NRMSE}_{\mathrm{fis}}=2{,}398\,\pct{}$)}.
+
+\begin{lstlisting}[style=pinnpython,caption={Extracto clave de DCSNNPINN (src/pinn\_thermal/models/dcsnn.py)}]
+def _features(self, xy: torch.Tensor) -> torch.Tensor:
+    idx = self.problem.owner_index_torch(xy)
+    onehot = torch.nn.functional.one_hot(idx, num_classes=self.n_regions).to(xy.dtype)
+    phis = [iface.signed_distance_torch(xy) / self.L_ref for iface in self.interfaces]
+    log_r = [0.5 * torch.log(((xy[:, 0:1] - cx)**2 + (xy[:, 1:2] - cy)**2 + r0**2) / self.L_ref**2)
+             for cx, cy, r0 in self.cable_centers]
+    return torch.cat([self._normalize_xy(xy), onehot, *phis, *log_r], dim=1)
+\end{lstlisting}
+\end{singlespace}
+
+% ===========================================================================
+% 6.7 CUSP
+% ===========================================================================
+\clearpage
+\subsection{ARQUITECTURA CUSP: RED GLOBAL CON RASGOS DE CÚSPIDE CONTINUOS}
+\label{subsec:anexo-cusp}
+\begin{singlespace}\small
+
+\textbf{Definición y origen:} Inyecta el valor absoluto continuo $|\phi_m(\mathbf{x})|$ de las distancias a cada interfaz $\Gamma_m$ como entrada adicional de una MLP única:
+\[
+\widehat{T}(\mathbf{x}) = T_{\mathrm{ref}} + \Delta T_{\mathrm{car}}\,\mathcal{N}_\theta\bigl(\tilde{\mathbf{x}},\,|\phi_1(\mathbf{x})|/L_{\mathrm{ref}},\,\dots,\,|\phi_M(\mathbf{x})|/L_{\mathrm{ref}}\bigr).
+\]
+La función $|\phi_m|$ es continua ($C^0$) pero posee salto de derivada normal $\pm 2\nabla\phi_m$ sobre $\Gamma_m$, garantizando $[T]_{\Gamma_m}\equiv 0$. Origen: \textcite{tseng2023cusp}.
+
+\textbf{Agregados en esta tesis (\texttt{CuspPINN}, \texttt{cusp.py}):} Construcción automatizada de los rasgos $|\phi_m(\mathbf{x})|/L_{\mathrm{ref}}$ desde \texttt{problem.interfaces} para topologías concéntricas, zanjas y estratos, sirviendo como línea base pura frente a \texttt{CUSPR} y \texttt{CUSP\_EXACT}.
+
+\begin{center}
+\resizebox{0.92\textwidth}{!}{%
+\begin{tikzpicture}[
+  blk/.style={draw=darkblue!70, rounded corners=3pt, fill=lightblue!30, align=center, minimum height=0.8cm, font=\footnotesize, inner sep=4pt},
+  arr/.style={-{Stealth[length=2mm]}, thick, color=darkblue}
+]
+\node[blk, fill=gray!12] (in) {$(x,y)$};
+\node[blk, right=0.45cm of in] (phi) {Distancias $|\phi_m|/L_{\mathrm{ref}}$};
+\node[blk, right=0.45cm of phi] (mlp) {MLP única $\mathcal{N}_\theta([\tilde{\mathbf{x}},|\boldsymbol{\phi}|])$};
+\node[blk, fill=green!10, right=0.45cm of mlp] (out) {$\widehat{T}\in C^0(\Omega)$\\con salto en $\nabla\widehat{T}\cdot\mathbf{n}$};
+\draw[arr] (in) -- (phi); \draw[arr] (phi) -- (mlp); \draw[arr] (mlp) -- (out);
+\end{tikzpicture}%
+}
+\end{center}
+
+\textbf{Desempeño en campañas:} Etapa~1 ($152{,}61$, $0\,\pct{}$ \texttt{STRICT}) y Etapa~2 ($151{,}70$, $\text{NRMSE}=11{,}93\,\pct{}$, $|\Delta\Tmax|=39{,}70\;\si{\kelvin}$, balance $34{,}15\,\pct{}$), descartada en la Etapa~2. Esto demuestra empíricamente que el rasgo $|\phi|$ puro de \textcite{tseng2023cusp} resulta insuficiente ante saltos $1400\times$ y razones geométricas $L_\Omega/r_c>10^3$, motivando directamente \texttt{CUSPR} y \texttt{CUSP\_EXACT}.
+
+\begin{lstlisting}[style=pinnpython,caption={Extracto clave de CuspPINN (src/pinn\_thermal/models/cusp.py)}]
+def _cusp_features(self, xy: torch.Tensor) -> torch.Tensor:
+    feats = [self._normalize_xy(xy)]
+    for iface in self.interfaces:
+        feats.append(torch.abs(iface.signed_distance_torch(xy)) / self.L_ref)
+    return torch.cat(feats, dim=1)
+\end{lstlisting}
+\end{singlespace}
+
+% ===========================================================================
+% 6.8 CUSPR
+% ===========================================================================
+\clearpage
+\subsection{ARQUITECTURA CUSPR: CÚSPIDE MULTIESCALA CON BASE ANALÍTICA}
+\label{subsec:anexo-cuspr}
+\begin{singlespace}\small
+
+\textbf{Definición y origen:} \textbf{Formulación físico-híbrida especializada propuesta en esta tesis}, que combina cúspides localizadas \parencite{tseng2023cusp}, base analítica radial multicapa más dipolo de Kelvin \parencites{carslaw1959conduction}{neher1957}, parche de Coons selectivo \parencite{gordon1973transfinite} y envolvente quíntica $C^2$ \parencite{perlin2002noise}:
+\[
+\widehat{T}(\mathbf{x}) = g_{\mathrm{Coons}}(\mathbf{x}) + \sum_{c=1}^{N_c}\alpha_c\,\Phi_c(\mathbf{x}) + s_{r(\mathbf{x})}\,\mathcal{N}_\theta\bigl(\tilde{\mathbf{x}},\,|\boldsymbol{\phi}|_{\mathrm{loc}},\,\boldsymbol{\xi}_{\ln r}\bigr).
+\]
+
+\textbf{Agregados en esta tesis (\texttt{CuspRegionScaledPINN}, \texttt{cusp.py}):} (1) Base analítica $\Phi_c(\mathbf{x})$ continua $C^0$ con flujo radial exacto $[k\partial_r\Phi_c]=0$ en todas las coronas del cable y corte quíntico $C^2$ antes de $\partial\Omega_D$; (2) cúspides localizadas $|\phi_m|\exp(-|\phi_m|/\ell_m)$; (3) parche de Coons armónico activado cuando $\geq 3$ bordes son Dirichlet constantes; y (4) escala regional amortiguada $(k_{\mathrm{med}}/k_r)^{1/4}$.
+
+\begin{center}
+\resizebox{0.92\textwidth}{!}{%
+\begin{tikzpicture}[
+  blk/.style={draw=darkblue!70, rounded corners=3pt, fill=lightblue!30, align=center, minimum height=0.75cm, font=\footnotesize, inner sep=4pt},
+  arr/.style={-{Stealth[length=2mm]}, thick, color=darkblue}
+]
+\node[blk, fill=gray!12] (in) {$(x,y)$};
+\node[blk, right=0.5cm of in, yshift=0.7cm] (b1) {$g_{\mathrm{Coons}}(\mathbf{x})$};
+\node[blk, right=0.5cm of in] (b2) {$\sum_c \alpha_c\Phi_c(\mathbf{x})$ (base $C^2$)};
+\node[blk, right=0.5cm of in, yshift=-0.7cm] (b3) {$s_r\mathcal{N}_\theta(\tilde{\mathbf{x}},|\boldsymbol{\phi}|_{\mathrm{loc}},\ln r_c)$};
+\node[blk, fill=green!10, right=3.8cm of in] (out) {$\widehat{T} = \text{Suma} \in C^0(\Omega)$};
+\draw[arr] (in) |- (b1); \draw[arr] (in) -- (b2); \draw[arr] (in) |- (b3);
+\draw[arr] (b1) -| (out); \draw[arr] (b2) -- (out); \draw[arr] (b3) -| (out);
+\end{tikzpicture}%
+}
+\end{center}
+
+\textbf{Desempeño en campañas:} \textbf{\#2 absoluto en la Etapa~1 ($39{,}68$, $50\,\pct{}$ \texttt{STRICT}, mejora de $113$ puntos sobre \texttt{CUSP})} y \#6 en la Etapa~2 ($20{,}48$, $50\,\pct{}$ \texttt{STRICT}, $|\Delta\Tmax|=1{,}014\;\si{\kelvin}$, $\text{NRMSE}=2{,}44\,\pct{}$); quedó justo fuera del corte de 5 finalistas únicamente porque su variante hermana \texttt{CUSP\_EXACT} obtuvo $16{,}42$ en el puesto \#4.
+
+\begin{lstlisting}[style=pinnpython,caption={Extracto clave de CuspRegionScaledPINN / CUSPR (src/pinn\_thermal/models/cusp.py)}]
+def field(self, xy: torch.Tensor) -> dict[str, torch.Tensor]:
+    idx = self.problem.owner_index_torch(xy)
+    T_base = self._coons_patch(xy) + sum(a * b.evaluate(xy) for a, b in zip(self.alphas, self.bases))
+    raw = self.net(self._localized_cusp_and_logr_features(xy))
+    T = T_base + self.region_scales[idx].unsqueeze(1) * raw
+    grad_T = torch.autograd.grad(T.sum(), xy, create_graph=True)[0]
+    return {"T": T, "q": -self.problem.evaluate_k_torch(xy) * grad_T}
+\end{lstlisting}
+\end{singlespace}
+
+% ===========================================================================
+% 6.9 CUSP_EXACT
+% ===========================================================================
+\clearpage
+\subsection{ARQUITECTURA CUSP\_EXACT: CORRECTOR EXACTO ADF MULTICABLE}
+\label{subsec:anexo-cuspexact}
+\begin{singlespace}\small
+
+\textbf{Definición y origen:} \textbf{Formulación físico-híbrida especializada propuesta en esta tesis}, que envuelve a \texttt{CUSPR} con imposición exacta de condiciones de contorno Dirichlet y naturales homogéneas mediante funciones de distancia aproximadas (ADF) de $R$-funciones \parencites{sukumar2022exact}{mcfall2009}:
+\[
+\widehat{T}(\mathbf{x}) = g_{\partial\Omega}(\mathbf{x}) + \sum_{c=1}^{N_c}\alpha_c\,\tilde{\Phi}_c(\mathbf{x}) + D_{\partial\Omega}(\mathbf{x})\,\widetilde{\mathcal{N}}_{\mathrm{nat}}(\mathbf{x}).
+\]
+
+\textbf{Agregados en esta tesis (\texttt{ExactCorrectorPINN(CUSPR)}, \texttt{exact.py}):} (1) Partición de unidad inversa regularizada $(\psi + \sum_d p_d \geq 1)$ que elimina la singularidad $0/0$ en zanjas multicable; (2) operador exacto de primer orden \texttt{\_apply\_exact\_natural\_bcs} para bordes Neumann/Robin; y (3) \textbf{guardia híbrida de esquinas mixtas} que mantiene en penalización débil únicamente los segmentos que comparten vértice con Dirichlet.
+
+\begin{center}
+\resizebox{0.92\textwidth}{!}{%
+\begin{tikzpicture}[
+  blk/.style={draw=darkblue!70, rounded corners=3pt, fill=lightblue!30, align=center, minimum height=0.8cm, font=\footnotesize, inner sep=4pt},
+  arr/.style={-{Stealth[length=2mm]}, thick, color=darkblue}
+]
+\node[blk, fill=gray!12] (in) {$(x,y)$};
+\node[blk, right=0.4cm of in] (base) {Base \texttt{CUSPR}\\+ ADF $(\psi+\sum p_d\ge 1)$};
+\node[blk, right=0.4cm of base] (dir) {Levantamiento Dirichlet\\$g_{\partial\Omega}+D_{\partial\Omega}u_\theta$};
+\node[blk, right=0.4cm of dir] (nat) {Operador Neumann/Robin\\+ guardia de esquinas};
+\node[blk, fill=green!10, right=0.4cm of nat] (out) {$(\widehat{T},\,\mathbf{q})$};
+\draw[arr] (in) -- (base); \draw[arr] (base) -- (dir); \draw[arr] (dir) -- (nat); \draw[arr] (nat) -- (out);
+\end{tikzpicture}%
+}
+\end{center}
+
+\textbf{Desempeño en campañas:} Etapa~1 ($42{,}11$, $50\,\pct{}$ \texttt{STRICT}), \textbf{\#4 en la Etapa~2 ($16{,}42$, promovida)}, \textbf{\#3 global en la Etapa~3 ($39{,}09$, $87/87$, líder absoluta en \texttt{\%STRICT} con $32{,}2\,\pct{}=28/87$ y menor error en peor caso $12{,}668\;\si{\kelvin}$)} y \#4 en la Etapa~4A ($42{,}20$, $87/87$, \textbf{líder en \texttt{\%STRICT} con $29{,}9\,\pct{}$ y menor peor caso $11{,}807\;\si{\kelvin}$}, reduciendo su tiempo $49{,}5\,\pct{}$).
+
+\begin{lstlisting}[style=pinnpython,caption={Extracto clave de ExactCorrectorPINN / CUSP\_EXACT (src/pinn\_thermal/models/exact.py)}]
+def _apply_exact_natural_bcs(self, xy: torch.Tensor, u: torch.Tensor, D_dir: torch.Tensor) -> torch.Tensor:
+    grad_u = torch.autograd.grad(u.sum(), xy, create_graph=True)[0]
+    corr = torch.zeros_like(u)
+    for seg in self.natural_segments:
+        res_n = (grad_u * seg.normal).sum(dim=1, keepdim=True) + seg.robin_alpha * (u - seg.T_inf)
+        corr = corr + seg.weight(xy) * res_n * seg.phi(xy)
+    return u - D_dir * corr
+\end{lstlisting}
+\end{singlespace}
+
+% ===========================================================================
+% 6.10 FBPINN
+% ===========================================================================
+\clearpage
+\subsection{ARQUITECTURA FBPINN: PARTICIÓN SOLAPADA Y ZOOM ADITIVO DE ZANJA}
+\label{subsec:anexo-fbpinn}
+\begin{singlespace}\small
+
+\textbf{Definición y origen:} Descompone el dominio en $J$ ventanas solapadas mediante una partición de unidad suave $\hat{\omega}_j(\mathbf{x})=\omega_j(\mathbf{x})/\sum_\ell \omega_\ell(\mathbf{x})$ basada en cosenos elevados, sumando en paralelo una rama focal aditiva de nivel fino:
+\[
+\widehat{T}(\mathbf{x}) = T_{\mathrm{ref}} + \Delta T_{\mathrm{car}}\!\left[\sum_{j=1}^{J}\hat{\omega}_j(\mathbf{x})\,\mathcal{N}_{\theta_j}(\tilde{\mathbf{x}}_j) + \omega_{\mathrm{zanja}}(\mathbf{x})\,\mathcal{N}_{\theta_{\mathrm{zoom}}}(\tilde{\mathbf{x}}_{\mathrm{zoom}})\right].
+\]
+Su origen corresponde a \textit{Finite Basis PINNs} \parencite{moseley2023fbpinn} y su extensión multinivel \parencite{dolean2024multilevel}.
+
+\textbf{Agregados en esta tesis (\texttt{FBPINNPINN}, \texttt{fbpinn.py}):} (1) Modo \texttt{cable\_centric} con ventanas anulares log-radiales alrededor del conductor \parencite{boyd2001spectral}; y (2) conversión de \texttt{trench\_zoom} en \textbf{corrección aditiva residual} con inicialización a pequeña escala ($10^{-2}$), eliminando el $100\,\pct{}$ de las divergencias por competencia de gradientes.
+
+\begin{center}
+\resizebox{0.92\textwidth}{!}{%
+\begin{tikzpicture}[
+  blk/.style={draw=darkblue!70, rounded corners=3pt, fill=lightblue!30, align=center, minimum height=0.78cm, font=\footnotesize, inner sep=4pt},
+  arr/.style={-{Stealth[length=2mm]}, thick, color=darkblue}
+]
+\node[blk, fill=gray!12] (in) {$(x,y)$};
+\node[blk, right=0.5cm of in, yshift=0.45cm] (w1) {Nivel grueso: $\sum_j\hat{\omega}_j\mathcal{N}_{\theta_j}$};
+\node[blk, right=0.5cm of in, yshift=-0.45cm] (w2) {Nivel fino: $\omega_{\mathrm{zanja}}\mathcal{N}_{\theta_{\mathrm{zoom}}}$};
+\node[blk, fill=green!10, right=4.2cm of in] (out) {$\widehat{T} = T_{\mathrm{ref}}+\Delta T_{\mathrm{car}}(\cdot)$};
+\draw[arr] (in) |- (w1); \draw[arr] (in) |- (w2); \draw[arr] (w1) -| (out); \draw[arr] (w2) -| (out);
+\end{tikzpicture}%
+}
+\end{center}
+
+\textbf{Desempeño en campañas:} Etapa~1 ($47{,}49$, $40/40$ corridas completadas con $0$ divergencias tras el \texttt{trench\_zoom} aditivo); Etapa~2 ($31{,}01$, $25\,\pct{}$ \texttt{STRICT}, $\text{NRMSE}=3{,}83\,\pct{}$, $|\Delta\Tmax|=5{,}85\;\si{\kelvin}$, puesto \#8), no promovida a Etapa~3 por su mayor costo de CPU al evaluar múltiples subredes por paso frente a \texttt{M0R} y \texttt{DCSNN}.
+
+\begin{lstlisting}[style=pinnpython,caption={Extracto clave de FBPINNPINN (src/pinn\_thermal/models/fbpinn.py)}]
+pou_weights = w_mat / (w_mat.sum(dim=1, keepdim=True) + 1e-12)
+raw_pou = sum(pou_weights[:, j:j+1] * net(win.local_coords(xy)) for j, (win, net) in enumerate(zip(self.pou_windows, self.pou_nets)))
+raw_zoom = self.zoom_window.unnormalized_weight(xy) * self.zoom_net(self.zoom_window.local_coords(xy))
+T = self.T_ref + self.T_scale * (raw_pou + raw_zoom)
+\end{lstlisting}
+\end{singlespace}
+
+% ===========================================================================
+% 6.11 ParametricDirectPINN
+% ===========================================================================
+\clearpage
+\subsection{EXTENSIÓN PARAMÉTRICA MULTIDIMENSIONAL (\texttt{ParametricDirectPINN})}
+\label{subsec:anexo-parametric}
+\begin{singlespace}\small
+
+\textbf{Definición y origen:} Extiende el tronco regional \texttt{M0R} al espacio conjunto $(x,y,\boldsymbol{\xi})$ mediante una modulación global $\alpha(\boldsymbol{\xi})$ sobre la elevación térmica y un desplazamiento acotado por región $\Delta c_r(\boldsymbol{\xi})$ (Fórmula~\ref{for:descomposicion-parametrica}), preservando la coherencia térmica entre conductores. Su inicialización emplea transferencia funcional de Sobolev \parencites{czarnecki2017}{son2021}{hinton2015} desde \texttt{base\_M0R} y entrenamiento híbrido guiado por física \parencite{willard2022integrating} en \texttt{ParametricPINNTrainer}.
+
+\textbf{Desempeño en la validación externa (420 casos de \SI{231}{\kilo\volt}):} Seleccionada como arquitectura óptima en la ablación 9D (\texttt{V4\_Warm9D\_Hybrid\_NoIEC}) con $\mathrm{MAPE}_{\mathrm{val}}=0{,}95\pct$, $R^2_{\mathrm{val}}=0{,}9936$, $\mathrm{MAPE}_{420}=0{,}91\pct$, $\mathrm{TOPSIS}\;C^*=0{,}7668$ y latencia de \SI{86,5}{\milli\second} para 420 campos completos.
+
+\begin{lstlisting}[style=pinnpython,caption={Extracto clave de ParametricDirectPINN (src/pinn\_thermal/models/parametric.py)}]
+alpha = self.scale_net(xi)
+dc = self.offset_net(xi).view(-1, self.n_regions, 1)
+T = self.T_ref + alpha * (self.T_scale * c0 + s_r * raw) + self.T_scale * dc
+\end{lstlisting}
+\end{singlespace}

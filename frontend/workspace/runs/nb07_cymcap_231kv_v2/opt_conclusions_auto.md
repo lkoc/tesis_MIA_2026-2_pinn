@@ -1,0 +1,15 @@
+## 8. Conclusiones Dinámicas del Estudio de Optimización 231 kV
+
+### A. Resultados del Ejercicio Técnico-Económico (Casos a–d)
+Se acopló **`V4_Warm9D_Hybrid_NoIEC`** a un modelo VPN (CAPEX + OPEX Joule a 25 años, IEC 60287-3-2) ejecutando **249,927 evaluaciones físicas en 33.15 s** sobre `WPW0KEDMC` (`Intel(R) Core(TM) Ultra 7 165U`):
+1. **Caso (a) (`1200 A`, `1600 mm²`):** `COBYLA`, `GA`, `DE` y `PSO` convergen al mismo óptimo global (**`1,522.00 kUSD/km`**), confirmando que en paisajes unimodales los métodos clásicos y evolutivos coinciden.
+2. **Caso (b) (`600–1600 mm²`, `1` vs. `2` circuitos, plana vs. trifoliada):** `600` y `800 mm²` en `1` circuito superan $90\,^\circ\mathrm{C}$; con **2 circuitos por fase** (zanja `3.08 m`) se vuelven factibles (`55.8 °C` y `58.1 °C`). La disposición **trifoliada** reduce la zanja a `0.65 m` y posiciona a **`1400 mm² (1c, trifol.)`** como óptimo global (**`1,368.81 kUSD/km`**, $T_{\max}=68.97\,^\circ\mathrm{C}$).
+3. **Caso (c) (Ley de Kelvin 2D, 7D):** `GA`, `DE` y `PSO` evitan el mínimo local de `SLSQP` (`4,007.6 USD/(MVA·km)`) y hallan **$I^* = 1298.0\;\mathrm{A}$** (**`3,904.1 USD/(MVA·km)`**).
+4. **Caso (d) (Pareto + Monte Carlo):** `5,000` diseños Pareto (`0.08 s`) y `10,000` escenarios estocásticos de suelo (`0.14 s`) reducen la falla térmica de **`7.72%`** a **`5.88%`**.
+
+### B. Ventaja Masiva de la PINN Paramétrica frente a Solucionadores FEM (Análisis No-«Naive»)
+- **¿Es «naive» la comparación frente a FEM?** Un motor FEM avanzado puede emplear *warm-start* en solucionadores iterativos (CG/AMG), paralelismo multicore (`6w`) o *mesh morphing* (ALE). Sin embargo, cuando varía la geometría de zanja, profundidad y separación entre cables, el remallado y ensamblaje imponen un piso de costo por evaluación. Incluso frente a un **FEM avanzado hipotético `5×` más rápido que `FEniCSx` `6w`**, las **249,927 evaluaciones** requerirían **`29.2 h`** frente a **`33.15 s`** en `V4` (**speedup `3,170×`**; y **`15,852×`** frente a `FEM 6w` real de `146.0 h`).
+- **Cuellos de botella documentados de FEM en optimización masiva (*many-query*):** la literatura especializada documenta ampliamente que la evaluación directa de solucionadores de alta fidelidad (FEM/CFD) se vuelve computacionalmente prohibitiva en optimización global, análisis de Pareto y Monte Carlo, motivando el paradigma *offline–online* de modelos reducidos y sustitutos (Forrester, Sóbester & Keane, 2008; Queipo et al., *Prog. Aerosp. Sci.* 2005; Benner, Gugercin & Willcox, *SIAM Rev.* 2015; Hesthaven, Rozza & Stamm, 2016; CIGRÉ TB 963, 2025). La PINN paramétrica aporta en ese paradigma un campo continuo sin malla fija común.
+
+### Referencias
+Kraft (1988); Powell (1994); Nocedal & Wright (2006); Holland (1975); Goldberg (1989); Deb & Agrawal (1995); Storn & Price (1997); Kennedy & Eberhart (1995); Deb (2001); Rubinstein & Kroese (2016); IEC 60287-3-2 (2020); Forrester, Sóbester & Keane (2008, *Engineering Design via Surrogate Modelling*); Queipo et al. (2005); Benner, Gugercin & Willcox (2015); Hesthaven, Rozza & Stamm (2016); CIGRÉ TB 963 (2025).

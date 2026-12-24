@@ -1,0 +1,67 @@
+\section{PARÁMETROS, FORMULACIÓN Y RESULTADOS DETALLADOS DE LA OPTIMIZACIÓN CAPEX+OPEX (231~kV)}
+\label{anx:opt-capex-opex}
+
+Este anexo consolida los parámetros económicos, el catálogo de conductores calibrado a \texttt{problem.json}, los rangos de búsqueda del sustituto paramétrico 9D (\texttt{V4\_Warm9D\_Hybrid\_NoIEC}), la configuración de los cinco optimizadores y el desglose completo de las 11 configuraciones del Caso~(b) en el estudio técnico-económico de \SI{231}{\kilo\volt}.
+
+\begin{table}[htbp]
+\centering
+\scriptsize\setlength{\tabcolsep}{4pt}
+\caption[Parámetros económicos, constructivos y catálogo de conductores (231~kV)]{Supuestos económicos (IEC~60287-3-2), costos unitarios de zanja y catálogo de calibres calibrados a \texttt{problem.json}. Fuente: Elaboración propia.}
+\label{tab:anexo8-parametros}
+\begin{tabularx}{\textwidth}{L{5.2cm} r L{6.2cm}}
+\toprule
+\textbf{Parámetro / Concepto} & \textbf{Valor} & \textbf{Observación / Unidad} \\
+\midrule
+Horizonte $N$ y tasa de descuento $r$ & $25$ años / $8\pct$ & Factor de anualidad $F_{\mathrm{VPN}} = 10{,}6748$ \\
+Costo de energía $C_{\mathrm{elec}}$ y factor de carga $\mathrm{LF}$ & $0{,}08$ / $0{,}85$ & $\mathrm{USD/kWh}$; factor de pérdida $\mathrm{LLF} = 0{,}7608$ \\
+Excavación / Backfill / Reposición & $45$ / $120$ / $30$ & $\mathrm{USD/m^3}$ (backfill térmico con $k_{\mathrm{bf}}=1{,}7\text{--}2{,}5\;\si{\watt\per\metre\per\kelvin}$) \\
+Calibre $600\;\si{\milli\metre}^2$ ($168\;\mathrm{kUSD/km\cdot fase}$) & $R_{20,\mathrm{AC}}=5{,}0789\times 10^{-5}$ & $\Omega/\mathrm{m}$; $r_{\mathrm{ext}}=58{,}5\;\si{\milli\metre}$; $1\mathrm{c}$ excede $90\,^\circ\mathrm{C}$ a $1200\;\si{\ampere}$ \\
+Calibre $800\;\si{\milli\metre}^2$ ($202\;\mathrm{kUSD/km\cdot fase}$) & $R_{20,\mathrm{AC}}=3{,}8092\times 10^{-5}$ & $\Omega/\mathrm{m}$; $r_{\mathrm{ext}}=61{,}5\;\si{\milli\metre}$; $1\mathrm{c}$ excede $90\,^\circ\mathrm{C}$ a $1200\;\si{\ampere}$ \\
+Calibre $1000\;\si{\milli\metre}^2$ ($240\;\mathrm{kUSD/km\cdot fase}$) & $R_{20,\mathrm{AC}}=3{,}0474\times 10^{-5}$ & $\Omega/\mathrm{m}$; $r_{\mathrm{ext}}=64{,}5\;\si{\milli\metre}$; factible en $1\mathrm{c}$ y $2\mathrm{c}$ \\
+Calibre $1400\;\si{\milli\metre}^2$ ($312\;\mathrm{kUSD/km\cdot fase}$) & $R_{20,\mathrm{AC}}=2{,}1767\times 10^{-5}$ & $\Omega/\mathrm{m}$; $r_{\mathrm{ext}}=70{,}5\;\si{\milli\metre}$; óptimo global ($1\mathrm{c}$ trifoliado) \\
+Calibre $1600\;\si{\milli\metre}^2$ ($350\;\mathrm{kUSD/km\cdot fase}$) & $R_{20,\mathrm{AC}}=1{,}9046\times 10^{-5}$ & $\Omega/\mathrm{m}$; $r_{\mathrm{ext}}=72{,}75\;\si{\milli\metre}$; referencia CYMCAP \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\scriptsize\setlength{\tabcolsep}{4pt}
+\caption[Rangos de búsqueda 9D y configuración de los cinco optimizadores]{Espacio de parámetros del sustituto \texttt{V4\_Warm9D\_Hybrid\_NoIEC} y configuración de \texttt{SLSQP}, \texttt{COBYLA}, \texttt{GA}, \texttt{DE} y \texttt{PSO}. Fuente: Elaboración propia.}
+\label{tab:anexo8-rangos-opts}
+\begin{tabularx}{\textwidth}{L{4.2cm} L{3.8cm} L{5.8cm}}
+\toprule
+\textbf{Componente} & \textbf{Rango / Hiperparámetros} & \textbf{Rol en la optimización} \\
+\midrule
+Espacio 2D $(x,y)$ & $x\in[-1{,}2;1{,}2]\;\si{\metre}$, $y\in[-2{,}6;0]\;\si{\metre}$ & Evaluación de campo completo $T(x,y;\boldsymbol{\xi})$ \\
+Vector físico 7D $\boldsymbol{\xi}$ & $I\in[700;1650]\;\si{\ampere}$, $S\in[0{,}15;0{,}60]\;\si{\metre}$, $Y_c\in[-2{,}2;-0{,}8]\;\si{\metre}$, $\rho_s\in[0{,}6;2{,}0]$, $k_{\mathrm{bf}}\in[1{,}0;2{,}5]$, $w_b\in[0{,}6;2{,}0]\;\si{\metre}$, $h_b\in[0{,}35;1{,}0]\;\si{\metre}$ & $6\mathrm{D}$ activos en Casos~(a), (b), (d); $7\mathrm{D}$ en Caso~(c) con reparación geométrica $w_b\ge 2S+0{,}30\;\si{\metre}$ \\
+\texttt{SLSQP} y \texttt{COBYLA} & Multi-arranque ($6$ semillas), \texttt{maxiter=200} & Referencia clásica gradiente vs. sin derivadas \\
+\texttt{GA} (\texttt{SBX} + mut. polinomial) & Población $40$, $80$ gen., torneo $k=3$ & Búsqueda global multimodal con reparación exacta \\
+\texttt{DE/rand/1/bin} y \texttt{PSO} & Población $40$, $80$ gen. ($F=0{,}7$, $CR=0{,}9$; $\omega=0{,}6$) & Contraste evolutivo y de enjambre \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\scriptsize\setlength{\tabcolsep}{3.5pt}
+\caption[Resultados de las 11 configuraciones del Caso (b) a 1200 A]{Comparación de calibres ($600$--$1600\;\si{\milli\metre}^2$), circuitos ($1\mathrm{c}$ vs. $2\mathrm{c}$) y disposición (plana vs. trifoliada) a $1200\;\si{\ampere}$. Fuente: Elaboración propia.}
+\label{tab:anexo8-caso-b}
+\begin{tabularx}{\textwidth}{L{4.2cm} r r r r r r}
+\toprule
+\textbf{Configuración} & \textbf{$w_b$ [m]} & \textbf{$T_{\max}$ [$^\circ$C]} & \textbf{CAPEX [kUSD]} & \textbf{OPEX [kUSD]} & \textbf{VPN [kUSD/km]} & \textbf{Estado} \\
+\midrule
+$600\;\si{\milli\metre}^2$ ($1\mathrm{c}$, plana) & 0,81 & 108,39 & 536,1 & 1\,076,7 & 1\,612,8 & Infactible ($>90\,^\circ$C) \\
+$600\;\si{\milli\metre}^2$ ($2\mathrm{c}$, plana) & 3,08 & 55,80 & 1\,276,8 & 604,0 & 1\,880,8 & Factible \\
+$800\;\si{\milli\metre}^2$ ($1\mathrm{c}$, plana) & 0,81 & 97,94 & 638,1 & 799,6 & 1\,437,7 & Infactible ($>90\,^\circ$C) \\
+$800\;\si{\milli\metre}^2$ ($2\mathrm{c}$, plana) & 3,08 & 58,10 & 1\,424,1 & 417,2 & 1\,841,3 & Factible \\
+$1000\;\si{\milli\metre}^2$ ($1\mathrm{c}$, plana) & 0,68 & 83,35 & 746,2 & 623,2 & 1\,369,4 & Factible \\
+$1400\;\si{\milli\metre}^2$ ($1\mathrm{c}$, plana) & 0,60 & 71,71 & 959,5 & 443,6 & 1\,403,1 & Factible \\
+\textbf{$1400\;\si{\milli\metre}^2$ ($1\mathrm{c}$, trifoliada)} & \textbf{0,65} & \textbf{68,97} & \textbf{962,0} & \textbf{406,8} & \textbf{1\,368,81} & \textbf{Óptimo global} \\
+$1600\;\si{\milli\metre}^2$ ($1\mathrm{c}$, plana) & 0,68 & 70,00 & 1\,076,6 & 445,4 & 1\,522,0 & Factible \\
+$1600\;\si{\milli\metre}^2$ ($1\mathrm{c}$, trifoliada) & 0,65 & 66,44 & 1\,076,0 & 352,2 & 1\,428,2 & Factible \\
+$1000\;\si{\milli\metre}^2$ ($2\mathrm{c}$, plana) & 3,08 & 53,20 & 1\,650,1 & 328,7 & 1\,978,8 & Factible \\
+$1600\;\si{\milli\metre}^2$ ($2\mathrm{c}$, plana) & 3,08 & 48,10 & 2\,244,1 & 200,5 & 2\,444,6 & Factible \\
+\bottomrule
+\end{tabularx}
+\end{table}

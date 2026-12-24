@@ -1,0 +1,325 @@
+{
+  "schema": "pinn-v4-problem-1",
+  "id": "aras_flat",
+  "title": "aras_flat",
+  "family": "cable",
+  "domain": {
+    "shape": "rectangle",
+    "bounds": [
+      -4.0,
+      4.0,
+      -4.0,
+      0.0
+    ]
+  },
+  "temperature_scale_K": 50.0,
+  "boundaries": {
+    "bottom": {
+      "type": "dirichlet",
+      "value": 20.0
+    },
+    "top": {
+      "type": "dirichlet",
+      "value": 20.0
+    },
+    "left": {
+      "type": "dirichlet",
+      "value": 20.0
+    },
+    "right": {
+      "type": "dirichlet",
+      "value": 20.0
+    }
+  },
+  "reference": {},
+  "metadata": {
+    "source": {
+      "citation": "Aras, F., Oysu, C., & Yilmaz, G. (2005). An assessment of the methods for calculating ampacity of underground power cables. Electric Power Components and Systems, 33(12), 1385-1402.",
+      "doi": "10.1080/15325000590964425",
+      "traceability_level": "controlled_adaptation_from_paper",
+      "legacy_citation": "examples/aras_2005_154kv_flat/data",
+      "adaptation": "Formacion plana de 3 cables XLPE 154 kV (separacion 0.33 m, profundidad 1.2 m) de Aras et al. (2005, Fig. 9-10) adaptada a dominio controlado 8 x 4 m, Dirichlet 20 C, suelo k=1.0 W/(m K) y perdidas DC a 20 C (I=1110 A).",
+      "docs_reference": "docs/trazabilidad_29_casos_estudio.md"
+    },
+    "original_domain": {
+      "bounds": [
+        -4.0,
+        4.0,
+        -4.0,
+        0.0
+      ]
+    },
+    "original_definition": {},
+    "electrical": {
+      "power_W_m": 18.60471,
+      "current_A": 1110.0,
+      "R20_ohm_m": 1.51e-05,
+      "alpha_1_K": 0.00393
+    },
+    "conductors": {
+      "centers": [
+        [
+          -0.33,
+          -1.2
+        ],
+        [
+          0.0,
+          -1.2
+        ],
+        [
+          0.33,
+          -1.2
+        ]
+      ],
+      "radius_m": 0.05335,
+      "layers": [
+        {
+          "inner_radius_m": 0,
+          "outer_radius_m": 0.01885,
+          "k_W_mK": 400
+        },
+        {
+          "inner_radius_m": 0.01885,
+          "outer_radius_m": 0.04085,
+          "k_W_mK": 0.2857
+        },
+        {
+          "inner_radius_m": 0.04085,
+          "outer_radius_m": 0.04935,
+          "k_W_mK": 384.6
+        },
+        {
+          "inner_radius_m": 0.04935,
+          "outer_radius_m": 0.05335,
+          "k_W_mK": 0.45
+        }
+      ],
+      "pair": null
+    },
+    "literature_references": [
+      {
+        "bibtex_key": "aras2005",
+        "citation": "Aras, F., Oysu, C., & Yilmaz, G. (2005). An assessment of the methods for calculating ampacity of underground power cables. Electric Power Components and Systems, 33(12), 1385-1402.",
+        "doi": "10.1080/15325000590964425",
+        "zotero_pdf": "zotero_offline/pdfs/aras2005assessment__Aras_ampacitiy_2005.pdf"
+      },
+      {
+        "bibtex_key": "iec60287",
+        "citation": "IEC (2023). IEC 60287-1-1: Electric cables - Calculation of the current rating - Part 1-1.",
+        "zotero_pdf": "zotero_offline/pdfs/International Electrotechnical Commission - 2023 - IEC 60287-1-12023 – electric cables – calculation of the current rating – part 1-1 Current rating.pdf"
+      },
+      {
+        "bibtex_key": "neher1957",
+        "citation": "Neher, J. H., & McGrath, M. H. (1957). The calculation of the temperature rise and load capability of cable systems. AIEE Trans. Part III, 76, 752-772.",
+        "doi": "10.1109/aieepas.1957.4499653",
+        "zotero_pdf": "zotero_offline/pdfs/Neher y McGrath - 1957 - The calculation of the temperature rise and load capability of cable systems.pdf"
+      }
+    ],
+    "paper_reported_results": {
+      "paper": "Aras et al. (2005), pp. 1395-1399",
+      "paper_ampacity_FEM_flat_A": 1327.0,
+      "paper_ampacity_IEC_flat_A": 1296.0,
+      "paper_T_center_conductor_C": 90.0,
+      "paper_T_side_conductors_C": 85.08,
+      "paper_heat_transfer_FEM_W_m": 44.4,
+      "paper_heat_transfer_IEC_W_m": 42.35,
+      "paper_ampacity_with_steam_pipe_A": 1236.0,
+      "stage0_fem_p2_Tmax_C": 50.042,
+      "stage0_fem_retained_mesh": "L3"
+    }
+  },
+  "regions": [
+    {
+      "id": "background",
+      "shape": {
+        "type": "rectangle",
+        "bounds": [
+          -4.0,
+          4.0,
+          -4.0,
+          0.0
+        ]
+      },
+      "conductivity": 1.0,
+      "source": 0.0,
+      "priority": 0
+    },
+    {
+      "id": "cable_0_layer_0",
+      "shape": {
+        "type": "disk",
+        "center": [
+          -0.33,
+          -1.2
+        ],
+        "radius_m": 0.01885
+      },
+      "conductivity": 400,
+      "source": 16666.72705100981,
+      "priority": 1
+    },
+    {
+      "id": "cable_0_layer_1",
+      "shape": {
+        "type": "annulus",
+        "center": [
+          -0.33,
+          -1.2
+        ],
+        "inner_radius_m": 0.01885,
+        "outer_radius_m": 0.04085
+      },
+      "conductivity": 0.2857,
+      "source": 0.0,
+      "priority": 2
+    },
+    {
+      "id": "cable_0_layer_2",
+      "shape": {
+        "type": "annulus",
+        "center": [
+          -0.33,
+          -1.2
+        ],
+        "inner_radius_m": 0.04085,
+        "outer_radius_m": 0.04935
+      },
+      "conductivity": 384.6,
+      "source": 0.0,
+      "priority": 3
+    },
+    {
+      "id": "cable_0_layer_3",
+      "shape": {
+        "type": "annulus",
+        "center": [
+          -0.33,
+          -1.2
+        ],
+        "inner_radius_m": 0.04935,
+        "outer_radius_m": 0.05335
+      },
+      "conductivity": 0.45,
+      "source": 0.0,
+      "priority": 4
+    },
+    {
+      "id": "cable_1_layer_0",
+      "shape": {
+        "type": "disk",
+        "center": [
+          0.0,
+          -1.2
+        ],
+        "radius_m": 0.01885
+      },
+      "conductivity": 400,
+      "source": 16666.72705100981,
+      "priority": 5
+    },
+    {
+      "id": "cable_1_layer_1",
+      "shape": {
+        "type": "annulus",
+        "center": [
+          0.0,
+          -1.2
+        ],
+        "inner_radius_m": 0.01885,
+        "outer_radius_m": 0.04085
+      },
+      "conductivity": 0.2857,
+      "source": 0.0,
+      "priority": 6
+    },
+    {
+      "id": "cable_1_layer_2",
+      "shape": {
+        "type": "annulus",
+        "center": [
+          0.0,
+          -1.2
+        ],
+        "inner_radius_m": 0.04085,
+        "outer_radius_m": 0.04935
+      },
+      "conductivity": 384.6,
+      "source": 0.0,
+      "priority": 7
+    },
+    {
+      "id": "cable_1_layer_3",
+      "shape": {
+        "type": "annulus",
+        "center": [
+          0.0,
+          -1.2
+        ],
+        "inner_radius_m": 0.04935,
+        "outer_radius_m": 0.05335
+      },
+      "conductivity": 0.45,
+      "source": 0.0,
+      "priority": 8
+    },
+    {
+      "id": "cable_2_layer_0",
+      "shape": {
+        "type": "disk",
+        "center": [
+          0.33,
+          -1.2
+        ],
+        "radius_m": 0.01885
+      },
+      "conductivity": 400,
+      "source": 16666.72705100981,
+      "priority": 9
+    },
+    {
+      "id": "cable_2_layer_1",
+      "shape": {
+        "type": "annulus",
+        "center": [
+          0.33,
+          -1.2
+        ],
+        "inner_radius_m": 0.01885,
+        "outer_radius_m": 0.04085
+      },
+      "conductivity": 0.2857,
+      "source": 0.0,
+      "priority": 10
+    },
+    {
+      "id": "cable_2_layer_2",
+      "shape": {
+        "type": "annulus",
+        "center": [
+          0.33,
+          -1.2
+        ],
+        "inner_radius_m": 0.04085,
+        "outer_radius_m": 0.04935
+      },
+      "conductivity": 384.6,
+      "source": 0.0,
+      "priority": 11
+    },
+    {
+      "id": "cable_2_layer_3",
+      "shape": {
+        "type": "annulus",
+        "center": [
+          0.33,
+          -1.2
+        ],
+        "inner_radius_m": 0.04935,
+        "outer_radius_m": 0.05335
+      },
+      "conductivity": 0.45,
+      "source": 0.0,
+      "priority": 12
+    }
+  ]
+}

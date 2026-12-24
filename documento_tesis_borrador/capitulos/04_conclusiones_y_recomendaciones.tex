@@ -1,0 +1,51 @@
+\chapter{CONCLUSIONES Y RECOMENDACIONES}
+\label{cap:conclusiones}
+
+Este capítulo cierra la investigación estableciendo las conclusiones rastreables al objetivo general y a cada objetivo específico, las recomendaciones operativas y líneas de trabajo futuro derivadas de los hallazgos, y las limitaciones que delimitan el alcance del estudio.
+
+\section{CONCLUSIONES}
+\label{sec:conclusiones}
+
+En correspondencia directa con el objetivo general y los cuatro objetivos específicos, se formulan las siguientes conclusiones sustentadas en la evidencia numérica del Capítulo~\ref{cap:propuesta}:
+
+\begin{enumerate}
+  \item \textbf{Conclusión general (OG):} Se diseñó, implementó y evaluó la plataforma abierta \texttt{PINN\_V4} (\url{https://github.com/lkoc/tesis_MIA_2026-2_pinn}) bajo el enfoque de la Ciencia del Diseño (DSR), integrando diez familias arquitectónicas PINN, un motor de referencia FEM~$P_2$, el solucionador normativo \texttt{IEC 60287} y un solucionador de ampacidad acoplada sobre 29 casos auditados y 420 configuraciones externas de \SI{231}{\kilo\volt} \parencite{araujo2026cymcap}.
+
+  \item \textbf{Especificación física y trazabilidad (OE1):} Se formalizó el contrato declarativo \texttt{pinn-v4-problem-1} en formato JSON, alcanzando una cobertura del $100\,\pct{}$ de los ocho requisitos críticos en la matriz requisito--prueba (Tabla~\ref{tab:oe1-requisitos}) y $180$ pruebas automatizadas recolectadas en $14$ módulos (\texttt{pytest}).
+
+  \item \textbf{Construcción, selección sistemática y verificación (OE2):} La Etapa~0 verificó $9/9$ soluciones manufacturadas ($\mathrm{NRMSE}\le 0{,}0469\pct$) y $29/29$ mallas FEM~$P_2$ bajo un margen de $4\times$ (Tabla~\ref{tab:resumen-independencia-malla}). A lo largo de las $1\,014$ ejecuciones principales de la campaña (Etapas~1 a~4B, incluyendo $435/435$ en la Etapa~3, $435/435$ en la Etapa~4A y $24/24$ corridas largas de $8\,000$ pasos en la Etapa~4B; Tablas~\ref{tab:stage3-ranking} y~\ref{tab:stage4-ranking}) se obtuvo $0$ divergencias; \texttt{M0R} lideró el puntaje global ($\mathrm{Score}=29{,}31$ en la Etapa~4B) y \texttt{CUSP\_EXACT} alcanzó la mayor tasa \texttt{STRICT} ($32{,}2\pct$ en la Etapa~3), demostrando que el balance energético integral (\texttt{energy=100.0}) y la precisión mixta \texttt{float32 $\to$ float64} son indispensables.
+
+  \item \textbf{Efecto térmico de la heterogeneidad (OE3):} La comparación pareada a pérdidas iguales (Tabla~\ref{tab:oe3-pareados}) demostró que dos distribuciones con idéntico $k_{eq}\approx 0{,}963$ (\texttt{xlpe\_dry\_near} vs. \texttt{xlpe\_dry\_far}) difieren en $+5{,}98\;\si{\kelvin}$ según su proximidad al cable, mientras que \texttt{xlpe\_dry\_large} eleva $\Tmax$ en $+8{,}00\;\si{\kelvin}$ y \texttt{xlpe\_backfill} la reduce en $-3{,}34\;\si{\kelvin}$. En \texttt{xlpe\_discrete\_layers}, \texttt{M1\_EXACT} multi-estrato alcanzó un balance de $0{,}006\pct$ y continuidad exacta en interfaces (Figura~\ref{fig:nb04-campo}).
+
+  \item \textbf{Ampacidad heterogénea, validación externa y escalamiento multiparamétrico (OE4):} Frente a la norma \texttt{IEC 60287} con $k_{eq}$ por área, la representación 2D heterogénea reveló una sobreestimación crítica de la ampacidad de $+12{,}77\pct$ en \texttt{xlpe\_dry\_near} y $+15{,}24\pct$ en \texttt{xlpe\_dry\_large} (Tabla~\ref{tab:oe4-ampacidad-pareada}). En \texttt{xlpe\_discrete\_layers}, la PINN inversa conjunta $(\theta,I)$ ($+1{,}57\pct$) y la PINN paramétrica $T(x,y;I)$ ($+1{,}69\pct$, inferencia en $11{,}09\;\si{\milli\second}$; Tabla~\ref{tab:nb04a-ampacidad}) cumplieron el umbral $<2\pct$. Finalmente, en los 420 casos externos de \SI{231}{\kilo\volt} (Tablas~\ref{tab:cymcap-420-resultados} y~\ref{tab:ablacion-9d}), \texttt{Param6D-NoIEC} logró $\mathrm{MAPE}=1{,}35\pct$ ($R^2=0{,}9788$, \SI{3,5}{\milli\second}) y \texttt{V4\_Warm9D\_Hybrid\_NoIEC} alcanzó $\mathrm{MAPE}_{\mathrm{val}}=0{,}95\pct$ ($R^2_{\mathrm{val}}=0{,}9936$, $\mathrm{MAPE}_{420}=0{,}91\pct$, $R^2_{420}=0{,}9926$, \SI{86,5}{\milli\second}, $\mathrm{TOPSIS}\;C^*=0{,}7668$, Friedman $p=3{,}62\times 10^{-14}$), habilitando optimizaciones de miles de inferencias frente a horas de cálculo FEM (Figura~\ref{fig:cymcap-escalamiento}), lo cual se demostró ejecutando $249\,927$ evaluaciones CAPEX+OPEX a 25 años en \SI{34,81}{\second} frente a \SI{145,97}{\hour} equivalentes en el FEM paralelo (\SI{29,19}{\hour} incluso en un escenario FEM avanzado $5\times$ más rápido; Tabla~\ref{tab:opt-capex-opex} y Figura~\ref{fig:opt-231kv-tiempos-log}), identificando el calibre de $1400\;\si{\milli\metre}^2$ en la disposición trifoliada como el óptimo global ($1\,368{,}81\;\mathrm{kUSD/km}$).
+\end{enumerate}
+
+\section{RECOMENDACIONES Y TRABAJO FUTURO}
+\label{sec:recomendaciones}
+
+\begin{enumerate}
+  \item \textbf{Regla operativa de selección entre FEM~$P_2$ y PINN:} Emplear \texttt{FEniCSx} FEM~$P_2$ para consultas aisladas de un solo escenario (\SI{2,91}{\second} a \SI{11,15}{\second}); usar la PINN inversa conjunta $(\theta,I)$ para la determinación directa de la ampacidad en zanjas heterogéneas; y adoptar \texttt{V4\_Warm9D\_Hybrid\_NoIEC} (campo completo) o \texttt{Param6D-NoIEC} (escalar) en la optimización del diseño, el análisis de sensibilidad o la simulación Monte Carlo que requieran miles de evaluaciones libres de fórmulas de Kennelly.
+
+  \item \textbf{Criterio de ingeniería eléctrica en zanjas heterogéneas:} Sustituir el uso exclusivo de conductividades medias aritméticas $k_{eq}$ por el modelado 2D heterogéneo o cotas armónicas conservadoras cuando existan bolsillos secos o rellenos próximos al conductor.
+
+  \item \textbf{Protocolo numérico reproducible en \texttt{pinn\_thermal}:} Mantener activados el balance energético integral (\texttt{focus\_surfaces=False}), \texttt{NAdam} con decaimiento cosenoidal \parencites{dozat2016nadam}{loshchilov2017sgdr}, pulido \texttt{float64} en L-BFGS y el guardado del estado \texttt{model\_post\_adam.pt} en \texttt{ParametricPINNTrainer} para calibrar la longitud de L-BFGS sin repetir la fase de primer orden.
+
+  \item \textbf{Operadores neuronales y adaptadores sobre un tronco compartido:} Para reconstruir campos completos en problemas con conductividad no lineal $k(T)$ o fuentes distribuidas variables, extender el artefacto hacia operadores neuronales (\texttt{PI-DeepONet}, \texttt{FNO} o \texttt{POD-NN}) \parencites{lu2021deeponet}{li2021fno}{hesthaven2018pod}, \texttt{HyperNetworks} \parencite{ha2017hypernetworks} y adaptadores \texttt{LoRA} \parencite{hu2022lora} sobre \texttt{base\_M0R} mediante la conectividad lineal de modos \parencites{frankle2020lmc}{ainsworth2023gitrebasin}, junto con formulaciones variacionales $H^1$ \parencite{e2018deepritz}.
+
+  \item \textbf{Física acoplada transitoria y validación experimental:} Extender la formulación hacia el régimen transitorio para la ampacidad dinámica (DTR), el acoplamiento calor--humedad $k(T,\theta_w)$ y la contrastación experimental en campo mediante sensado distribuido por fibra óptica (DTS).
+\end{enumerate}
+
+\section{LIMITACIONES DEL ESTUDIO}
+\label{sec:limitaciones}
+
+Las restricciones del estudio que delimitan su alcance y generalización se concentran en cuatro puntos:
+
+\begin{enumerate}
+  \item \textbf{Alcance físico 2D estacionario y ausencia de instrumentación de campo:} El modelo resuelve conducción 2D estacionaria con fuente Joule $I^2R(T)$, excluyendo pérdidas dieléctricas, migración de humedad, convección subterránea y mediciones experimentales en instalaciones reales; por ello, las conclusiones aplican al dominio numérico verificado frente a soluciones analíticas, FEM~$P_2$ y casos publicados.
+
+  \item \textbf{Muestra intencional determinista y rango paramétrico de \SI{231}{\kilo\volt}:} Los 29 casos de verificación, 24 escenarios pareados y 420 configuraciones de \textcite{araujo2026cymcap} constituyen una muestra intencional determinista; la precisión de los sustitutos 6D y 9D está acotada al hiperrectángulo de parámetros de zanja de \SI{231}{\kilo\volt} entrenado.
+
+  \item \textbf{Escalamiento de PINNs puras en alta dimensión (9D) sobre CPU:} Como demostró la ablación de \texttt{Param6D-PurePDE} ($\mathrm{MAPE}=21{,}77\pct$) y de las variantes 9D sin datos FEM ($\mathrm{MAPE}_{\mathrm{val}}\in[8{,}68\pct; 11{,}74\pct]$), entrenar una PINN paramétrica pura ($w_d=0$) sobre 15 subdominios heterogéneos y fronteras móviles enfrenta rigidez de gradientes \parencites{sun2020surrogate}{wang2021gradient}{krishnapriyan2021failure} y sobre-ajuste local cuando L-BFGS se prolonga a $1\,000$ pasos sobre 6 geometrías fijas (\texttt{V1}: $R^2_{420}=-0{,}0761$).
+
+  \item \textbf{Requerimiento de 80 anclas FEM y linealidad escalar en \texttt{Param6D-NoIEC}:} Tanto \texttt{V4\_Warm9D\_Hybrid\_NoIEC} como \texttt{Param6D-NoIEC} requieren $80$ simulaciones FEM previas (\SI{3,9}{\minute} en 6 hilos); además, \texttt{Param6D-NoIEC} predice la resistencia térmica equivalente $R_{\mathrm{th},2\mathrm{D}}(\boldsymbol{\xi})$ apoyándose en la linealidad estacionaria $T_{\max}-T_{\mathrm{amb}}=W\cdot R_{\mathrm{th},2\mathrm{D}}(\boldsymbol{\xi})$, por lo que no reconstruye el campo espacial completo $T(x,y;\boldsymbol{\xi})$ ante fuentes distribuidas o no linealidades fuertes $k(T)$.
+\end{enumerate}

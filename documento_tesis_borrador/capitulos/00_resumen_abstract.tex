@@ -1,0 +1,24 @@
+\chapter*{RESUMEN}
+\addcontentsline{toc}{chapter}{RESUMEN}
+
+La planificación segura de cables eléctricos subterráneos exige estimar su temperatura máxima y ampacidad en suelos heterogéneos, donde la norma IEC~60287 asume medios homogéneos equivalentes. Esta investigación diseñó, implementó y evaluó la plataforma abierta \texttt{PINN\_V4}, basada en redes neuronales informadas por física (PINN), para predecir campos térmicos bidimensionales estacionarios y ampacidad acoplada.
+
+Bajo el enfoque de la Ciencia del Diseño (DSR), se construyó un catálogo de 29 casos auditados frente a soluciones analíticas y al método FEM~$P_2$ con independencia de malla ($29/29$ convergidos). Se evaluaron diez familias arquitectónicas PINN en un protocolo físico con precisión mixta (\texttt{float32 $\to$ float64}) y balance energético integral. En las $1\,014$ corridas de la campaña se obtuvo $0$ divergencias; \texttt{M0R} lideró el puntaje global y \texttt{CUSP\_EXACT} alcanzó la mayor tasa estricta ($32{,}2\pct$). En las comparaciones pareadas, una zona seca próxima al cable elevó la temperatura máxima hasta en $+8{,}00\;\si{\kelvin}$, revelando que la norma IEC~60287 con conductividad media sobreestima la ampacidad en $12{,}8\text{--}15{,}2\pct$.
+
+En la validación externa sobre 420 configuraciones de \SI{231}{\kilo\volt} (CYMCAP), la PINN paramétrica 9D de campo completo (\texttt{V4\_Warm9D\_Hybrid\_NoIEC}) logró $\mathrm{MAPE}_{\mathrm{val}}=0{,}95\pct$ ($R^2_{\mathrm{val}}=0{,}9936$) con la inferencia de los $420$ campos en \SI{86,5}{\milli\second}. Acoplada a cinco optimizadores clásicos y evolutivos en un problema CAPEX+OPEX a 25 años, ejecutó $249\,927$ evaluaciones físicas en \SI{34,8}{\second} frente a \SI{146,0}{\hour} en el FEM paralelo ($15\,095\times$), demostrando que las PINN paramétricas superan al FEM en el diseño masivo.
+
+\vspace{0.4cm}
+\noindent\textbf{Palabras clave:} Redes neuronales informadas por física, cables eléctricos subterráneos, ampacidad, IEC~60287, conducción heterogénea, optimización técnico-económica.
+
+\clearpage
+\chapter*{ABSTRACT}
+\addcontentsline{toc}{chapter}{ABSTRACT}
+
+Safe planning of underground power cables requires accurate estimation of maximum conductor temperature and ampacity in heterogeneous soils, where the IEC~60287 standard assumes homogeneous media. This research designed, implemented, and evaluated the open-source \texttt{PINN\_V4} platform, based on physics-informed neural networks (PINNs), to predict steady-state two-dimensional temperature fields and coupled ampacity.
+
+Following a Design Science Research (DSR) methodology, a 29-case benchmark was verified against analytical solutions and mesh-independent quadratic finite elements FEM~$P_2$ ($29/29$ converged). Ten PINN architectural families were evaluated through a systematic physical selection protocol using mixed precision (\texttt{float32 $\to$ float64}) and integral energy balance. Across $1,014$ campaign runs, zero divergences occurred; \texttt{M0R} led the overall score and \texttt{CUSP\_EXACT} achieved the highest strict-gate rate ($32.2\pct$). In paired comparisons, a localized dry zone raised peak temperature by up to $+8.00\;\si{\kelvin}$, revealing that IEC~60287 with area-averaged conductivity overestimates ampacity by $12.8\text{--}15.2\pct$.
+
+In external validation across 420 public \SI{231}{\kilo\volt} configurations (CYMCAP), the 9D full-field parametric PINN (\texttt{V4\_Warm9D\_Hybrid\_NoIEC}) achieved $\mathrm{MAPE}_{\mathrm{val}}=0.95\pct$ ($R^2_{\mathrm{val}}=0.9936$), reconstructing 420 fields in \SI{86.5}{\milli\second}. Coupled to five classical and evolutionary optimizers in a 25-year CAPEX+OPEX design study, it executed $249,927$ physical evaluations in \SI{34.8}{\second} versus \SI{146.0}{\hour} in parallel FEM ($15,095\times$), demonstrating the decisive advantage of parametric PINNs in many-query engineering optimization.
+
+\vspace{0.4cm}
+\noindent\textbf{Keywords:} Physics-informed neural networks, underground power cables, ampacity, IEC~60287, heterogeneous heat conduction, techno-economic optimization.

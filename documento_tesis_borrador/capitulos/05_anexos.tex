@@ -1,0 +1,290 @@
+\chapter*{ANEXOS}
+\addcontentsline{toc}{chapter}{ANEXOS}
+\label{cap:anexos}
+
+\setcounter{section}{0}
+\renewcommand{\thesection}{Anexo \arabic{section}}
+\renewcommand{\theHsection}{anexo.\arabic{section}}
+\renewcommand{\thesubsection}{\arabic{section}.\arabic{subsection}}
+
+\begin{landscape}
+\section{MATRIZ DE CONSISTENCIA}
+\addcontentsline{toc}{section}{\protect\numberline{1}MATRIZ DE CONSISTENCIA}
+\label{anx:matriz-consistencia}
+\thispagestyle{empty}
+\scriptsize
+La matriz articula los problemas de investigación con los objetivos, productos verificables, insumos, resultados, hipótesis y evidencia de evaluación del artefacto. Los problemas se formulan como enunciados narrativos, de modo que cada fila exprese una carencia verificable que será atendida por el diseño, implementación, evaluación y comunicación del artefacto PINN 2D.
+
+La Tabla~\ref{tab:matriz-consistencia-a} presenta la primera parte de la matriz y verifica la correspondencia entre cada fase DSR, el problema que atiende, el objetivo asociado y el producto que permite comprobar su avance.
+
+% ---------------------------------------------------------------------------
+% Tabla 1: Desde fase/actividad hasta producto verificable
+% ---------------------------------------------------------------------------
+\setlength{\tabcolsep}{3pt}
+\renewcommand{\arraystretch}{1.18}
+
+\begin{longtable}{%
+L{3.8cm}
+L{6.2cm}
+L{5.3cm}
+L{5.0cm}}
+\caption[Matriz de consistencia: problema, objetivo y producto]{Matriz de consistencia de la tesis: problema, objetivo y producto verificable. Fuente: Elaboración propia.}
+\label{tab:matriz-consistencia-a}\\
+\toprule
+\textbf{Fase DSR / actividad} &
+\textbf{Problema} &
+\textbf{Objetivo} &
+\textbf{Producto verificable} \\
+\midrule
+\endfirsthead
+
+\toprule
+\textbf{Fase DSR / actividad} &
+\textbf{Problema} &
+\textbf{Objetivo} &
+\textbf{Producto verificable} \\
+\midrule
+\endhead
+
+\midrule
+\multicolumn{4}{r}{\small Continúa en la siguiente página.}\\
+\midrule
+\endfoot
+
+\bottomrule
+\endlastfoot
+
+\textbf{F0. Definición del objeto de estudio, caso de uso y alcance del artefacto} &
+\textbf{PG.} En el arreglo de cables--entorno térmico, la heterogeneidad espacial del suelo nativo, el lecho de asiento y el suelo de relleno modifica $T(x,y)$, $\Tmax$ e $\Imax$ respecto de una representación homogénea equivalente \parencites[4--6]{enescu2021}[3--4,93--99]{cigre2025}. Sin embargo, resulta difícil cuantificar esas diferencias de forma reproducible y establecer cuándo son relevantes para las decisiones de diseño y operación. Las representaciones homogéneas equivalentes son rápidas, aunque no describen de forma explícita la conductividad variable $\kx$; los modelos FEM sí pueden representarla, pero exigen construir, mallar y verificar cada escenario. En consecuencia, persiste la necesidad de una formulación computacional verificada y trazable que represente $\kx$, estime el campo térmico y documente la exactitud, la consistencia física y la robustez del análisis. &
+\textbf{OG.} Diseñar y evaluar un artefacto computacional basado en una red neuronal informada por física (PINN) que represente el arreglo de cables--entorno térmico, estime $T(x,y)$, $\Tmax$ e $\Imax$, cuantifique el efecto de la heterogeneidad térmica espacial y documente su exactitud, consistencia física, robustez y reproducibilidad. &
+Protocolo general del artefacto; dominio de validez; criterios de aceptación; repositorio de escenarios y resultados. \\
+
+\midrule
+\textbf{F1. Especificación física, datos y requisitos} &
+\textbf{PE1.} La representación física requerida por el artefacto no está formalizada en términos de entradas, requisitos funcionales y criterios de calidad que ordenen el cable multicapa, las interfaces, las fuentes, los contornos y $\kx$ en escenarios heterogéneos. &
+\textbf{OE1.} Elaborar una especificación trazable de las entradas físicas, los requisitos funcionales y los criterios de calidad del artefacto para representar el arreglo de cables--entorno térmico, incluyendo dominios multicapa, fuentes térmicas, condiciones de contorno, interfaces y conductividad térmica espacialmente variable $\kx$. &
+\textbf{VD1.} Especificación trazable: documento de requisitos; catálogo de materiales y geometrías; ficha de supuestos; matriz requisito--prueba; estado incompleto, completo pendiente o trazable aceptado. \\
+
+\midrule
+\textbf{F2. Preparación de datos, geometría y referencias} &
+\textbf{PE2.} No se dispone de un paquete reproducible de soluciones analíticas o manufacturadas, referencias FEM con convergencia y casos publicados que permita construir y verificar el artefacto dentro del dominio delimitado. &
+\textbf{OE2.} Construir y verificar el artefacto a partir de la especificación trazable y de un conjunto de soluciones analíticas o manufacturadas, benchmarks FEM con convergencia y casos publicados, clasificando su estado de aceptación según la exactitud, la consistencia física y la robustez entre ejecuciones. &
+\textbf{VD2.} Artefacto verificado: versión del prototipo, base de benchmarks, pruebas, métricas, dominio de validez e informe con estado rechazado, aceptado con restricciones o aceptado. \\
+
+\midrule
+\textbf{F3. Experimentación numérica y análisis de sensibilidad} &
+\textbf{PE3.} No se ha cuantificado de forma trazable cómo el contraste, el patrón, la extensión y la proximidad de las heterogeneidades modifican $\Tmax$, el campo $T(x,y)$ y la localización del punto caliente. &
+\textbf{OE3.} Aplicar el artefacto verificado a un catálogo de escenarios controlados de contraste, patrón, extensión y proximidad de heterogeneidades del suelo nativo y de los suelos de relleno, y consolidar un expediente de evidencia con los cambios en $\Tmax$, el campo de temperatura $T(x,y)$ y la localización del punto caliente. &
+\textbf{VD3.} Expediente de evidencia térmica: plan de casos; mapas de $\kx$ y $T(x,y)$; resultados de sensibilidad; punto caliente; límites; y estado inconcluso, sin efecto relevante, con efecto relevante no crítico o con condición crítica. \\
+
+\midrule
+\textbf{F4. Evaluación de ampacidad y comparación de escenarios} &
+\textbf{PE4.} No se han identificado las condiciones que producen la mayor discrepancia de ampacidad entre una representación 2D heterogénea verificada y una representación homogénea equivalente. &
+\textbf{OE4.} Usar el expediente de evidencia térmica y un catálogo de representaciones pareadas para elaborar un expediente comparativo de ampacidad entre la representación 2D heterogénea y las representaciones homogéneas, e identificar las condiciones que generan mayor discrepancia. &
+\textbf{VD4.} Expediente comparativo de ampacidad: rutina de búsqueda de $\Imax$; tabla de reducción o aumento; clasificación de escenarios críticos; y estado sin discrepancia relevante, reducción, aumento o inconcluso/fuera del dominio. \\
+
+\end{longtable}
+
+La matriz de consistencia concluye en PE4--OE4 porque la síntesis y la comunicación no expresan una brecha específica adicional. El repositorio depurado, la guía de reproducción, el procedimiento y los principios de diseño se obtendrán en la actividad metodológica descrita en la Sección~\ref{subsec:sintesis-dsr}, a partir de la evidencia producida por las cuatro correspondencias problema--objetivo.
+
+\vspace{0.6cm}
+
+La Tabla~\ref{tab:matriz-consistencia-b} completa la matriz con las variables independientes discretas que ingresan a cada etapa, sus variables dependientes o productos, los estados posibles, las hipótesis, los indicadores y los parámetros controlados. Su función es comprobar que cada VD intermedia se conserva como parte heredada de la VI siguiente, mientras $\kx$, el contraste y los demás atributos físicos permanecen en una columna metodológica distinta.
+
+% ---------------------------------------------------------------------------
+% Tabla 2: Entradas discretas, salidas, hipótesis, evidencia y controles
+% ---------------------------------------------------------------------------
+\setlength{\tabcolsep}{2pt}
+\renewcommand{\arraystretch}{1.15}
+
+\begin{longtable}{%
+L{2.25cm}
+L{3.20cm}
+L{3.30cm}
+L{3.10cm}
+L{4.10cm}
+L{3.40cm}
+L{3.40cm}}
+\caption[Matriz de consistencia: entradas, salidas, hipótesis e indicadores]{Matriz de consistencia de la tesis: entradas discretas, salidas, hipótesis, indicadores y parámetros de caso. Fuente: Elaboración propia.}
+\label{tab:matriz-consistencia-b}\\
+\toprule
+\textbf{Fase / objetivo} &
+\textbf{VI discreta: composición} &
+\textbf{Realizaciones de la VI} &
+\textbf{VD discreta: objeto y estados} &
+\textbf{Hipótesis} &
+\textbf{Indicadores de evaluación} &
+\textbf{Parámetros, controles y metadatos} \\
+\midrule
+\endfirsthead
+
+\toprule
+\textbf{Fase / objetivo} &
+\textbf{VI discreta: composición} &
+\textbf{Realizaciones de la VI} &
+\textbf{VD discreta: objeto y estados} &
+\textbf{Hipótesis} &
+\textbf{Indicadores de evaluación} &
+\textbf{Parámetros, controles y metadatos} \\
+\midrule
+\endhead
+
+\midrule
+\multicolumn{7}{r}{\small Continúa en la siguiente página.}\\
+\midrule
+\endfoot
+
+\bottomrule
+\endlastfoot
+
+\textbf{F1 / OE1. Especificación física, datos y requisitos} &
+\textbf{VI1=$P_1$. Paquete inicial de requisitos y datos.} No posee entrada heredada. &
+Básico; completo; completo documentado. Incluye, según realización, geometría, materiales, fuentes, contornos, interfaces, unidades, supuestos y procedencia. &
+\textbf{VD1. Especificación trazable:} requisitos verificables, catálogo de datos, criterios y matriz requisito--prueba. Estados: incompleta; completa pendiente de trazabilidad; trazable aceptada. &
+\textbf{HE1.} Si el paquete inicial está completo y documentado, la especificación trazable cubre el 100\,\pct{} de los requisitos críticos identificados y vincula cada requisito con al menos una prueba física o funcional. &
+
+\textbf{Requisitos críticos cubiertos} 
+
+\textbf{Umbrales de aceptación} 
+
+cobertura del 100\,\pct{} de los requisitos críticos identificados, con trazabilidad requisito--prueba. &
+Parámetros del caso contenidos en el paquete: geometría, materiales, $\kx$, fuentes y contornos. Controles: norma, sistema de unidades, alcance y exclusiones. \\
+
+\midrule
+\textbf{F2 / OE2. Construcción y verificación} &
+\textbf{VI2=$\{\mathrm{VD1},R_2\}$. Expediente de construcción y verificación.} Hereda VD1 y agrega referencias. &
+VD1 trazable aceptada más $R_2$ analítico/manufacturado; FEM convergente; publicado; o mixto (29 casos auditados y 18 arquitecturas, 10 candidatas principales). &
+\textbf{VD2. Artefacto verificado y expediente de aceptación:} versión, pruebas, métricas y dominio. Estados: rechazado; aceptado con restricciones; aceptado en el dominio. &
+\textbf{HE2.} Si la especificación es trazable y las referencias son válidas, el artefacto alcanza F2 cuando $E_T<\SI{0.10}{\kelvin}$, el NRMSE es menor que 0,50\,\pct{} y el desequilibrio no supera 1,0\,\pct{} en cada una de cinco semillas (meta estricta: $E_T<\SI{0.05}{\kelvin}$, NRMSE $<0{,}25\,\pct{}$, $\varepsilon_E<0{,}5\,\pct{}$). &
+$E_T=|T_{\max}^{\mathrm{PINN}}-T_{\max}^{\mathrm{ref}}|$.
+
+\textbf{NRMSE}: Error medio cuadrático normalizado
+
+\textbf{Umbrales de aceptación}
+\textbf{$E_T$}: $<0{,}10$ K (estricto $<0{,}05$ K);
+
+\textbf{NRMSE}: $<0{,}50\,\pct{}$ (estricto $<0{,}25\,\pct{}$); $\varepsilon_E\leq 1{,}0\,\pct{}$ (estricto $<0{,}5\,\pct{}$); controles físicos de la Sección~\ref{subsec:protocolo-pinn}.
+ &
+Parámetros físicos coincidentes entre artefacto y referencia. Controles/metadatos: dominio, malla $P_2$ y tolerancia FEM, puntos de colocación, precisión mixta \texttt{float32} $\to$ \texttt{float64}, pesos de pérdida y semilla. \\
+
+\midrule
+\textbf{F3 / OE3. Evaluación de escenarios} &
+\textbf{VI3=$\{\mathrm{VD2},E_3\}$. Expediente de evaluación térmica.} Hereda VD2 y agrega escenarios. &
+VD2 aceptada o aceptada con restricciones compatibles más $E_3$ base; estratificado; localizado; o mejorado. &
+\textbf{VD3. Expediente de evidencia térmica:} mapas, diferencias y límites. Estados: inconcluso; sin efecto relevante; efecto relevante no crítico; condición crítica. &
+\textbf{HE3.} Ante pérdidas iguales, una región de baja $k$ cercana eleva $\Tmax$ y un relleno de alta $k$ reduce el valor máximo. El estudio contrasta sentido y relevancia; también admite casos sin efecto o inconclusos. &
+$E_T$: error absoluto frente a FEM.
+
+$\Delta T_{\max}=T_{\max}^{\mathrm{het}}-T_{\max}^{\mathrm{hom}}$: efecto físico.
+
+\textbf{NRMSE}: Error medio cuadrático normalizado
+
+\textbf{Umbrales de aceptación}
+\textbf{$E_T$}: menor que 0,25 K;
+
+\textbf{NRMSE}: menor que 1,5\,\pct{} y $\varepsilon_E\leq 1{,}0\,\pct{}$ por semilla. Relevancia: $\delta_T=\SI{1}{\kelvin}$ y envolventes de la Sección~\ref{subsec:relevancia-decision}.
+ &
+Factores físicos del escenario: patrón homogéneo, inclusión rectangular de baja o alta $k$ y estrato horizontal; $C_k=k_h/k_{\mathrm{nativo}}\in\{0{,}25;0{,}5;2;4\}$; $w/D\in\{2;4\}$; $d_h/D\in\{0{,}5;2\}$; y $f_h$ calculada por área. Diseño: 12 escenarios por disposición C0/C1, 24 escenarios heterogéneos o de control en total. Distintos de las VI discretas de DSR. Controles: corriente o pérdidas, profundidad, disposición, $T_{\mathrm{amb}}$, dominio, contornos y configuración aceptada. \\
+
+\midrule
+\textbf{F4 / OE4. Comparación de ampacidad} &
+\textbf{VI4=$\{\mathrm{VD3},C_4\}$. Expediente de comparación de ampacidad.} Hereda VD3 y agrega representaciones pareadas. &
+VD3 con estado documentado más $C_4$: heterogénea 2D frente a comparadores homogéneos sobre región física de zanja. &
+\textbf{VD4. Expediente comparativo de ampacidad:} resultados, márgenes y casos críticos. Estados: sin discrepancia relevante; reducción; aumento; inconcluso/fuera del dominio. &
+\textbf{HE4.} El promedio aritmético por área sobre la zanja sobreestima $\Imax$ ante una zona localizada de baja $k$, mientras la cota armónica o normativa acota signo y magnitud. Las envolventes aceptan, rechazan o dejan inconclusa esta hipótesis. &
+\textbf{Ampacidad $I_{\max}$ (Amperios); }
+
+\textbf{$\Delta I$ (\pct{})}: cambio de ampacidad; error frente a FEM menor que 1,0\,\pct{} por semilla. Relevancia: $\delta_I=2\,\pct{}$ y envolventes de cinco semillas.
+
+\textbf{margen respecto de la temperatura límite (K).} &
+Parámetros físicos heredados mediante VD3. Controles: $k_{eq}$ aritmético, armónico e IEC 60287 sobre $\Omega_{\mathrm{zanja}}$ (Sección~\ref{subsec:homogenizacion}), $T_{\mathrm{lim}}$, misma ley $R(T)$, geometría y contornos; bisección, modo inverso conjunto $(\theta,I)$ o sustituto paramétrico $T(x,y;I)$ (Sección~\ref{subsec:busqueda-ampacidad}). \\
+
+\end{longtable}
+
+\end{landscape}
+
+\section{CATÁLOGO Y TRAZABILIDAD DE LOS 29 CASOS DE ESTUDIO}
+\label{sec:anexo-catalogo-29}
+
+La Tabla~\ref{tab:anexo-catalogo-29} presenta el catálogo completo de los 29 casos auditados en \texttt{PINN\_V4}, indicando su grupo metodológico, configuración física, fuente primaria de referencia y temperatura máxima convergente en FEM~$P_2$ (Etapa~0).
+
+\begingroup\scriptsize\setlength{\tabcolsep}{3pt}
+\begin{longtable}{r L{3.6cm} C{0.8cm} L{4.2cm} L{3.0cm} r}
+\caption[Catálogo trazable de los 29 casos de estudio]{Catálogo completo y trazabilidad bibliográfica de los 29 casos de estudio verificados en Etapa~0. Fuente: Elaboración propia a partir de \texttt{docs/trazabilidad\_29\_casos\_estudio.md}.}\label{tab:anexo-catalogo-29}\\
+\toprule
+\textbf{\#} & \textbf{ID del caso} & \textbf{Grp.} & \textbf{Descripción física} & \textbf{Fuente primaria} & \textbf{$\Tmax$ FEM~$P_2$} \\
+\midrule\endfirsthead
+\toprule
+\textbf{\#} & \textbf{ID del caso} & \textbf{Grp.} & \textbf{Descripción física} & \textbf{Fuente primaria} & \textbf{$\Tmax$ FEM~$P_2$} \\
+\midrule\endhead
+\bottomrule\endfoot
+1 & \texttt{annulus} & A & Corona cilíndrica exacta & CIGRÉ TB 963 (2025) & 49,579\;$^\circ$C (L2) \\
+2 & \texttt{mms\_constant} & A & MMS $k=1{,}0$ constante & Carslaw \& Jaeger (1959) & 49,996\;$^\circ$C (L1) \\
+3 & \texttt{mms\_sine} & A & MMS Poisson senoidal & Kakaç et al. (2018) & 49,996\;$^\circ$C (L1) \\
+4 & \texttt{mms\_variable} & A & MMS $k(x)=1+x$ gradual & Kakaç et al. (2018) & 49,996\;$^\circ$C (L1) \\
+5 & \texttt{mms\_smooth\_2d} & A & MMS $k(x,y)$ periódico 2D & Patankar (1980) & 49,996\;$^\circ$C (L1) \\
+6 & \texttt{mms\_high\_contrast} & A & MMS exponencial $10\times$ & Wang et al. (2008) & 49,996\;$^\circ$C (L1) \\
+7 & \texttt{mms\_interface} & A & MMS interfaz vertical $4\times$ & Hu et al. (2022) & 32,500\;$^\circ$C (L2) \\
+8 & \texttt{mms\_layered\_y} & A & MMS estratos horizontales $4\times$ & Carslaw \& Jaeger (1959) & 32,500\;$^\circ$C (L3) \\
+9 & \texttt{mms\_robin} & A & MMS contorno Robin superior & Hahn \& Özışık (2012) & 35,000\;$^\circ$C (L1) \\
+10 & \texttt{cable\_disk} & B & Conductor disco en suelo $2\times 2$ m & Neher \& McGrath (1957) & 138,972\;$^\circ$C (L5) \\
+11 & \texttt{two\_layer\_slab} & B & Losa bicapa + disco + Robin & Kakaç et al. (2018) & 99,105\;$^\circ$C (L4) \\
+12 & \texttt{tabla\_heterogenea\_demo} & B & Tablas 1D/2D + \texttt{piecewise} & Oladunjoye et al. (2012) & 62,906\;$^\circ$C (L3) \\
+13 & \texttt{aras\_single} & C & Cable 154 kV único & Aras et al. (2005) & 63,084\;$^\circ$C (L4) \\
+14 & \texttt{aras\_flat} & C & 3 cables 154 kV planos & Aras et al. (2005) & 50,042\;$^\circ$C (L3) \\
+15 & \texttt{kim\_2024\_thermal\_original} & D & Zanja 6 cables dominio $91\times 45{,}5$ m & Kim et al. (2025) & 56,453\;$^\circ$C (L1) \\
+16 & \texttt{kim\_sand} & D & Zanja 6 cables en arena ($8\times 4$ m) & Kim et al. (2025) & 49,738\;$^\circ$C (L1) \\
+17 & \texttt{kim\_pac} & D & Zanja 6 cables + relleno PAC & Kim et al. (2025) & 47,811\;$^\circ$C (L1) \\
+18 & \texttt{kim\_layered} & D & Zanja 6 cables + 3 estratos + PAC & Kim et al. (2025) & 46,473\;$^\circ$C (L1) \\
+19 & \texttt{kim\_v5\_summer} & D & Zanja 6 cables escenario julio Robin & Kim et al. (2025) & 49,189\;$^\circ$C (L1) \\
+20 & \texttt{xlpe\_single} & E & XLPE MV base suelo homogéneo & IEC 60502-2 / IEC 60287 & 36,854\;$^\circ$C (L3) \\
+21 & \texttt{xlpe\_discrete\_layers} & E & XLPE + 2 estratos discretos & Al-Dulaimi et al. (2024) & 37,373\;$^\circ$C (L3) \\
+22 & \texttt{xlpe\_backfill} & E & XLPE + relleno térmico $k_p=2{,}0$ & Ocłoń et al. (2015) & 33,513\;$^\circ$C (L2) \\
+23 & \texttt{xlpe\_dry\_near} & E & XLPE + zona seca cercana $k_p=0{,}5$ & Khumalo et al. (2025) & 42,872\;$^\circ$C (L3) \\
+24 & \texttt{xlpe\_dry\_far} & E & XLPE + zona seca desplazada & Khumalo et al. (2025) & 36,891\;$^\circ$C (L3) \\
+25 & \texttt{xlpe\_dry\_large} & E & XLPE + zona seca extensa $1\times 1$ m & Khumalo et al. (2025) & 44,856\;$^\circ$C (L3) \\
+26 & \texttt{coaxial\_bc\_dirichlet} & E & Control coaxial Dirichlet $20\;^\circ$C & Carslaw \& Jaeger (1959) & 32,135\;$^\circ$C (L2) \\
+27 & \texttt{coaxial\_robin} & E & Control coaxial Robin ($h=15$) & Hahn \& Özışık (2012) & 33,020\;$^\circ$C (L2) \\
+28 & \texttt{symmetric\_full} & E & Control simetría dominio completo & Aras et al. (2005) & 38,049\;$^\circ$C (L3) \\
+29 & \texttt{symmetric\_half} & E & Control simetría medio dominio $q_n=0$ & Aras et al. (2005) & 38,049\;$^\circ$C (L3) \\
+\end{longtable}
+\endgroup
+
+\section{TRAZABILIDAD OBJETIVO--MÉTODO--PROCEDIMIENTO--EVIDENCIA}
+\label{sec:anexo-trazabilidad}
+
+La Tabla~\ref{tab:anexo-trazabilidad} sintetiza la trazabilidad integral de la investigación, vinculando cada objetivo específico con su método DSR, procedimiento técnico ejecutado, evidencia verificable generada en \texttt{PINN\_V4} y conclusión sustentada.
+
+\begin{table}[htbp]
+\centering
+\caption[Matriz de trazabilidad objetivo--método--evidencia]{Matriz de trazabilidad entre objetivos, métodos, procedimientos, evidencia verificable y conclusiones. Fuente: Elaboración propia.}
+\label{tab:anexo-trazabilidad}
+\scriptsize
+\begin{tabularx}{\textwidth}{L{1.2cm} L{3.1cm} L{2.8cm} L{4.3cm} L{2.8cm}}
+\toprule
+\textbf{Obj.} & \textbf{Método / Etapa} & \textbf{Procedimiento} & \textbf{Evidencia verificable} & \textbf{Conclusión} \\
+\midrule
+OE1 & Contrato \texttt{pinn-v4-problem-1} y matriz req.--prueba & Procedimientos 1 y 2 & $100\,\pct{}$ de cobertura ($8/8$ req.) y $180$ pruebas \texttt{pytest} & Conclusión 2 \\
+OE2 & Etapa~0 FEM~$P_2$ ($4\times$) + embudo Etapas 1--4B & Procedimientos 2 y 3 & $29/29$ FEM convergidas; $1\,014$ corridas PINN con $0$ divergencias & Conclusión 3 \\
+OE3 & Pares controlados heterogéneo vs. $k_{eq}$ a potencia fija & Procedimiento 3 + \texttt{iec60287.py} & $\Delta\Tmax=+5{,}98\;\si{\kelvin}$ (cercana vs. lejana); $+8{,}00\;\si{\kelvin}$ extensa & Conclusión 4 \\
+OE4 & Ampacidad acoplada PINN vs. \texttt{IEC 60287} ($k_{eq}$, $k_{\mathrm{harm}}$), CYMCAP~231~kV y CAPEX+OPEX & Procedimiento 4 + \texttt{iec60287.py} & Sobreestimación $k_{eq}$ de $12{,}77\text{--}15{,}24\,\pct{}$; PINN inversa $+1{,}57\,\pct{}$; \texttt{V4} 9D $0{,}95\,\pct{}$ val ($0{,}91\,\pct{}$ en 420); $249\,927$ evals en \SI{34,81}{\second} ($15\,095\times$) & Conclusión 5 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{PROTOCOLO REPRODUCIBLE DE SOFTWARE Y CONFIGURACIONES ÓPTIMAS}
+\label{sec:anexo-protocolo}
+
+El artefacto \texttt{PINN\_V4} se distribuye como paquete Python modular (\texttt{src/pinn\_thermal/}) en el repositorio público \url{https://github.com/lkoc/tesis_MIA_2026-2_pinn}, acompañado de pruebas automatizadas (\texttt{pytest}, $180$ pruebas recolectadas en $14$ módulos, incluyendo \texttt{test\_iec60287.py} y \texttt{test\_training\_and\_audit.py}) y tres juegos de cuadernos reproducibles:
+\begin{itemize}
+  \item \textbf{Campaña experimental (\texttt{notebooks\_campaign/00\_--06\_}):} ejecuta en secuencia la independencia de malla FEM~$P_2$ (\texttt{00\_}), prueba de humo de 10 arquitecturas (\texttt{01\_}), ablación energética y selección sistemática (\texttt{02\_}), sensibilidades y campaña multicaso de 435 corridas (\texttt{03\_}), campaña adaptativa 4A y corridas largas 4B (\texttt{04\_}), clasificación consolidada (\texttt{05\_}) y comparación pareada contra la norma IEC~60287 e IEC~60502-2 (\texttt{06\_}).
+  \item \textbf{Tutoriales y casos curados (\texttt{notebooks/01\_--06\_}):} demuestra el uso modular del artefacto desde el contrato JSON (\texttt{01\_}), entrenamiento PINN/FEM (\texttt{02\_}), transferencia y continuación (\texttt{03\_}), auditoría regional en \texttt{xlpe\_discrete\_layers} (\texttt{04\_}), ampacidad inversa $(\theta,I)$ y paramétrica $T(x,y;I)$ (\texttt{04A\_}), paralelismo multicaso (\texttt{05\_}) y comparación normativa (\texttt{06\_}).
+  \item \textbf{Validación externa CYMCAP 231~kV y ablación 9D (\texttt{notebooks\_CYME/Dataset\_Ampacity\_Prediction\_Underground\_Cable\_CYMCAP/}):} evalúa los 420 casos públicos de \textcite{araujo2026cymcap} frente al método FEM~$P_2$ \texttt{L3}, la norma \texttt{IEC 60287}, \texttt{M0R-MST} y los modos paramétricos (\texttt{cymcap\_231kv\_pinn\_m0r\_vs\_fem.ipynb}), y la ablación 9D junto con la optimización CAPEX+OPEX a 25 años (\texttt{ablation\_cold9d\_vs\_warm\_vs\_noiec.ipynb} y \texttt{optimization\_capex\_opex\_231kv\_pinn\_vs\_fem.ipynb}).
+\end{itemize}
+
+Para garantizar una convergencia estable y un balance energético exacto en las corridas de precisión, se documentan las configuraciones operativas validadas: \texttt{device="cpu"}, \texttt{dtype="float32"} en la exploración con Adam/NAdam seguida de \texttt{lbfgs\_dtype="float64"} en el pulido con L-BFGS Strong Wolfe, \texttt{focus\_surfaces=False} para preservar la cuadratura uniforme del flujo de Fourier, y \texttt{ENGD} amortiguado con región de confianza cuando se activa el precondicionamiento natural.
+
+\input{capitulos/anexos/anexo_5_libreria_pinn_thermal}
+\input{capitulos/anexos/anexo_6_arquitecturas_pinn}
+\input{capitulos/anexos/anexo_7_formato_json_problema}
+\input{capitulos/anexos/anexo_8_optimizacion_capex_opex}

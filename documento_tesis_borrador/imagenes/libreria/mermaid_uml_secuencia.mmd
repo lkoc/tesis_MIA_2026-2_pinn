@@ -1,0 +1,40 @@
+%%{init: {'theme': 'base', 'themeVariables': {'fontFamily': 'Arial, sans-serif', 'fontSize': '15px', 'actorBkg': '#EBF3FA', 'actorBorder': '#4E7BA6', 'signalColor': '#2C4A66', 'noteBkgColor': '#FDF6E7', 'noteBorderColor': '#C28E2B'}}}%%
+sequenceDiagram
+    autonumber
+    actor U as Usuario / Notebook
+    participant P as ThermalProblem2D
+    participant T as PINNTrainer
+    participant O as PhysicsObjective
+    participant A as Artifact & Auditor
+    participant S as Ampacity / IEC
+
+    rect rgb(243, 245, 248)
+        Note over U,P: Preparación del Dominio (100% Libre de PyTorch)
+        U->>P: load_problem("problem.json")
+        P-->>U: Valida esquema, k>0 y cobertura 100%
+    end
+
+    rect rgb(234, 245, 238)
+        Note over U,O: ETAPA DE ENTRENAMIENTO (Offline — Física Pura w_d=0)
+        U->>T: train(prob, arch, TrainConfig)
+        T->>O: Muestrea dominio, bordes e interfaces
+        loop Fase 1: Exploración float32 (Adam / ENGD)
+            T->>O: compute_losses(model, batch)
+            O-->>T: L_total (EDP + BC + interfaz + energía)
+        end
+        loop Fase 2: Pulido float64 (L-BFGS Strong Wolfe)
+            T->>O: closure() en doble precisión
+            O-->>T: Gradientes exactos y actualización de θ
+        end
+        T->>A: Persiste pesos congelados θ* (model.pt)
+    end
+
+    rect rgb(235, 243, 250)
+        Note over U,S: ETAPA DE INFERENCIA Y AUDITORÍA (Online — Pesos θ* Congelados)
+        U->>A: SolutionArtifact.load() + predict(xy)
+        A-->>U: Campo T(x,y), balance ε_E y métricas FEM
+        opt Consulta de Ampacidad y Contraste IEC
+            U->>S: Paramétrica T(x,y,I) [11,09 ms] / compare_iec()
+            S-->>U: I_max [A], T_max [°C] y tabla IEC 60287/60502
+        end
+    end

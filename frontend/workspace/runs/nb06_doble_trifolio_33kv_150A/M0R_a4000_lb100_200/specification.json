@@ -1,0 +1,669 @@
+{
+  "compatibility_profile": {
+    "activation": "tanh",
+    "architecture": "M0R",
+    "depth": 3,
+    "domain_shape": "rectangle",
+    "exact_boundary": false,
+    "exact_constraints": false,
+    "formulation": "strong",
+    "input_normalization": "region_coordinates",
+    "mixed": false,
+    "model_kind": "global_region_scaled",
+    "partition": "global",
+    "region_kinds": {
+      "cable_0_layer_0": "conductor",
+      "cable_0_layer_1": "material",
+      "cable_0_layer_2": "material",
+      "cable_0_layer_3": "material",
+      "cable_1_layer_0": "conductor",
+      "cable_1_layer_1": "material",
+      "cable_1_layer_2": "material",
+      "cable_1_layer_3": "material",
+      "cable_2_layer_0": "conductor",
+      "cable_2_layer_1": "material",
+      "cable_2_layer_2": "material",
+      "cable_2_layer_3": "material",
+      "cable_3_layer_0": "conductor",
+      "cable_3_layer_1": "material",
+      "cable_3_layer_2": "material",
+      "cable_3_layer_3": "material",
+      "cable_4_layer_0": "conductor",
+      "cable_4_layer_1": "material",
+      "cable_4_layer_2": "material",
+      "cable_4_layer_3": "material",
+      "cable_5_layer_0": "conductor",
+      "cable_5_layer_1": "material",
+      "cable_5_layer_2": "material",
+      "cable_5_layer_3": "material",
+      "refill_alta_k": "soil",
+      "relleno_zanja": "soil",
+      "suelo_nativo": "soil"
+    },
+    "region_names": [
+      "suelo_nativo",
+      "relleno_zanja",
+      "refill_alta_k",
+      "cable_0_layer_0",
+      "cable_0_layer_1",
+      "cable_0_layer_2",
+      "cable_0_layer_3",
+      "cable_1_layer_0",
+      "cable_1_layer_1",
+      "cable_1_layer_2",
+      "cable_1_layer_3",
+      "cable_2_layer_0",
+      "cable_2_layer_1",
+      "cable_2_layer_2",
+      "cable_2_layer_3",
+      "cable_3_layer_0",
+      "cable_3_layer_1",
+      "cable_3_layer_2",
+      "cable_3_layer_3",
+      "cable_4_layer_0",
+      "cable_4_layer_1",
+      "cable_4_layer_2",
+      "cable_4_layer_3",
+      "cable_5_layer_0",
+      "cable_5_layer_1",
+      "cable_5_layer_2",
+      "cable_5_layer_3"
+    ],
+    "subnets": {
+      "global": {
+        "in_features": 38,
+        "out_features": 27,
+        "shape_signature": [
+          [
+            38,
+            48
+          ],
+          [
+            48,
+            48
+          ],
+          [
+            48,
+            48
+          ],
+          [
+            48,
+            27
+          ]
+        ]
+      }
+    },
+    "width": 48
+  },
+  "config": {
+    "accuracy_stop": null,
+    "activation": "tanh",
+    "adam_early_switch": false,
+    "adam_steps": 4000,
+    "architecture": "M0R",
+    "area_quadrature": true,
+    "attention": null,
+    "base_architecture": "M0R",
+    "chain_from": null,
+    "chain_mode": "residual",
+    "compile_model": "auto",
+    "corner_attenuation_beta": 0.0,
+    "depth": 3,
+    "device": "cpu",
+    "divergence_stop": {
+      "lbfgs_stagnation_checks": 50
+    },
+    "dtn_farfield_sides": [],
+    "dtype": "float32",
+    "engd_damping": 0.01,
+    "engd_preconditioner": false,
+    "engd_probe_points": 16,
+    "engd_update_every": 25,
+    "exact_energy": true,
+    "fbpinn_grid_nx": 2,
+    "fbpinn_grid_ny": 2,
+    "fbpinn_overlap": 0.25,
+    "fbpinn_trench_zoom": false,
+    "final_dtype": "float64",
+    "first_order_optimizer": "NAdam",
+    "focus_criterion": "residual",
+    "focus_surfaces": false,
+    "focused": false,
+    "freeze_chain_source": true,
+    "full_audit": true,
+    "init_seed": 11,
+    "initializer": null,
+    "initializer_settings": {},
+    "input_normalization": "region_coordinates",
+    "intra_case_workers": "auto",
+    "lbfgs_dtype": "float64",
+    "lbfgs_iterations": 15,
+    "lbfgs_log_every": 10,
+    "lbfgs_steps": 200,
+    "log_every": 50,
+    "lr": 0.002,
+    "lr_scheduler": "cosine",
+    "multigrid_2level": false,
+    "multigrid_coarse_depth": null,
+    "multigrid_coarse_fraction": 0.25,
+    "multigrid_coarse_width": null,
+    "point_schedule_stages": 0,
+    "point_schedule_start": 0.5,
+    "points": {
+      "n_boundary": 320,
+      "n_face": 256,
+      "n_interior": 1024,
+      "n_layer": 256
+    },
+    "resample_every": 250,
+    "resume_from": "C:\\usr\\ths_mia_fiis\\tesis_MIA_2026-2_pinn\\frontend\\workspace\\runs\\nb06_doble_trifolio_33kv_150A\\M0R_a4000_lb100_100",
+    "sampling": "mixed",
+    "sampling_seed": 101,
+    "soil_envelope_gain": 1.0,
+    "study": null,
+    "trace_parameterization": "standard",
+    "transfer_mode": "auto",
+    "transfer_steps": 150,
+    "use_cuda_streams": true,
+    "validation_every": 250,
+    "warm_start_from": null,
+    "weight_decay": 0.0,
+    "weights": {
+      "constitutive": 15.0,
+      "dirichlet": 250.0,
+      "energy": 100.0,
+      "interface_flux": 250.0,
+      "interface_temperature": 500.0,
+      "neumann": 10.0,
+      "pde": 1.0,
+      "robin": 10.0
+    },
+    "width": 48
+  },
+  "flux_convention": "q = -k * grad(T); normal exterior",
+  "format": "pinn-v4-artifact-1",
+  "physics_sha256": "5c90cd9d75e84518a72ce4c362f95d0d67e25009abb68dbc8c8283e3cdf04fbd",
+  "problem": {
+    "boundaries": {
+      "bottom": {
+        "type": "dirichlet",
+        "value": 20.0
+      },
+      "left": {
+        "type": "dirichlet",
+        "value": 20.0
+      },
+      "right": {
+        "type": "dirichlet",
+        "value": 20.0
+      },
+      "top": {
+        "type": "dirichlet",
+        "value": 20.0
+      }
+    },
+    "domain": {
+      "bounds": [
+        -4.0,
+        4.0,
+        -4.0,
+        0.0
+      ],
+      "shape": "rectangle"
+    },
+    "family": "cable",
+    "id": "doble_trifolio_al150_33kv",
+    "metadata": {
+      "electrical": {
+        "R20_ohm_m": 0.000206,
+        "alpha_1_K": 0.00403,
+        "current_A": 150.0,
+        "material": "Al",
+        "power_W_m": 4.635,
+        "section_mm2": 150,
+        "voltage_kV": 33.0
+      }
+    },
+    "reference": {},
+    "regions": [
+      {
+        "conductivity": 0.5,
+        "id": "suelo_nativo",
+        "kind": "soil",
+        "priority": 0,
+        "shape": {
+          "bounds": [
+            -4.0,
+            4.0,
+            -4.0,
+            0.0
+          ],
+          "type": "rectangle"
+        },
+        "source": 0.0
+      },
+      {
+        "conductivity": 1.0,
+        "id": "relleno_zanja",
+        "kind": "soil",
+        "priority": 1,
+        "shape": {
+          "bounds": [
+            -0.75,
+            0.75,
+            -1.25,
+            0.0
+          ],
+          "type": "rectangle"
+        },
+        "source": 0.0
+      },
+      {
+        "conductivity": 2.0,
+        "id": "refill_alta_k",
+        "kind": "soil",
+        "priority": 2,
+        "shape": {
+          "bounds": [
+            -0.341,
+            0.341,
+            -1.0821,
+            -0.7058
+          ],
+          "type": "rectangle"
+        },
+        "source": 0.0
+      },
+      {
+        "conductivity": 237.0,
+        "id": "cable_0_layer_0",
+        "kind": "conductor",
+        "priority": 3,
+        "shape": {
+          "center": [
+            -0.171,
+            -0.912124
+          ],
+          "radius_m": 0.00691,
+          "type": "disk"
+        },
+        "source": 30898.953517770748
+      },
+      {
+        "conductivity": 0.286,
+        "id": "cable_0_layer_1",
+        "kind": "material",
+        "priority": 4,
+        "shape": {
+          "center": [
+            -0.171,
+            -0.912124
+          ],
+          "inner_radius_m": 0.00691,
+          "outer_radius_m": 0.01651,
+          "type": "annulus"
+        },
+        "source": 0.0
+      },
+      {
+        "conductivity": 380.0,
+        "id": "cable_0_layer_2",
+        "kind": "material",
+        "priority": 5,
+        "shape": {
+          "center": [
+            -0.171,
+            -0.912124
+          ],
+          "inner_radius_m": 0.01651,
+          "outer_radius_m": 0.01751,
+          "type": "annulus"
+        },
+        "source": 0.0
+      },
+      {
+        "conductivity": 0.45,
+        "id": "cable_0_layer_3",
+        "kind": "material",
+        "priority": 6,
+        "shape": {
+          "center": [
+            -0.171,
+            -0.912124
+          ],
+          "inner_radius_m": 0.01751,
+          "outer_radius_m": 0.02,
+          "type": "annulus"
+        },
+        "source": 0.0
+      },
+      {
+        "conductivity": 237.0,
+        "id": "cable_1_layer_0",
+        "kind": "conductor",
+        "priority": 7,
+        "shape": {
+          "center": [
+            -0.129,
+            -0.912124
+          ],
+          "radius_m": 0.00691,
+          "type": "disk"
+        },
+        "source": 30898.953517770748
+      },
+      {
+        "conductivity": 0.286,
+        "id": "cable_1_layer_1",
+        "kind": "material",
+        "priority": 8,
+        "shape": {
+          "center": [
+            -0.129,
+            -0.912124
+          ],
+          "inner_radius_m": 0.00691,
+          "outer_radius_m": 0.01651,
+          "type": "annulus"
+        },
+        "source": 0.0
+      },
+      {
+        "conductivity": 380.0,
+        "id": "cable_1_layer_2",
+        "kind": "material",
+        "priority": 9,
+        "shape": {
+          "center": [
+            -0.129,
+            -0.912124
+          ],
+          "inner_radius_m": 0.01651,
+          "outer_radius_m": 0.01751,
+          "type": "annulus"
+        },
+        "source": 0.0
+      },
+      {
+        "conductivity": 0.45,
+        "id": "cable_1_layer_3",
+        "kind": "material",
+        "priority": 10,
+        "shape": {
+          "center": [
+            -0.129,
+            -0.912124
+          ],
+          "inner_radius_m": 0.01751,
+          "outer_radius_m": 0.02,
+          "type": "annulus"
+        },
+        "source": 0.0
+      },
+      {
+        "conductivity": 237.0,
+        "id": "cable_2_layer_0",
+        "kind": "conductor",
+        "priority": 11,
+        "shape": {
+          "center": [
+            -0.15,
+            -0.875751
+          ],
+          "radius_m": 0.00691,
+          "type": "disk"
+        },
+        "source": 30898.953517770748
+      },
+      {
+        "conductivity": 0.286,
+        "id": "cable_2_layer_1",
+        "kind": "material",
+        "priority": 12,
+        "shape": {
+          "center": [
+            -0.15,
+            -0.875751
+          ],
+          "inner_radius_m": 0.00691,
+          "outer_radius_m": 0.01651,
+          "type": "annulus"
+        },
+        "source": 0.0
+      },
+      {
+        "conductivity": 380.0,
+        "id": "cable_2_layer_2",
+        "kind": "material",
+        "priority": 13,
+        "shape": {
+          "center": [
+            -0.15,
+            -0.875751
+          ],
+          "inner_radius_m": 0.01651,
+          "outer_radius_m": 0.01751,
+          "type": "annulus"
+        },
+        "source": 0.0
+      },
+      {
+        "conductivity": 0.45,
+        "id": "cable_2_layer_3",
+        "kind": "material",
+        "priority": 14,
+        "shape": {
+          "center": [
+            -0.15,
+            -0.875751
+          ],
+          "inner_radius_m": 0.01751,
+          "outer_radius_m": 0.02,
+          "type": "annulus"
+        },
+        "source": 0.0
+      },
+      {
+        "conductivity": 237.0,
+        "id": "cable_3_layer_0",
+        "kind": "conductor",
+        "priority": 15,
+        "shape": {
+          "center": [
+            0.129,
+            -0.912124
+          ],
+          "radius_m": 0.00691,
+          "type": "disk"
+        },
+        "source": 30898.953517770748
+      },
+      {
+        "conductivity": 0.286,
+        "id": "cable_3_layer_1",
+        "kind": "material",
+        "priority": 16,
+        "shape": {
+          "center": [
+            0.129,
+            -0.912124
+          ],
+          "inner_radius_m": 0.00691,
+          "outer_radius_m": 0.01651,
+          "type": "annulus"
+        },
+        "source": 0.0
+      },
+      {
+        "conductivity": 380.0,
+        "id": "cable_3_layer_2",
+        "kind": "material",
+        "priority": 17,
+        "shape": {
+          "center": [
+            0.129,
+            -0.912124
+          ],
+          "inner_radius_m": 0.01651,
+          "outer_radius_m": 0.01751,
+          "type": "annulus"
+        },
+        "source": 0.0
+      },
+      {
+        "conductivity": 0.45,
+        "id": "cable_3_layer_3",
+        "kind": "material",
+        "priority": 18,
+        "shape": {
+          "center": [
+            0.129,
+            -0.912124
+          ],
+          "inner_radius_m": 0.01751,
+          "outer_radius_m": 0.02,
+          "type": "annulus"
+        },
+        "source": 0.0
+      },
+      {
+        "conductivity": 237.0,
+        "id": "cable_4_layer_0",
+        "kind": "conductor",
+        "priority": 19,
+        "shape": {
+          "center": [
+            0.171,
+            -0.912124
+          ],
+          "radius_m": 0.00691,
+          "type": "disk"
+        },
+        "source": 30898.953517770748
+      },
+      {
+        "conductivity": 0.286,
+        "id": "cable_4_layer_1",
+        "kind": "material",
+        "priority": 20,
+        "shape": {
+          "center": [
+            0.171,
+            -0.912124
+          ],
+          "inner_radius_m": 0.00691,
+          "outer_radius_m": 0.01651,
+          "type": "annulus"
+        },
+        "source": 0.0
+      },
+      {
+        "conductivity": 380.0,
+        "id": "cable_4_layer_2",
+        "kind": "material",
+        "priority": 21,
+        "shape": {
+          "center": [
+            0.171,
+            -0.912124
+          ],
+          "inner_radius_m": 0.01651,
+          "outer_radius_m": 0.01751,
+          "type": "annulus"
+        },
+        "source": 0.0
+      },
+      {
+        "conductivity": 0.45,
+        "id": "cable_4_layer_3",
+        "kind": "material",
+        "priority": 22,
+        "shape": {
+          "center": [
+            0.171,
+            -0.912124
+          ],
+          "inner_radius_m": 0.01751,
+          "outer_radius_m": 0.02,
+          "type": "annulus"
+        },
+        "source": 0.0
+      },
+      {
+        "conductivity": 237.0,
+        "id": "cable_5_layer_0",
+        "kind": "conductor",
+        "priority": 23,
+        "shape": {
+          "center": [
+            0.15,
+            -0.875751
+          ],
+          "radius_m": 0.00691,
+          "type": "disk"
+        },
+        "source": 30898.953517770748
+      },
+      {
+        "conductivity": 0.286,
+        "id": "cable_5_layer_1",
+        "kind": "material",
+        "priority": 24,
+        "shape": {
+          "center": [
+            0.15,
+            -0.875751
+          ],
+          "inner_radius_m": 0.00691,
+          "outer_radius_m": 0.01651,
+          "type": "annulus"
+        },
+        "source": 0.0
+      },
+      {
+        "conductivity": 380.0,
+        "id": "cable_5_layer_2",
+        "kind": "material",
+        "priority": 25,
+        "shape": {
+          "center": [
+            0.15,
+            -0.875751
+          ],
+          "inner_radius_m": 0.01651,
+          "outer_radius_m": 0.01751,
+          "type": "annulus"
+        },
+        "source": 0.0
+      },
+      {
+        "conductivity": 0.45,
+        "id": "cable_5_layer_3",
+        "kind": "material",
+        "priority": 26,
+        "shape": {
+          "center": [
+            0.15,
+            -0.875751
+          ],
+          "inner_radius_m": 0.01751,
+          "outer_radius_m": 0.02,
+          "type": "annulus"
+        },
+        "source": 0.0
+      }
+    ],
+    "schema": "pinn-v4-problem-1",
+    "temperature_scale_K": 16.0,
+    "title": "Doble trifolio Al 150 mm2 33 kV con refill 15 cm y zanja 1.5 m"
+  },
+  "runtime": {
+    "torch": "2.9.0+xpu"
+  },
+  "schema_version": 4,
+  "seeds": {
+    "init": 11,
+    "sampling": 101,
+    "validation": 1000104
+  }
+}
