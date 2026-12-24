@@ -1,0 +1,270 @@
+\chapter{OBJETIVOS DE LA INVESTIGACIÓN}
+\thispagestyle{empty}
+
+
+En este capítulo se desarrollan objetivos, hipótesis y dimensiones operativas a partir del problema formulado. 
+
+
+\section{OBJETIVO GENERAL}
+
+
+Diseñar y evaluar un artefacto computacional basado en una red neuronal informada por física (PINN) que represente el arreglo de cables--entorno térmico, estime el campo de temperatura $T(x,y)$, la temperatura máxima $\Tmax$ y la ampacidad $\Imax$, que cuantifique el efecto de la heterogeneidad térmica espacial y documente su exactitud, su consistencia física y su robustez. La reproducibilidad se sustenta en un repositorio público con el código fuente, los datos empleados y sus fuentes, de modo que cada resultado pueda reconstruirse.
+
+
+\section{OBJETIVOS ESPECÍFICOS}
+
+Los objetivos específicos siguen una secuencia de construcción y evaluación: (i) la especificación del objeto y del artefacto sustenta su construcción y verificación; (ii) el artefacto verificado permite evaluar los escenarios térmicos; y (iii) el expediente de evidencia térmica permite comparar la ampacidad. La Figura~\ref{fig:articulacion-objetivos-especificos} representa esta relación. Cada producto intermedio tiene doble papel: es la Variable Dependiente (VD) del bloque que lo genera y la entrada heredada de la Variable Independiente (VI) del bloque siguiente. 
+
+\begin{enumerate}[label=\textbf{OE\arabic*.}]
+\item Elaborar una especificación trazable de las entradas físicas, los requisitos funcionales y los criterios de calidad del artefacto para representar el arreglo de cables--entorno térmico, incluyendo dominios multicapa, fuentes térmicas, condiciones de contorno, interfaces y conductividad térmica espacialmente variable $\kx$.
+
+\textbf{Indicador:} cobertura del 100\,\pct{} de los requisitos críticos identificados y trazabilidad requisito--prueba.
+
+\item Construir y verificar el artefacto a partir de la especificación trazable y de un conjunto de soluciones analíticas o manufacturadas, benchmarks FEM con convergencia y casos publicados, clasificando su estado de aceptación según la exactitud, la consistencia física y la robustez entre ejecuciones.
+
+\textbf{Indicador:} requisito mínimo de aceptación $E_T<\SI{0.10}{\kelvin}$, NRMSE menor que 0,50\,\pct{} y desequilibrio energético $\leq 1{,}0\,\pct{}$, y meta estricta de campaña ($E_T<\SI{0.05}{\kelvin}$, NRMSE menor que 0,25\,\pct{} y desequilibrio $<0{,}5\,\pct{}$) por semilla de confirmación, donde $E_T=|T_{\max}^{\mathrm{PINN}}-T_{\max}^{\mathrm{ref}}|$ y NRMSE es el error cuadrático medio normalizado del campo.
+
+\item Aplicar el artefacto verificado a un catálogo de escenarios controlados por contraste de parámetros, patrón de ubicación, extensión y proximidad de heterogeneidades del suelo nativo y de los suelos de relleno, y consolidar un expediente de evidencia con los cambios en $\Tmax$, el campo de temperatura $T(x,y)$, la localización del punto caliente y el efecto pareado $\Delta T_{\max}$ frente a la referencia de entorno heterogéneo entrenado.
+
+\textbf{Indicador:} requisito mínimo de aceptación $E_T<\SI{0.25}{\kelvin}$, NRMSE menor que 1,5\,\pct{} y desequilibrio $\leq 1{,}0\,\pct{}$ por semilla, asegurando detectabilidad frente a $\delta_T=\SI{1}{\kelvin}$.
+
+\item Usar el expediente de evidencia térmica y un catálogo de representaciones pareadas para elaborar un expediente comparativo de ampacidad entre la representación 2D heterogénea y las representaciones homogéneas, e identificar las condiciones que generan mayor discrepancia.
+
+\textbf{Indicador:} error relativo de $I_{\max}$ menor que 1\,\pct{} por semilla, $\Delta I$ y efecto mínimo de 2\,\pct{}.
+\end{enumerate}
+
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[
+ objetivo/.style={draw,rounded corners=3pt,minimum height=1.7cm,text width=2.95cm,align=center,font=\small},
+ flujo/.style={-{Stealth[length=3mm]},thick}]
+\node[objetivo,fill=lightgray] (oe1) {\textbf{OE1}\\Especificar entradas y criterios};
+\node[objetivo,fill=lightblue,right=0.45cm of oe1] (oe2) {\textbf{OE2}\\Construir y verificar};
+\node[objetivo,fill=green!10,right=0.45cm of oe2] (oe3) {\textbf{OE3}\\Evaluar escenarios};
+\node[objetivo,fill=yellow!15,right=0.45cm of oe3] (oe4) {\textbf{OE4}\\Comparar ampacidad};
+\draw[flujo] (oe1) -- node[font=\scriptsize,fill=white] {VD1} (oe2);
+\draw[flujo] (oe2) -- node[font=\scriptsize,fill=white] {VD2} (oe3);
+\draw[flujo] (oe3) -- node[font=\scriptsize,fill=white] {VD3} (oe4);
+\node[objetivo,fill=red!8,below=0.8cm of oe4] (vd4) {\textbf{VD4}\\Expediente comparativo};
+\draw[flujo] (oe4) -- (vd4);
+\end{tikzpicture}
+\caption[Articulación secuencial de los objetivos específicos]{Articulación secuencial de los objetivos específicos. Fuente: Elaboración propia.}
+\label{fig:articulacion-objetivos-especificos}
+\end{figure}
+
+
+\section{HIPÓTESIS}
+
+
+\subsection{HIPÓTESIS GENERAL}
+
+
+La incorporación explícita de la conductividad térmica espacialmente variable $\kx$ en un artefacto PINN 2D permite reproducir referencias verificadas con exactitud, consistencia física y estabilidad entre ejecuciones. Además, muestra diferencias de temperatura máxima y ampacidad frente a un entorno homogéneo equivalente cuando existen regiones de baja o alta conductividad próximas al cable. El proceso reporta, además, su trazabilidad y reproducibilidad.
+
+
+\subsection{HIPÓTESIS ESPECÍFICAS}
+
+
+Las hipótesis específicas enuncian los resultados esperados para cada objetivo específico. La Figura~\ref{fig:articulacion-hipotesis-especificas} muestra cómo se vincula cada hipótesis con sus principales indicadores de contraste.
+
+
+\begin{enumerate}[label=HE\arabic*.]
+
+
+\item La especificación trazable, elaborada a partir de un paquete
+inicial completo y documentado, cubre el 100\,\pct{} de los requisitos
+críticos identificados y vincula cada requisito con al menos una prueba
+física o funcional.
+
+
+\item El artefacto desarrollado con una especificación trazable y combinado con referencias válidas analíticas, manufacturadas, soluciones FEM convergentes o publicadas
+es aceptado dentro del dominio de verificación: $E_T<\SI{0.10}{\kelvin}$,
+el NRMSE es menor que 0,50\,\pct{} y el desequilibrio energético no supera
+1,0\,\pct{}. La meta estricta de campaña es
+$E_T<\SI{0.05}{\kelvin}$, NRMSE $<0{,}25\,\pct{}$ y
+desequilibrio $<0{,}5\,\pct{}$.
+
+
+\item El artefacto verificado, aplicado a los distintos tipos de escenario térmico, permite clasificar el efecto térmico. A igualdad de pérdidas, geometría y condiciones de contorno, una zona próxima al cable con menor conductividad térmica $k$ eleva $T_{\max}$ del conductor, mientras que un relleno de mayor conductividad térmica la reduce. El estudio determina el sentido y la relevancia de estos
+efectos mediante el umbral
+$\delta_T=\SI{1}{\kelvin}$, con un error numérico
+$E_T<\SI{0.25}{\kelvin}$; se admiten resultados sin efecto relevante o inconclusos.
+
+
+\item El promedio aritmético por área de la región 2D de zanja con una
+zona localizada de baja $k$, como comparador principal (Sección~\ref{subsec:homogenizacion}), sobreestima $I_{\max}$ respecto del
+comparador heterogéneo. El estudio compara la discrepancia
+mediante el umbral $\delta_I=2\,\pct{}$. 
+\end{enumerate}
+
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[
+ hip/.style={draw,rounded corners=3pt,minimum height=1.55cm,text width=3.15cm,align=center,font=\small},
+ indic/.style={align=center,font=\scriptsize,text width=3.15cm},
+ flujo/.style={-{Stealth[length=3mm]},thick}]
+\node[hip,fill=lightgray] (he1) {\textbf{HE1}\\Especificación trazable};
+\node[hip,fill=lightblue,right=0.55cm of he1] (he2) {\textbf{HE2}\\Artefacto aceptado};
+\node[hip,fill=green!10,right=0.55cm of he2] (he3) {\textbf{HE3}\\Efecto térmico};
+\node[hip,fill=yellow!15,right=0.55cm of he3] (he4) {\textbf{HE4}\\Efecto de ampacidad};
+\node[indic,below=0.55cm of he1] {Cobertura y trazabilidad};
+\node[indic,below=0.55cm of he2] {$E_T$, NRMSE, balance};
+\node[indic,below=0.55cm of he3] {$\Delta T_{\max}$, punto caliente};
+\node[indic,below=0.55cm of he4] {$I_{\max}$, $\Delta I$, margen};
+\draw[flujo] (he1) -- (he2);
+\draw[flujo] (he2) -- (he3);
+\draw[flujo] (he3) -- (he4);
+\end{tikzpicture}
+\caption[Articulación de hipótesis e indicadores principales]{Articulación de hipótesis e indicadores principales. Fuente: Elaboración propia.}
+\label{fig:articulacion-hipotesis-especificas}
+\end{figure}
+
+
+Se usa $\Delta T_{\max}=T_{\max}^{\mathrm{het}}-T_{\max}^{\mathrm{hom}}$ para medir el efecto físico entre escenarios, distinto de $E_T$, que es el error numérico frente a la referencia. La relevancia y la dispersión entre semillas se juzgan con las reglas de la Sección~\ref{subsec:relevancia-decision}.
+
+La incertidumbre numérica debe ser menor que el efecto analizado, en concordancia con la verificación de herramientas de ampacidad de \textcite[93--99]{cigre2025}. Cualquier modificación de los umbrales se justifica y versiona antes de la confirmación final, sin reclasificar retrospectivamente resultados, como recomiendan \textcite[350--351]{gregor2013} para contribuciones DSR.
+
+
+\section{DIMENSIONES OPERATIVAS DEL ESTUDIO}
+\label{sec:dimensiones-operativas}
+
+
+En cada etapa de la metodología DSR se transforma un paquete de entrada (VI) en un producto verificable (VD) conforme a su objetivo específico.
+
+
+\begin{table}[htbp]
+\centering
+\caption[Síntesis de entradas, estados y productos por objetivo]{Síntesis de entradas, estados y productos por objetivo. $P_1$: paquete inicial de requisitos y datos; $R_2$: conjunto de referencias de verificación (analíticas o manufacturadas, FEM convergentes o publicadas); $E_3$: catálogo de escenarios térmicos; $C_4$: catálogo de pares de representación heterogénea--homogénea para comparar la ampacidad. Fuente: Elaboración propia.}
+\label{tab:dimensiones-operativas}
+\scriptsize
+\begin{tabularx}{\textwidth}{L{1.2cm}L{3.7cm}L{3.3cm}Y}
+\toprule
+\textbf{Etapa} & \textbf{Entrada} & \textbf{Producto/estados} & \textbf{Indicadores y controles} \\
+\midrule
+OE1 & $P_1$: requisitos y datos & VD1: incompleta; pendiente; trazable aceptada & Cobertura (100\,\pct{}), trazabilidad y unidades \\
+OE2 & $\{\mathrm{VD1},R_2\}$: referencia & VD2: rechazado; restringido; aceptado & $E_T$, NRMSE, residuos, balance, semillas \\
+OE3 & $\{\mathrm{VD2},E_3\}$: escenarios & VD3: inconcluso; sin efecto; efecto relevante; crítico & $T(x,y)$, $T_{\max}$, $\Delta T_{\max}$, punto caliente \\
+OE4 & $\{\mathrm{VD3},C_4\}$: pares & VD4: sin discrepancia; reducción; aumento; inconcluso & $I_{\max}$, $\Delta I$, margen, comparadores \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+
+\subsection{VARIABLES INDEPENDIENTES DISCRETAS (ENTRADAS)}
+
+
+Cada etapa tiene una variable independiente (VI) discreta. La
+\textbf{VI1} es el paquete inicial de requisitos y datos $P_1$.
+Las demás incorporan el producto de la etapa anterior:
+\textbf{VI2} reúne VD1 y las referencias de verificación $R_2$;
+\textbf{VI3} reúne VD2 aceptada y los escenarios térmicos $E_3$;
+y \textbf{VI4} reúne VD3 concluyente y los pares de comparación
+de ampacidad $C_4$.
+
+
+Cada realización es un objeto de entrada completo. Por ejemplo,
+VI3 incluye el artefacto aceptado y un escenario con su mapa $\kx$,
+materiales, contraste, extensión y ubicación. Estos atributos
+describen el caso; no constituyen VI adicionales. Del mismo modo, las capas, neuronas, épocas, semillas y pesos de pérdida son metadatos del procedimiento numérico, no variables del estudio.
+
+
+\subsection{VARIABLES DEPENDIENTES (SALIDAS)}
+
+
+Cada objetivo específico produce una variable dependiente (VD)
+discreta: \textbf{VD1}, la especificación trazable; \textbf{VD2},
+el artefacto y su expediente de verificación; \textbf{VD3},
+el expediente de evidencia térmica; y \textbf{VD4}, el expediente
+comparativo de ampacidad. La Tabla~\ref{tab:dimensiones-operativas}
+detalla las realizaciones de las VI y los estados de las VD, que se asignan con reglas fijadas antes de la evaluación final.
+
+
+Los errores, residuos, $T(x,y)$, $\Tmax$, $\Delta\Tmax$, $\Imax$,
+$\Delta I\pct$ y el margen térmico son indicadores, no VD.
+La exactitud, la consistencia física, la robustez, la trazabilidad
+y la reproducibilidad son criterios transversales de evaluación DSR;
+no definen una quinta VD ni una quinta correspondencia
+problema--objetivo.
+
+
+\subsection{DISEÑO DISCRETO DE CASOS Y PARÁMETROS CONTROLADOS}
+
+
+La Figura~\ref{fig:modelo-conceptual} muestra la secuencia
+entrada--proceso--salida y cómo VD1--VD3 se incorporan a las entradas
+de las etapas siguientes.
+
+
+\begin{figure}[H]
+\centering
+\resizebox{0.9\textwidth}{!}{%
+\begin{tikzpicture}[
+ etapa/.style={draw,rounded corners=3pt,align=center,
+ text width=3.15cm,minimum height=1.05cm,font=\small},
+ io/.style={draw,rounded corners=3pt,align=center,
+ text width=3.15cm,minimum height=0.95cm,font=\small},
+ arr/.style={-{Stealth[length=3mm]},thick}]
+\node[io,fill=lightgray] (vi1) {\textbf{VI1}\\Paquete inicial $P_1$};
+\node[io,fill=lightblue,right=0.65cm of vi1] (vi2)
+ {\textbf{VI2}\\$\{\mathrm{VD1},R_2\}$};
+\node[io,fill=green!10,right=0.65cm of vi2] (vi3)
+ {\textbf{VI3}\\$\{\mathrm{VD2},E_3\}$};
+\node[io,fill=yellow!15,right=0.65cm of vi3] (vi4)
+ {\textbf{VI4}\\$\{\mathrm{VD3},C_4\}$};
+
+
+\node[etapa,below=0.55cm of vi1] (oe1) {\textbf{OE1}\\Especificar};
+\node[etapa,below=0.55cm of vi2] (oe2)
+ {\textbf{OE2}\\Construir y verificar};
+\node[etapa,below=0.55cm of vi3] (oe3)
+ {\textbf{OE3}\\Evaluar escenarios};
+\node[etapa,below=0.55cm of vi4] (oe4)
+ {\textbf{OE4}\\Comparar ampacidad};
+
+
+\node[io,fill=lightgray,below=0.55cm of oe1] (vd1)
+ {\textbf{VD1}\\Especificación trazable};
+\node[io,fill=lightblue,below=0.55cm of oe2] (vd2)
+ {\textbf{VD2}\\Artefacto verificado};
+\node[io,fill=green!10,below=0.55cm of oe3] (vd3)
+ {\textbf{VD3}\\Expediente térmico};
+\node[io,fill=yellow!15,below=0.55cm of oe4] (vd4)
+ {\textbf{VD4}\\Expediente de ampacidad};
+
+
+\node[io,fill=red!8,text width=14.5cm,
+ below=1.05cm of vd2,xshift=1.9cm] (p)
+ {\textbf{Parámetros y controles del caso (no son VI):}
+ $\kx$, $C_k$, $f_h$, $d_h/D$, geometría, pérdidas, contornos,
+ dominio y configuración numérica aceptada.};
+
+
+\foreach \n in {1,2,3,4}{
+ \draw[arr] (vi\n) -- (oe\n);
+ \draw[arr] (oe\n) -- (vd\n);
+}
+\draw[arr] (vd1.east) to[bend left=22]
+ node[font=\scriptsize,fill=white] {hereda} (vi2.south west);
+\draw[arr] (vd2.east) to[bend left=22]
+ node[font=\scriptsize,fill=white] {hereda} (vi3.south west);
+\draw[arr] (vd3.east) to[bend left=22]
+ node[font=\scriptsize,fill=white] {hereda} (vi4.south west);
+\end{tikzpicture}
+}%
+\caption{Modelo entrada--proceso--salida. VD1--VD3 se incorporan
+a VI2--VI4, respectivamente. Fuente: Elaboración propia.}
+\label{fig:modelo-conceptual}
+\end{figure}
+
+Las comparaciones son pareadas: se mantienen la geometría, los
+contornos, el dominio y la configuración numérica aceptada.
+Solo cambia el atributo o la representación que se contrasta.
+Para \textbf{VD3} se prescriben pérdidas iguales. Para \textbf{VD4}
+se conserva la ley de pérdidas, no su valor, porque la corriente
+y la temperatura se recalculan al determinar la ampacidad.
+La representación heterogénea 2D se compara principalmente con
+el promedio por área definido en la
+Sección~\ref{subsec:homogenizacion}; las alternativas conservadoras
+u optimistas se reservan para el análisis de sensibilidad.

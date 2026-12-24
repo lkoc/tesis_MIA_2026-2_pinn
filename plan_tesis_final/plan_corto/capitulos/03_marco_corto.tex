@@ -1,0 +1,493 @@
+% Capítulo para incluir en el documento principal.
+% Conserva el entorno formula y las columnas L e Y de la plantilla.
+% TikZ: \usetikzlibrary{positioning,arrows.meta,fit,backgrounds}
+% Glosario: enumitem. Unidades: siunitx. Bibliografía: biblatex.
+% La tabla de métodos conserva ambas etiquetas por compatibilidad.
+\chapter{MARCO TEÓRICO}
+\label{ch:marco-teorico}
+\thispagestyle{empty}
+
+La ampacidad de un cable enterrado depende de la capacidad del cable y de su entorno para disipar el calor sin superar la temperatura admisible del conductor. El capítulo parte del sistema cable--zanja, formula el problema de conducción y distingue los métodos de cálculo y sus funciones. A continuación, explica cómo una red neuronal informada por la física (PINN) aproxima el campo térmico y cómo la ciencia del diseño organiza la construcción y evaluación del artefacto. El capítulo desarrolla las bases del problema planteado en la Sección~\ref{sec:planteamiento-problema} y enlaza los antecedentes de la Sección~\ref{sec:antecedentes} con el procedimiento del Capítulo~\ref{ch:metodologia}.
+
+\section{BASES TEÓRICAS}
+\label{sec:bases-teoricas}
+
+\subsection{CABLE MULTICAPA Y ENTORNO ENTERRADO}
+\label{sec:bases-conceptuales}
+
+El problema térmico abarca dos escalas: la estructura multicapa del cable XLPE (Figura~\ref{fig:cable-multicapa}) y el entorno enterrado, que comprende el lecho de asiento, el relleno, el suelo nativo y la profundidad de instalación (Figura~\ref{fig:zanja-cable}). En el cable, el conductor, el aislamiento XLPE, las pantallas y la cubierta cumplen funciones distintas y contribuyen, según la capa, a la generación o a la resistencia al paso del calor. En la zanja, la posición de cada material condiciona el camino de disipación. Ambas escalas deben conservarse al representar la transferencia de calor desde el conductor hasta el terreno circundante \parencites{neher1957}{anders2005}{enescu2021}{kim2025}.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[height=0.27\textheight,keepaspectratio]{kim2025_cable_xsection}
+\caption[Estructura multicapa de un cable XLPE]{Estructura multicapa de un cable XLPE usado como referencia del objeto de estudio. Fuente: \textcite[fig.~2]{kim2025}.}
+\label{fig:cable-multicapa}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.9\textwidth,height=6.8cm,keepaspectratio]{enescu_trench_xsection_es}
+\caption[Zanja y entorno térmico del cable enterrado]{Zanja y entorno térmico del cable enterrado: suelo de relleno, suelo nativo, profundidad de instalación y capas principales del cable. Fuente: \textcite[fig.~1]{enescu2021}.}
+\label{fig:zanja-cable}
+\end{figure}
+
+\subsubsection{CONDUCTIVIDAD Y HETEROGENEIDAD}
+\label{subsec:conductividad-heterogeneidad}
+
+La humedad, la densidad, la composición y la estratificación del suelo pueden producir variaciones espaciales de la conductividad térmica \parencites{farouki1981thermal}{devries1966thermal}{ieee442}. Los rellenos térmicamente mejorados \parencites{atoccsa2024}{kim2025} y las zonas secas \parencite{khumalo2025} ilustran cómo el entorno modifica la disipación. Dos distribuciones con igual conductividad media pueden producir temperaturas máximas distintas porque el promedio no conserva la posición ni la extensión de las regiones que dificultan el flujo de calor.
+
+El estudio caracteriza la heterogeneidad por su contraste de conductividad $C_k$, su patrón espacial, su extensión $f_h$ y su proximidad $d_h$ al conductor. Estos son factores físicos de los escenarios, no variables independientes de construcción del artefacto. La Sección~\ref{sec:dimensiones-operativas} precisa su definición y su incorporación a las comparaciones.
+
+\subsection{CONDUCCIÓN DE CALOR HETEROGÉNEA}
+\label{subsec:generacion-evacuacion-calor}
+
+La ley de Fourier relaciona el flujo térmico con el gradiente de temperatura y la conductividad local. El signo negativo indica que el flujo se dirige hacia temperaturas menores.
+
+\begin{formula}[htbp]
+\centering
+\begin{equation}
+\label{for:fourier-heterogeneo}
+\mathbf{q}_{\mathrm{cond}}(x,y)=-k(x,y)\nabla T(x,y).
+\end{equation}
+\caption[Ley de Fourier en un medio heterogéneo]{Ley de Fourier en un medio heterogéneo. Fuente: Adaptado de \textcite{carslaw1959conduction}.}
+\end{formula}
+
+La resistividad térmica local es la inversa de la conductividad:
+\begin{equation}
+\label{for:conductividad-resistividad}
+\rho_{\mathrm{th}}(x,y)=\frac{1}{k(x,y)}.
+\end{equation}
+
+La conductividad se expresa en \si{\watt\per\metre\per\kelvin} y la resistividad en \si{\kelvin\metre\per\watt}. Los valores de resistividad reportados para el suelo se convierten a conductividad antes de incorporarlos al modelo, conservando el estado de humedad y las condiciones del ensayo o de la fuente técnica \parencite[secciones 4--6]{ieee442}.
+
+En una sección bidimensional y en régimen estacionario, el calor generado por las pérdidas eléctricas se equilibra con la disipación. La ecuación en derivadas parciales (PDE) relaciona la divergencia del flujo con la generación volumétrica de calor $Q$:
+
+\begin{formula}[htbp]
+\centering
+\begin{equation}
+\label{for:calor-estacionario-marco}
+\nabla\cdot\left(k(x,y)\nabla T(x,y)\right)+Q(x,y)=0.
+\end{equation}
+\caption[Conducción estacionaria con conductividad variable]{Conducción estacionaria con conductividad variable. Fuente: Elaboración propia a partir de \textcite{carslaw1959conduction,kakac2018heatConduction,hahn2012heatConduction}.}
+\end{formula}
+
+La formulación transitoria añade el almacenamiento de energía. Aquí $\rho$ es la densidad y $c_p$ el calor específico. El modelo estacionario se obtiene al anular la derivada temporal y adoptar fuentes y condiciones de contorno independientes del tiempo. La formulación estacionaria coincide con la de la Fórmula~\ref{for:calor} de la metodología. La formulación transitoria se presenta para delimitar el alcance: el estudio se concentra en el régimen permanente, no en la ampacidad dinámica ni en la respuesta a ciclos de carga \parencites{iec60853}{enescu2021}{fariz2026}.
+
+\begin{formula}[htbp]
+\centering
+\begin{equation}
+\label{for:calor-transitorio}
+\rho(x,y)c_p(x,y)\frac{\partial T}{\partial t}
+=\nabla\cdot\bigl(k(x,y)\nabla T\bigr)+Q(x,y,t).
+\end{equation}
+\caption[Ecuación de conducción de calor 2D transitoria]{Ecuación de conducción de calor 2D transitoria. $k(x,y)$ representa la conductividad, $T$ la temperatura y $Q$ la generación de calor. Fuente: Adaptado de \textcite{carslaw1959conduction}.}
+\end{formula}
+
+\subsection{CONTORNOS, INTERFACES Y AMPACIDAD}
+
+Las condiciones de Dirichlet prescriben la temperatura; las de Neumann, el flujo normal; y las de Robin relacionan ambos, como en un intercambio convectivo. En las interfaces con contacto térmico perfecto, la temperatura y el flujo normal son continuos. Cuando $k$ presenta saltos, la ecuación se aplica en el interior de cada material y las condiciones de la Fórmula~\ref{for:interfaz} enlazan las soluciones \parencites{carslaw1959conduction}{kakac2018heatConduction}{patankar1980numerical}[3]{xing2023}. Una resistencia de contacto, si se declara en un caso de referencia, requiere una ley de interfaz distinta.
+
+La Figura~\ref{fig:cadena-termica-metodologica} conecta el caso térmico con el criterio de ampacidad. La fila superior sigue la resolución del problema físico; las flechas discontinuas indican qué resultados se revisan al verificar el artefacto. La verificación no forma parte del cálculo físico: comprueba que la solución obtenida es adecuada para el contraste. Para cada corriente se determinan las pérdidas, se resuelve el campo térmico y se extrae la temperatura máxima del conductor. El contraste térmico compara $T_{\max}$ a igualdad de pérdidas; el contraste de ampacidad busca la mayor corriente compatible con el límite $T_{\lim}$, según la Fórmula~\ref{for:ampacidad}. La ampacidad no es una propiedad fija del cable: depende también de la temperatura ambiente, la profundidad, la separación entre cables y las propiedades del terreno \parencites[752--760]{neher1957}[3--6]{enescu2021}[1,6--9]{khumalo2025}.
+
+\begin{figure}[htbp]
+\centering
+\resizebox{0.96\linewidth}{!}{%
+\begin{tikzpicture}[
+  node distance=0.72cm,
+  bloque/.style={draw, rounded corners=3pt, align=center, text width=2.75cm,
+                 minimum height=1.18cm, font=\small, line width=0.45pt},
+  control/.style={bloque, text width=4.30cm, minimum height=1.05cm},
+  arr/.style={-{Stealth[length=2.5mm]}, thick},
+  feed/.style={-{Stealth[length=2.5mm]}, thick, dashed}
+]
+\node[bloque, fill=blue!10] (k) {Caso térmico\\$k(x,y)$, pérdidas\\y contornos};
+\node[bloque, fill=green!12, right=of k] (q) {Balance de energía\\y ley de Fourier};
+\node[bloque, fill=green!12, right=of q] (t) {Campo térmico\\$T(x,y)$};
+\node[bloque, fill=orange!15, right=of t] (tm) {Condición crítica\\$T_{\max}$\\punto caliente};
+\node[bloque, fill=orange!20, right=of tm] (i) {Ampacidad\\$I_{\max}$\\$T_{\max}\leq T_{\lim}$};
+\node[control, fill=gray!12, below=0.82cm of t] (v) {Verificación del artefacto\\error, residuos, balance energético, robustez y trazabilidad};
+\draw[arr] (k) -- (q);
+\draw[arr] (q) -- (t);
+\draw[arr] (t) -- (tm);
+\draw[arr] (tm) -- (i);
+\draw[feed] (q.south) |- (v.west);
+\draw[feed] (t.south) -- (v.north);
+\draw[feed] (tm.south) |- (v.east);
+\end{tikzpicture}
+}
+\caption{Cadena física y metodológica entre heterogeneidad térmica, campo de temperatura y ampacidad. Fuente: Elaboración propia.}
+\label{fig:cadena-termica-metodologica}
+\end{figure}
+
+La Tabla~\ref{tab:base-teorica-uso} enlaza las magnitudes físicas con su uso metodológico. El campo térmico y sus indicadores aportan evidencia a los productos del estudio, pero no reemplazan esos productos.
+
+\begin{table}[htbp]
+\centering
+\caption[Relación entre base teórica y uso metodológico]{Relación entre base teórica y uso metodológico. Fuente: Elaboración propia.}
+\label{tab:base-teorica-uso}
+\begingroup
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\linewidth}{@{}L{0.22\linewidth}Y Y@{}}
+\toprule
+\textbf{Base teórica} & \textbf{Relación física} & \textbf{Uso en el estudio} \\
+\midrule
+Conductividad $k(x,y)$ y resistividad $\rho_{\mathrm{th}}$ & Son magnitudes inversas; $k$ controla el flujo de calor local según la ley de Fourier. & Los datos en $\rho_{\mathrm{th}}$ se convierten a $k$ antes de parametrizar el paquete inicial $P_1$, los escenarios $E_3$ y las comparaciones $C_4$ descritos en la sección~\ref{sec:dimensiones-operativas}. \\
+Campo $T(x,y)$ & Solución de la ecuación de conducción para una geometría, fuentes y contornos dados. & Salida numérica del artefacto; aporta evidencia a VD3 y VD4, pero no es por sí sola una VD metodológica. \\
+Temperatura máxima $T_{\max}$ & Máxima temperatura en la región del conductor; se compara con el límite admisible. & Indicador de VD2--VD4 y criterio de error en la Fórmula~\ref{for:metricas-evaluacion}. \\
+Ampacidad $I_{\max}$ & Corriente máxima compatible con el límite térmico adoptado. & Resultado operativo calculado con la condición de la Fórmula~\ref{for:ampacidad}. \\
+Interfaces térmicas & La temperatura y el flujo normal son continuos bajo contacto perfecto. & Requisito físico del artefacto. \\
+\bottomrule
+\end{tabularx}
+\endgroup
+\end{table}
+
+\subsection{MÉTODOS DE CÁLCULO TÉRMICO Y REFERENCIAS}
+\label{subsec:metodos-calculo-termico}
+
+En los métodos de solución del problema térmico de cables que se detallan en la Tabla~\ref{tab:metodos-calculo-termico}, se distingue la línea base normativa, las soluciones conocidas, las referencias numéricas y el artefacto PINN. La norma IEC 60287 sirve de línea base en los casos compatibles con sus supuestos. El método de elementos finitos (FEM) aporta una referencia numérica independiente del campo térmico.
+
+\begin{table}[htbp]
+\centering
+\caption[Función de los métodos térmicos dentro del estudio]{Función de los métodos térmicos dentro del estudio. Fuente: Elaboración propia a partir de \textcite{iec60287}, \textcite{iec60853}, \textcite[4--6]{enescu2021}, \textcite[3--4,93--99]{cigre2025}, \textcite{patankar1980numerical} y \textcite{raissi2019}.}
+\label{tab:metodos-calculo-termico}
+\label{tab:metodos-corto}
+\begingroup
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\linewidth}{@{}L{0.22\linewidth}Y Y@{}}
+\toprule
+\textbf{Método o referencia} & \textbf{Aporte principal} & \textbf{Límite que justifica la evaluación} \\
+\midrule
+IEC 60287 y circuitos térmicos & Proporcionan una línea base de ampacidad en régimen permanente cuando los supuestos son comparables. & Requieren equivalencias térmicas y pueden ocultar heterogeneidades locales. \\
+Soluciones analíticas o manufacturadas & Permiten verificar el código frente a respuestas conocidas. & Cubren geometrías y condiciones idealizadas. \\
+FEM & Representa geometría, materiales y contornos con detalle espacial. & Requiere discretización adecuada y comprobación de sensibilidad al refinamiento. \\
+FDM & Aproxima las derivadas de la PDE mediante diferencias en una grilla. & Es directo en dominios regulares, pero pierde flexibilidad ante geometrías e interfaces complejas. \\
+FVM & Integra balances de energía sobre volúmenes de control. & Conserva flujos locales, pero requiere tratamiento cuidadoso de interfaces y contornos. \\
+PINN & Aproxima el campo térmico con restricciones físicas; en F2--F4 se entrena sin etiquetas de temperatura. & Requiere controlar entrenamiento, ponderaciones de pérdida, puntos de colocación y robustez. \\
+\bottomrule
+\end{tabularx}
+\endgroup
+\end{table}
+
+\section{REDES PINN}
+\label{sec:tecnicas-aplicadas}
+
+\subsection{FORMULACIÓN ESTACIONARIA}
+\label{subsec:pinn}
+
+En la aplicación térmica, la formulación se reduce a dos coordenadas y una salida de temperatura. Para un caso térmico dado, la PINN recibe las coordenadas espaciales y aproxima el campo de temperatura mediante $\widehat{T}_{\theta}(x,y)$, donde $\theta$ denota los parámetros de la red. La diferenciación automática proporciona las derivadas espaciales necesarias para la predicción \parencites[686--690]{raissi2019}[1--2,14--17]{lawal2022}.
+
+\begin{figure}[htbp]
+\centering
+\resizebox{0.85\linewidth}{!}{%
+\begin{tikzpicture}[
+  font=\small,
+  neurona/.style={circle, draw, minimum size=9mm, inner sep=1pt, line width=0.45pt},
+  entrada/.style={neurona, fill=blue!10},
+  oculta/.style={neurona, fill=gray!12},
+  salida/.style={neurona, fill=yellow!55},
+  operador/.style={neurona, fill=red!15, minimum size=10.5mm, inner sep=0.5pt,
+                   font=\footnotesize, align=center},
+  bloque/.style={draw, rounded corners=3pt, align=center, minimum height=10mm,
+                 text width=2.35cm, line width=0.45pt},
+  grupo/.style={draw=gray!75, fill=gray!8, dashed, rounded corners=7pt,
+                inner sep=7pt, line width=0.55pt},
+  enlace/.style={-{Stealth[length=1.8mm]}, draw=gray!60, line width=0.32pt},
+  fisica/.style={-{Stealth[length=2mm]}, draw=gray!75, line width=0.48pt},
+  perdida/.style={-{Stealth[length=2.4mm]}, draw=gray!80, dashed, line width=0.9pt}
+]
+  % Entradas
+  \node[entrada] (x) at (0,2.1) {$x$};
+  \node[entrada] (y) at (0,0.7) {$y$};
+  \node[entrada] (t) at (0,-0.7) {$t$};
+
+  % Capas ocultas
+  \node[oculta] (h11) at (2.25,2.55) {$\sigma$};
+  \node[oculta] (h12) at (2.25,1.25) {$\sigma$};
+  \node[oculta] (h13) at (2.25,-0.05) {$\sigma$};
+  \node[oculta] (h14) at (2.25,-1.35) {$\sigma$};
+  \node[oculta] (h21) at (3.75,2.55) {$\sigma$};
+  \node[oculta] (h22) at (3.75,1.25) {$\sigma$};
+  \node[oculta] (h23) at (3.75,-0.05) {$\sigma$};
+  \node[oculta] (h24) at (3.75,-1.35) {$\sigma$};
+
+  % Salidas de la red
+  \node[salida] (u) at (5.55,1.45) {$u$};
+  \node[salida] (v) at (5.55,-0.25) {$v$};
+
+  % Operadores físicos y residuo
+  \node[operador] (id)  at (7.55,2.75) {$I$};
+  \node[operador] (dx)  at (7.55,1.40) {$\partial/\partial x$};
+  \node[operador] (dy)  at (7.55,0.05) {$\partial/\partial y$};
+  \node[operador] (dxx) at (7.55,-1.30) {$\partial^2/\partial x^2$};
+  \node[operador] (dyy) at (7.55,-2.65) {$\partial^2/\partial y^2$};
+  \node[bloque, fill=yellow!20, text width=1.45cm] (f) at (9.85,0.25) {Residuo\\$f$};
+
+  % Pérdidas
+  \node[bloque, fill=yellow!45, text width=3.15cm] (ldata) at (5.30,-3.85)
+    {Pérdida de datos\\[0.15em]$\mathcal{L}_{\mathrm{datos}}$};
+  \node[bloque, fill=yellow!20, text width=3.15cm] (lphysics) at (10.00,-3.85)
+    {Pérdida física\\$\mathcal{L}_{\mathrm{física}}$};
+  \node[bloque, fill=blue!10, text width=3.15cm] (ltotal) at (7.65,-5.15)
+    {Pérdida total\\$\mathcal{L}_{\mathrm{total}}$};
+
+  % Conexiones densas de la red neuronal
+  \foreach \a in {x,y,t}
+    \foreach \b in {h11,h12,h13,h14}
+      \draw[enlace] (\a) -- (\b);
+  \foreach \a in {h11,h12,h13,h14}
+    \foreach \b in {h21,h22,h23,h24}
+      \draw[enlace] (\a) -- (\b);
+  \foreach \a in {h21,h22,h23,h24}
+    \foreach \b in {u,v}
+      \draw[enlace] (\a) -- (\b);
+
+  \foreach \a in {u,v}
+    \foreach \b in {id,dx,dy,dxx,dyy}
+      \draw[fisica] (\a) -- (\b);
+  \foreach \a in {id,dx,dy,dxx,dyy}
+    \draw[fisica] (\a) -- (f);
+
+  \draw[perdida] (v.south) -- ++(0,-0.40cm) -| (ldata.north);
+  \draw[perdida] (f.south) -- (lphysics.north);
+  \draw[fisica, line width=0.8pt] (ldata.south) -- (ltotal.west);
+  \draw[fisica, line width=0.8pt] (lphysics.south) -- (ltotal.east);
+
+  % Agrupaciones conceptuales sobre una capa de fondo
+  \begin{scope}[on background layer]
+    \node[grupo, fit=(x)(y)(t)] (ginput) {};
+    \node[grupo, fit=(h11)(h14)(h21)(h24)] (gred) {};
+    \node[grupo, fit=(u)(v)] (gout) {};
+    \node[grupo, fit=(id)(dyy)(f)] (gphysics) {};
+  \end{scope}
+  \node[font=\bfseries\small, above=1mm of gred.north] {Red neuronal};
+  \node[font=\bfseries\small, above=1mm of gphysics.north] {Informada por física};
+\end{tikzpicture}%
+}
+\caption[Arquitectura general de una red neuronal informada por física]{Arquitectura general de una red neuronal informada por física: la red aproxima las variables de salida y la diferenciación automática permite evaluar las derivadas y el residuo de la ecuación gobernante; las pérdidas de datos y física se combinan durante el entrenamiento. Fuente: \textcite[fig.~1]{lawal2022}.}
+\label{fig:arquitectura-pinn-lawal}
+\end{figure}
+
+La Figura~\ref{fig:arquitectura-pinn-lawal} presenta primero la arquitectura general de una red PINN, donde las capas ocultas aproximan las salidas físicas y la diferenciación automática obtiene, de esa misma aproximación, las derivadas necesarias para evaluar la ecuación gobernante. El esquema incluye una rama de datos porque la formulación general admite observaciones.
+
+\begin{formula}[htbp]
+\centering
+\begin{equation}
+\label{for:residuo-pinn-calor}
+r_f(x,y)=\nabla\cdot(k(x,y)\nabla\widehat{T}_{\theta}(x,y))+Q(x,y).
+\end{equation}
+\caption[Residuo físico de una PINN para conducción estacionaria]{Residuo físico de una PINN para conducción estacionaria. Fuente: Elaboración propia.}
+\end{formula}
+
+El campo térmico resultante permite obtener la temperatura máxima y, al aplicar el criterio de la Figura~\ref{fig:cadena-termica-metodologica}, estimar la ampacidad. El residuo de la ecuación es un término de la pérdida, no la pérdida completa, que puede tener otros componentes según la arquitectura; las restricciones de contorno e interfaz se penalizan o se imponen en la propia representación. La función de pérdida de la Fórmula~\ref{for:loss} reúne los términos aplicables a cada configuración. 
+
+\begin{figure}[htbp]
+\centering
+\resizebox{0.85\linewidth}{!}{%
+\begin{tikzpicture}[
+  nodo/.style={draw,rounded corners=3pt,align=center,text width=0.18\linewidth,
+    minimum height=1.4cm,inner sep=4pt,font=\small},
+  flecha/.style={-{Stealth[length=2.3mm]},thick}]
+\node[nodo,fill=gray!12] (caso) {Caso térmico\\$(x,y)$, $k$, $Q$\\Contorno e interfaces};
+\node[nodo,fill=blue!10,right=0.65cm of caso] (red) {Red PINN\\$\widehat{T}_{\theta}(x,y)$};
+\node[nodo,fill=green!10,right=0.35cm of red] (der) {Predicción y\\derivadas espaciales};
+\node[nodo,fill=yellow!15,right=0.35cm of der] (loss) {Pérdida física\\Ecuación, contorno\\e interfaces};
+\node[nodo,fill=orange!12,below=0.58cm of loss] (opt) {Optimizador\\Actualiza $\theta$};
+\node[nodo,fill=green!10,below=0.58cm of der,text width=0.22\linewidth] (out)
+  {Campo térmico\\$T(x,y)$, $T_{\max}$\\y ampacidad};
+\draw[flecha] (caso) -- node[above,font=\scriptsize] {$(x,y)$} (red);
+\draw[flecha] (red) -- (der);
+\draw[flecha] (der) -- (loss);
+\draw[flecha] (caso.north) -- ++(0,0.55cm)
+  -- ++(0.8\linewidth,0) -| node[pos=0.25,above,font=\scriptsize] {Datos físicos del caso} (loss.north);
+\draw[flecha] (loss.south) -- (opt.north);
+\draw[flecha] (der.south) -- (out.north);
+\coordinate (retorno) at ([yshift=-0.35cm]out.south);
+\draw[flecha,dashed] (opt.south) |- (retorno) -| (red.south);
+\end{tikzpicture}
+}
+\caption[Esquema de una PINN para conducción de calor]{Esquema de una PINN para conducción de calor. Fuente: Elaboración propia a partir de \textcite{raissi2019,lawal2022,pan2025}.}
+\label{fig:esquema-pinn-calor}
+\end{figure}
+
+\subsection{TAXONOMÍA DE ARQUITECTURAS PINN}
+
+El registro comprende 18 configuraciones: ocho de referencia, siete adaptadas al dominio y tres propuestas de la tesis. La Tabla~\ref{tab:arquitecturas-pinn-corto} describe las diez configuraciones principales por familia y base bibliográfica. La Figura~\ref{fig:taxonomia-arquitecturas-pinn} presenta el registro completo, el núcleo transversal y las salidas. Los adaptadores DeepXDE se incluyen como configuraciones de referencia \parencites{lu2021deepxde}{sheng2021pfnn}; las variantes de imposición exacta de contorno se distinguen de las propuestas físico-híbridas \parencite{sukumar2022exact}.
+
+\begin{table}[htbp]
+\centering
+\caption[Configuraciones PINN principales]{Configuraciones PINN principales y su base bibliográfica. Fuente: Elaboración propia.}
+\label{tab:arquitecturas-pinn-corto}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\renewcommand{\arraystretch}{1.13}
+\begin{tabularx}{\linewidth}{@{}L{0.17\linewidth}Y L{0.46\linewidth}@{}}
+\toprule
+\textbf{Familia} & \textbf{Arquitectura evaluada} & \textbf{Grado de modificación y base bibliográfica} \\
+\midrule
+Global & M0: red única; M0R: amplitud regional. & \textbf{Basada en la formulación original} (M0, \textcite{raissi2019}); \textbf{Variante adaptada} (M0R: escalado térmico por subregión). \\
+Descompuesta & M1: subred por material; M2: temperatura y flujo de primer orden. & \textbf{Basada en la formulación original} (M1: cPINN/XPINN \parencites{jagtap2020cpinn}{jagtap2020xpinn}; M2 base: FO-PINN \parencite{gladstone2022fopinn}) y \textbf{Variante adaptada} (M2 con base radial $1/r$ en coronas). \\
+Captura de discontinuidad & DCSNN: indicador de región y funciones de nivel. & \textbf{Basada en la formulación original} de \textcite{hu2022dcsnn}, con características log-radiales en suelo y mapeo log-polar en coronas. \\
+Descomposición solapada & FBPINN: subdominios con partición suave. & \textbf{Basada en la formulación original} de \textcite{moseley2023fbpinn}; \textbf{Variante adaptada} en partición log-radial \parencite{boyd2001spectral} y ventana focal aditiva de zanja (\texttt{trench\_zoom}, inspirada en FBPINN multinivel \parencite{dolean2024multilevel}). \\
+Interfaz enriquecida y exacta & CUSP; \textbf{CUSPR}; \textbf{CUSP\_EXACT}; \textbf{M1\_EXACT}. & \textbf{Basada en la formulación original} (CUSP de \textcite{tseng2023cusp}). \textbf{Propuestas de la tesis}: \textbf{CUSPR/CUSP\_EXACT} (base analítica multicapa \parencites{carslaw1959conduction}{neher1957}, Coons selectivo \parencite{gordon1973transfinite}, desacople multicable regularizado con denominadores $\geq 1$, envolvente $C^2$ \parencite{perlin2002noise} y guardia híbrida \parencite{sukumar2022exact}) y \textbf{M1\_EXACT} (trazas armónicas Sobolev, imágenes Carslaw--Jaeger multi-estrato y cúspides 2D localizadas). \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+
+\begin{figure}[htbp]
+\centering
+\resizebox{0.6\linewidth}{!}{%
+\begin{tikzpicture}[
+  panel/.style={draw,rounded corners=4pt,align=left,text width=0.61\linewidth,
+    inner xsep=9pt,inner ysep=7pt,font=\small},
+  enlace/.style={thick},
+  flecha/.style={enlace,-{Stealth[length=2.5mm]}}]
+\node[panel,fill=gray!12] (c1) {\textbf{1. Configuraciones de referencia (8)}\\[3pt]
+M0, M1, M2 base, DCSNN, CUSP, FBPINN base,\\
+\texttt{DeepXDE\_FNN} y \texttt{DeepXDE\_PFNN}.};
+\node[panel,fill=blue!10,below=0.52cm of c1] (c2) {\textbf{2. Variantes adaptadas (7)}\\[3pt]
+M0R, M2 ($1/r$), FBPINN (\texttt{trench\_zoom} aditivo),\\
+\texttt{M0\_EXACT/BC}, \texttt{M1\_EXACT\_BC},
+\texttt{DCSNN\_EXACT/BC} y \texttt{FBPINN\_EXACT}.};
+\node[panel,fill=green!12,below=0.52cm of c2] (c3) {\textbf{3. Propuestas de la tesis (3)}\\[3pt]
+\texttt{CUSPR} y \texttt{CUSP\_EXACT}: base multicapa y Coons selectivo.\\
+\texttt{M1\_EXACT}: trazas armónicas e imágenes multiestrato.};
+\node[panel,fill=yellow!15,below=0.65cm of c3] (core) {\textbf{Núcleo transversal}\\[3pt]
+Mapeo conforme y operador Dirichlet a Neumann (DtN); cuadratura ponderada por área y atenuación en esquinas; ENGD, multigrid de dos niveles y precisión mixta.};
+\node[panel,fill=orange!12,below=0.55cm of core] (out) {\textbf{Salidas del artefacto}\\[3pt]
+Campo $T(x,y)$ y diagnóstico de balance energético $\varepsilon_E$; ampacidad directa e inversa; modelo sustituto paramétrico $T(x,y;I)$.};
+\coordinate (bus) at ([xshift=0.55cm]c1.east);
+\draw[enlace] (c1.east) -- (bus) -- (bus |- core.east);
+\draw[enlace] (c2.east) -- (bus |- c2.east);
+\draw[enlace] (c3.east) -- (bus |- c3.east);
+\draw[flecha] (bus |- core.east) -- (core.east);
+\draw[flecha] (core.south) -- (out.north);
+\end{tikzpicture}
+}
+\caption[Taxonomía de las 18 arquitecturas PINN]{Taxonomía de las 18 arquitecturas PINN registradas, núcleo transversal y salidas del artefacto. Fuente: Elaboración propia.}
+\label{fig:taxonomia-arquitecturas-pinn}
+\end{figure}
+
+El núcleo transversal no aumenta el número de configuraciones. Incluye mapeo conforme de la zanja con soporte del operador DtN, cuadratura ponderada por área con atenuación $d_{\mathrm{esquina}}^\beta$ en esquinas con condiciones incompatibles, precondicionamiento ENGD \parencite{mueller2023engd} y multigrid de dos niveles mediante \texttt{ChainedPINN}. El protocolo usa \texttt{float32} con Adam o NAdam \parencite{dozat2016nadam} bajo decaimiento cosenoidal \parencite{loshchilov2017sgdr} y transición condicional por estancamiento a L-BFGS en \texttt{float64}, lo que mitiga patologías de flujo de gradiente \parencite{wang2021gradient}. Asimismo, para barridos multiparamétricos secuenciales se emplea transferencia de pesos guiada por Árbol de Expansión Mínima (MST) \parencite{kruskal1956mst}, y se distingue entre PINNs puras ($w_d=0$, sujetas a la maldición de la dimensionalidad en espacios paramétricos de alta dimensión \parencites{sun2020surrogate}{wang2021gradient}) y sustitutos híbridos guiados por física con anclas FEM escasas \parencite{willard2022integrating}. 
+
+Las configuraciones \texttt{M1\_EXACT} y \texttt{CUSP\_EXACT} incorporan restricciones analíticas de contorno e interfaz. En todas las familias se auditan por separado el flujo normal de interfaz y el balance energético global.
+
+\section{CIENCIA DEL DISEÑO}
+\label{subsec:dsr-contribucion}
+
+La ciencia del diseño (DSR) organiza la construcción y la evaluación del artefacto. El estudio adapta las seis actividades de \textcite[54--56]{peffers2007}: identificar el problema, definir los objetivos, diseñar y desarrollar, demostrar, evaluar y comunicar. La evaluación examina la validez, la utilidad, la calidad y la eficacia del artefacto \parencite[342--350]{gregor2013}. 
+
+El objeto físico es el arreglo cable--entorno térmico; el artefacto situado es el prototipo PINN que permite estudiarlo. La especificación, el protocolo de evaluación y los principios de diseño documentan el conocimiento que puede transferirse más allá del prototipo.
+
+La cadena física vincula conductividad, campo de temperatura y ampacidad. La cadena DSR, en cambio, vincula paquetes de entrada, objetivos y productos verificables. 
+
+En cada etapa, el objetivo específico guía la actividad que produce la VD. Salvo VD4, el producto se incorpora al paquete de entrada de la etapa siguiente:
+\begin{equation*}
+\begin{aligned}
+\mathrm{VI1} &\xrightarrow{\mathrm{OE1}} \mathrm{VD1}, &
+\{\mathrm{VD1},R_2\} &\xrightarrow{\mathrm{OE2}} \mathrm{VD2},\\
+\{\mathrm{VD2},E_3\} &\xrightarrow{\mathrm{OE3}} \mathrm{VD3}, &
+\{\mathrm{VD3},C_4\} &\xrightarrow{\mathrm{OE4}} \mathrm{VD4}.
+\end{aligned}
+\end{equation*}
+Los paquetes $R_2$, $E_3$ y $C_4$ se definen en la Sección~\ref{sec:dimensiones-operativas}. Los principios de diseño se formulan como proposiciones sujetas a evaluación: conservar la física, representar las interfaces explícitamente, separar verificación y validación, mantener el error numérico por debajo del efecto analizado y preservar la trazabilidad de cada ejecución.
+
+\subsection{CONTRIBUCIÓN ESPERADA}
+
+\begin{itemize}
+\item \textbf{Científica.} Cuantificar cómo el contraste, el patrón, la extensión y la proximidad de las heterogeneidades modifican la temperatura máxima y la ampacidad en arreglos bidimensionales.
+\item \textbf{Tecnológica.} En el contexto de los antecedentes sobre PINN aplicadas a cables \parencites{he2026layeraware}{musoke2026gridforge}, evaluar dos líneas de diseño físico-híbrido para zanjas multicable y suelos estratificados: \texttt{CUSPR}/\texttt{CUSP\_EXACT} y \texttt{M1\_EXACT}. La campaña abarca 29 casos auditados y 18 configuraciones, con un protocolo común de comparación y entrenamiento sin etiquetas de temperatura. El alcance incluye la estimación conjunta de los parámetros de la red y la corriente en el modo inverso $(\theta,I)$, así como un modelo sustituto paramétrico $T(x,y;I)$ y la validación externa complementaria frente a IEC 60287 / IEC 60502-2 \parencites{iec60287}{iec6050222014} y al conjunto público CYMCAP de 231 kV \parencite{araujo2026cymcap}. Este último se distingue de la PINN que se entrena para un caso térmico fijo. El tiempo de inferencia se trata como una métrica de evaluación, no como un resultado establecido.
+\item \textbf{Práctica.} Entregar especificaciones, fichas de casos, criterios de aceptación, reglas de reproducibilidad y principios de diseño sustentados en la evidencia del estudio.
+\end{itemize}
+
+La verificación del artefacto frente a soluciones de referencia no equivale a una validación experimental en instalaciones reales.
+
+\section{DEFINICIÓN DE TÉRMINOS}
+\label{sec:definicion-terminos}
+
+Las definiciones siguientes precisan el sentido técnico u operacional de los términos utilizados en el problema, las hipótesis y la evaluación del artefacto.
+
+\begingroup
+\ifcsname c@terminodefinicion\endcsname
+  \setcounter{terminodefinicion}{0}
+\else
+  \newcounter{terminodefinicion}
+\fi
+\setlength{\emergencystretch}{2em}
+\renewcommand*\descriptionlabel[1]{\refstepcounter{terminodefinicion}\normalfont\bfseries\thesection.\theterminodefinicion. #1}
+\begin{description}[style=nextline,itemsep=0.5\baselineskip,parsep=0pt,topsep=0.25\baselineskip]
+  \item[Ampacidad.] Corriente máxima que puede transportar un cable sin superar el límite térmico adoptado para sus materiales y condiciones de instalación. Se denotará como $I_{\max}$ y se obtiene al buscar la mayor corriente para la cual $T_{\max}$ no supere $T_{\mathrm{lim}}$ \parencites[752--760]{neher1957}{anders2005}[cláusulas 4--5]{iec60287}[3--6]{enescu2021}.
+
+  \item[Ampacidad dinámica o DTR.] Estimación de la capacidad de corriente considerando la evolución temporal de carga, temperatura ambiente, suelo y estado térmico previo del cable. Se distingue de la ampacidad en régimen permanente porque aprovecha la inercia térmica del sistema y requiere supuestos transitorios explícitos \parencites[cláusulas 2--4]{iec60853}[3--6]{enescu2021}[14843--14845]{fariz2026}.
+
+  \item[Artefacto.] Producto diseñado para resolver un problema relevante y generar conocimiento evaluable. Comprende la especificación, el prototipo PINN, los escenarios de prueba, las métricas y los principios de diseño derivados; se distingue del objeto de estudio físico, que es el arreglo de cables--entorno térmico \parencites[55--56]{peffers2007}[342--350]{gregor2013}.
+
+  \item[Suelo de relleno.] Suelo colocado como relleno en la zanja alrededor del cable o sobre el lecho de asiento. Puede tener propiedades térmicas distintas a las del suelo nativo y modificar la evacuación de calor del arreglo de cables--entorno térmico \parencites{anders2005}[1--3]{atoccsa2024}[1,10,16]{kim2025}[secciones 4--6]{ieee442}.
+
+  \item[Lecho de asiento.] Capa de material colocada inmediatamente debajo del cable dentro de la zanja. En el contexto del estudio se considera una región cercana al cable cuya conductividad, extensión y posición pueden afectar la temperatura máxima y el punto caliente \parencites[1--4]{oclon2015}[1,10,16]{kim2025}[secciones 4--6]{ieee442}.
+
+  \item[Cable eléctrico enterrado.] Sistema multicapa instalado bajo tierra para transportar energía eléctrica. Su respuesta térmica depende de pérdidas internas, capas del cable, profundidad, configuración, suelo de relleno, suelo nativo y condiciones de frontera \parencites[752--760]{neher1957}{anders2005}[3--5]{enescu2020}[fig.~2]{kim2025}.
+
+  \item[Caso de referencia o \textit{benchmark}.] Configuración con solución analítica, solución manufacturada, FEM convergente o resultado publicado que se usa para comparar y verificar el artefacto. Su función es aportar una base trazable para evaluar error, balance energético y consistencia física \parencites{cigre2022}[93--99]{cigre2025}.
+
+  \item[Arreglo de cables--entorno térmico.] Objeto de estudio físico y tangible. Comprende los cables multicapa, su disposición de instalación, el lecho de asiento, el suelo de relleno, el suelo nativo, las condiciones de frontera y las fuentes de calor que determinan el campo de temperatura y la ampacidad \parencites[752--760]{neher1957}{anders2005}[3--5]{enescu2020}[4--6]{enescu2021}[1,10,16]{kim2025}.
+
+  \item[Campo de temperatura.] Distribución espacial de temperatura en la sección 2D estacionaria, representada como $T(x,y)$. Es la salida primaria del modelo y permite derivar $T_{\max}$, punto caliente e $I_{\max}$. La notación $T(x,y,t)$ se reserva para el caso transitorio, fuera del alcance principal \parencites{carslaw1959conduction,kakac2018heatConduction,hahn2012heatConduction}[1,3,16]{pan2025}.
+
+  \item[Ciencia del diseño o DSR.] Paradigma de investigación que diseña, demuestra y evalúa artefactos para resolver problemas prácticos y producir conocimiento prescriptivo. Estructura las fases de especificación, desarrollo, demostración, evaluación y comunicación \parencites[54--56]{peffers2007}[342--351]{gregor2013}[198--203]{delport2024}.
+
+  \item[Condición de contorno.] Restricción impuesta en el borde del dominio de cálculo, por ejemplo temperatura prescrita, flujo de calor o intercambio convectivo equivalente. Su definición afecta la solución térmica y debe permanecer controlada en comparaciones pareadas \parencites{carslaw1959conduction,kakac2018heatConduction,hahn2012heatConduction}[3--5]{enescu2020}[3--4,93--99]{cigre2025}.
+
+  \item[Conductividad térmica.] Propiedad $k$, expresada en \si{\watt\per\metre\per\kelvin}, que mide la facilidad con la que un material conduce calor. Es la inversa de la resistividad térmica: $k=1/\rho_{\mathrm{th}}$. En el modelo se usará como conductividad térmica espacialmente variable $k(x,y)$ para representar el cable, el suelo de relleno, el lecho de asiento y el suelo nativo con propiedades distintas \parencites{carslaw1959conduction,kakac2018heatConduction}{farouki1981thermal,devries1966thermal}[1,7]{khumalo2025}[secciones 4--6]{ieee442}.
+
+  \item[Contraste de conductividad.] Relación o diferencia relativa entre conductividades de regiones del dominio. Se expresa mediante $C_k$ y se usa para ordenar escenarios de heterogeneidad baja, media o alta \parencites{farouki1981thermal,devries1966thermal}[1,6--9]{khumalo2025}[1,10,16]{kim2025}.
+
+  \item[Ecuación de conducción de calor.] Ecuación de conservación de energía que relaciona capacidad térmica, conductividad, gradientes de temperatura y fuentes de calor. En régimen estacionario, la derivada temporal se anula; en régimen transitorio, se conserva el término de acumulación térmica \parencites{carslaw1959conduction,kakac2018heatConduction,hahn2012heatConduction}[1,3]{xing2023}[1,3,16]{pan2025}.
+
+  \item[Ecuación diferencial en derivadas parciales o PDE.] Ecuación que involucra derivadas de una función respecto de varias coordenadas matemáticas independientes. Estas coordenadas no son las VI metodológicas del estudio. La PDE principal del modelo es la ecuación de conducción de calor y su residuo se incorpora a la pérdida de la PINN \parencites[686--690]{raissi2019}[1--2]{lawal2022}.
+
+  \item[Extensión de heterogeneidad.] Tamaño o fracción del dominio afectado por una región con conductividad distinta a la base. Se representa mediante $f_h$ y se evalúa junto con contraste y proximidad \parencites[4--6]{enescu2021}[1,6--9]{khumalo2025}[1,10,16]{kim2025}.
+
+  \item[FEM.] Método de elementos finitos. Discretiza el dominio en elementos para aproximar el campo de temperatura en geometrías y materiales complejos. Funcionará como referencia numérica convergente del campo térmico, no como artefacto principal \parencites[4--6]{enescu2021}{patankar1980numerical}[3--4,93--99]{cigre2025}.
+
+  \item[Función de pérdida.] Función objetivo minimizada durante el entrenamiento de la PINN. Combina los términos aplicables de ecuación, contorno e interfaz y, según la formulación, de balance energético, condición inicial o datos. Los términos se ponderan mediante coeficientes $\lambda_j$ \parencites[686--690]{raissi2019}[16]{pan2025}[1--2,17]{lawal2022}.
+
+\item[Heterogeneidad térmica.] Variación espacial de propiedades térmicas dentro del dominio. El análisis se centra en la conductividad térmica espacialmente variable $k(x,y)$ del arreglo de cables--entorno térmico y se caracteriza por contraste, patrón, extensión y proximidad al conductor \parencites{farouki1981thermal,devries1966thermal}[4--6]{enescu2021}[1,6--9]{khumalo2025}[1,10,16]{kim2025}.
+
+  \item[Interfaz térmica.] Frontera interna entre materiales con propiedades térmicas distintas. Para el modelo se exigirá continuidad de temperatura y de flujo normal, salvo que el caso de referencia especifique una resistencia de contacto \parencites{carslaw1959conduction,kakac2018heatConduction,hahn2012heatConduction}{patankar1980numerical}[3]{xing2023}[3--4,93--99]{cigre2025}.
+
+  \item[Material PAC.] Material de relleno térmicamente mejorado identificado como PAC en el estudio citado. Se considera un ejemplo de suelo de relleno de mayor conductividad que puede reducir la temperatura del conductor respecto de la arena natural \parencite[1,10,16]{kim2025}.
+
+  \item[PINN.] Red neuronal informada por física. Aproxima una variable física e incorpora la PDE y las condiciones auxiliares mediante penalizaciones o restricciones en la representación \parencites[686--690]{raissi2019}[1--2,14--17]{lawal2022}[1,3,16]{pan2025}.
+
+  \item[Polietileno reticulado o XLPE.] Material aislante usado en cables de potencia. Su límite térmico condiciona la temperatura admisible del conductor y, por tanto, el cálculo de ampacidad \parencites{iec6050222014}[3--5]{enescu2020}[fig.~2]{kim2025}.
+
+  \item[Proximidad de heterogeneidad.] Distancia entre una región heterogénea y el conductor o zona de mayor generación de calor. Se representa mediante $d_h$ y permite distinguir si una anomalía térmica está cerca, a distancia intermedia o lejos del cable \parencites[1,6--9]{khumalo2025}[1,10,16]{kim2025}[1--4]{oclon2015}.
+
+  \item[Punto caliente.] Ubicación del dominio donde el campo de temperatura alcanza el máximo relevante para operación o diseño. Se registrará mediante sus coordenadas $(x_h,y_h)$ y se comparará entre escenarios homogéneos y heterogéneos \parencites[1,6--9]{khumalo2025}[1,10,16]{kim2025}.
+
+  \item[Punto de colocación.] Punto del dominio o del contorno usado para evaluar la PDE, las condiciones de borde o las condiciones de interfaz durante el entrenamiento de una PINN. No requiere necesariamente una etiqueta de temperatura de referencia \parencites[686--690]{raissi2019}[1--2]{lawal2022}.
+
+  \item[Representación homogénea equivalente.] Sustitución de un entorno heterogéneo por una propiedad térmica única o promedio. Se usará como referencia de comparación para cuantificar cuánto cambian $T_{\max}$ e $I_{\max}$ al representar explícitamente la conductividad térmica espacialmente variable $k(x,y)$ \parencites{farouki1981thermal,devries1966thermal}[4--6]{enescu2021}[3--4,41--42,93--99]{cigre2025}.
+
+  \item[Residuo físico.] Incumplimiento local de la ecuación gobernante o de una condición auxiliar al evaluar la aproximación del campo de temperatura $T(x,y)$. En la PINN, los residuos forman términos de la función de pérdida y sirven como indicadores de consistencia física \parencites[686--690]{raissi2019}[1--2,14--17]{lawal2022}.
+
+  \item[Resistividad térmica.] Propiedad $\rho_{\mathrm{th}}$, expresada en \si{\kelvin\metre\per\watt}, que mide la oposición de un material a la transferencia de calor. Es la inversa de la conductividad térmica: $\rho_{\mathrm{th}}=1/k$. En los suelos nativos y los suelos de relleno depende de composición, densidad y humedad, por lo que puede cambiar significativamente entre condición húmeda y seca. Cuando una fuente reporte $\rho_{\mathrm{th}}$, el modelo empleará la conductividad equivalente $k=1/\rho_{\mathrm{th}}$ \parencites{farouki1981thermal,devries1966thermal}[1,6--9]{khumalo2025}[secciones 4--6]{ieee442}.
+
+  \item[Solución manufacturada.] Solución artificial definida de antemano para un problema de verificación numérica. A partir de ella se construyen fuentes o condiciones de contorno compatibles, de modo que el error del artefacto pueda evaluarse contra una respuesta conocida \parencites{cigre2022}[93--99]{cigre2025}.
+
+  \item[Suelo nativo.] Material natural existente alrededor de la zanja antes de incorporar el lecho de asiento o el suelo de relleno. Sus propiedades térmicas dependen de composición, densidad y humedad, y constituyen una parte central del entorno térmico del cable enterrado \parencites{farouki1981thermal,devries1966thermal}[1,6--9]{khumalo2025}[secciones 4--6]{ieee442}.
+
+  \item[Temperatura máxima del conductor.] Máximo valor de temperatura en la región del conductor, denotado $T_{\max}$. Es el indicador térmico principal para verificar el cumplimiento de $T_{\mathrm{lim}}$ y calcular $I_{\max}$ \parencites[752--760]{neher1957}{anders2005}[cláusulas 4--5]{iec60287}[3--6]{enescu2021}.
+
+  \item[Validación.] Evaluación de si el modelo representa con suficiencia una instalación real o el caso de uso declarado mediante evidencia empírica independiente. El alcance de este estudio no incluye validación experimental de campo \parencites{cigre2022}[93--99]{cigre2025}[350--351]{gregor2013}.
+
+  \item[Verificación.] Evaluación de si la formulación matemática, el código y el procedimiento numérico resuelven correctamente el problema especificado. Incluye casos analíticos simples, soluciones manufacturadas, referencias FEM convergentes, casos publicados con datos comparables, balance energético, residuos, contornos e interfaces \parencites{roache2002mms}{oberkampf2010vv}{cigre2022}[3--4,93--99]{cigre2025}[350--351]{gregor2013}.
+
+  \item[Zona seca.] Región de suelo nativo o suelo de relleno con bajo contenido de humedad y mayor resistividad térmica que el material en condición húmeda. Puede aparecer por condiciones ambientales o calentamiento y reducir la disipación de calor del cable \parencites[4--6]{enescu2021}[1,6--9]{khumalo2025}[14851--14852]{fariz2026}.
+\end{description}
+\endgroup

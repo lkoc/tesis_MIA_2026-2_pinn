@@ -1,0 +1,1859 @@
+UNIVERSIDAD NACIONAL DE INGENIERÍA
+UNIDAD DE POSGRADO DE LA FACULTAD DE INGENIERÍA
+            INDUSTRIAL Y DE SISTEMAS
+              ESCUELA DE POSGRADO
+
+
+
+
+                      PLAN DE TESIS
+DISEÑO Y EVALUACIÓN DE UNA RED NEURONAL INFORMADA POR FÍSICA
+    PARA ESTIMAR LA TEMPERATURA Y LA AMPACIDAD DE CABLES
+     ELÉCTRICOS ENTERRADOS EN ENTORNOS HETEROGÉNEOS
+
+
+
+
+            PARA OBTENER EL GRADO ACADÉMICO DE
+                  MAESTRO CON MENCIÓN EN:
+                   INTELIGENCIA ARTIFICIAL
+
+                      ELABORADA POR:
+                LUIS ENRIQUE KOC GÓNGORA
+             HERBERT ANTONIO MELÉNDEZ GARCÍA
+
+                  ASESOR: SAMUEL OPORTO
+
+
+
+
+                        LIMA, PERÚ
+                            2026
+                                                                                       ıı
+
+
+
+
+DATOS GENERALES
+
+
+
+
+ Elemento               Descripción
+
+ Título del plan        DISEÑO Y EVALUACIÓN DE UNA RED NEURONAL IN-
+                        FORMADA POR FÍSICA PARA ESTIMAR LA TEMPERATU-
+                        RA Y LA AMPACIDAD DE CABLES ELÉCTRICOS ENTE-
+                        RRADOS EN ENTORNOS HETEROGÉNEOS.
+
+ Tesistas               Luis Enrique Koc Góngora;
+                        Herbert Antonio Meléndez García.
+
+ Asesor                 Samuel Oporto.
+
+ Programa               Maestría en Inteligencia Artificial.
+
+ Unidad académica       Unidad de Posgrado de la Facultad de Ingeniería Industrial
+                        y de Sistemas, Universidad Nacional de Ingeniería.
+
+ Área involucrada       Inteligencia artificial científica, modelado computacional y
+                        sistemas eléctricos de potencia.
+
+ Lugar de desarrollo    Entorno computacional de la Facultad de Ingeniería Indus-
+                        trial y de Sistemas de la Universidad Nacional de Ingeniería
+                        (FIIS-UNI) y casos de referencia documentados de instala-
+                        ciones de cables eléctricos enterrados.
+
+ Duración estimada      Doce meses, desde julio de 2026 hasta junio de 2027.
+
+ Fecha de inicio        Julio de 2026.
+
+ Fecha de culminación   Junio de 2027.
+ prevista
+
+ Tipo de graduación     Maestría de especialización o profesionalizante.
+
+ Artefacto de           Modelo y prototipo computacional 2D basado en redes neu-
+ investigación          ronales informadas por física para analizar campos térmicos
+                        y ampacidad en entornos heterogéneos.
+                                                                                             ııı
+
+
+
+
+ÍNDICE GENERAL
+
+
+
+DATOS GENERALES                                                                              II
+
+
+1. PLANTEAMIENTO DEL PROBLEMA                                                                1
+
+  1.1. INTRODUCCIÓN . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .      1
+
+       1.1.1. PROBLEMÁTICA . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .       2
+
+  1.2. IDENTIFICACIÓN Y DESCRIPCIÓN DEL PROBLEMA DE ESTUDIO . . . . .                        4
+
+       1.2.1. ANTECEDENTES BIBLIOGRÁFICOS . . . . . . . . . . . . . . . . . .                4
+
+               1.2.1.1. SÍNTESIS CRÍTICA Y ALCANCE . . . . . . . . . . . . . . .             5
+
+               1.2.1.2. UBICACIÓN DEL PROYECTO . . . . . . . . . . . . . . . . .             5
+
+       1.2.2. FORMULACIÓN DEL PROBLEMA . . . . . . . . . . . . . . . . . . . .               6
+
+               1.2.2.1. PROBLEMA GENERAL . . . . . . . . . . . . . . . . . . . . .           6
+
+               1.2.2.2. PROBLEMAS ESPECÍFICOS . . . . . . . . . . . . . . . . .              6
+
+       1.2.3. JUSTIFICACIÓN Y ALCANCES . . . . . . . . . . . . . . . . . . . . . .           6
+
+               1.2.3.1. JUSTIFICACIÓN . . . . . . . . . . . . . . . . . . . . . . . . .      6
+
+               1.2.3.2. ALCANCES Y LIMITACIONES . . . . . . . . . . . . . . . . .            7
+
+
+2. OBJETIVOS DE LA INVESTIGACIÓN                                                             8
+
+  2.1. OBJETIVO GENERAL . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .        8
+
+  2.2. OBJETIVOS ESPECÍFICOS . . . . . . . . . . . . . . . . . . . . . . . . . . . .         8
+
+  2.3. HIPÓTESIS . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .   9
+
+       2.3.1. HIPÓTESIS GENERAL . . . . . . . . . . . . . . . . . . . . . . . . . .          9
+
+       2.3.2. HIPÓTESIS ESPECÍFICAS . . . . . . . . . . . . . . . . . . . . . . . .          9
+
+  2.4. DIMENSIONES OPERATIVAS DEL ESTUDIO . . . . . . . . . . . . . . . . . .                10
+
+
+3. MARCO TEÓRICO                                                                             11
+
+  3.1. BASES TEÓRICAS . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .      11
+                                                                                          ıv
+
+       3.1.1. CONDUCCIÓN DE CALOR HETEROGÉNEA . . . . . . . . . . . . . .                 11
+
+       3.1.2. CABLE MULTICAPA Y ENTORNO ENTERRADO . . . . . . . . . . . .                 11
+
+       3.1.3. MÉTODOS DE CÁLCULO TÉRMICO . . . . . . . . . . . . . . . . . .              13
+
+       3.1.4. REDES NEURONALES INFORMADAS POR LA FÍSICA . . . . . . . .                   13
+
+  3.2. CIENCIA DEL DISEÑO . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .   15
+
+  3.3. DEFINICIÓN DE TÉRMINOS . . . . . . . . . . . . . . . . . . . . . . . . . . .       15
+
+
+4. METODOLOGÍA DE LA INVESTIGACIÓN                                                        16
+
+  4.1. TIPO, NIVEL Y ENFOQUE . . . . . . . . . . . . . . . . . . . . . . . . . . . . .    16
+
+  4.2. MÉTODOS DE TRABAJO . . . . . . . . . . . . . . . . . . . . . . . . . . . . .       16
+
+       4.2.1. ADAPTACIÓN DE LA CIENCIA DEL DISEÑO . . . . . . . . . . . . . .             16
+
+       4.2.2. ARTEFACTO PROPUESTO . . . . . . . . . . . . . . . . . . . . . . . .         16
+
+       4.2.3. MODELO FÍSICO . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .   17
+
+       4.2.4. FUNCIÓN DE PÉRDIDA Y AMPACIDAD . . . . . . . . . . . . . . . . .            17
+
+       4.2.5. PROTOCOLO REPRODUCIBLE DE SELECCIÓN . . . . . . . . . . .                   18
+
+       4.2.6. POBLACIÓN, MUESTRA Y CASOS . . . . . . . . . . . . . . . . . . .            18
+
+       4.2.7. DISEÑO DE COMPARACIONES . . . . . . . . . . . . . . . . . . . . .           19
+
+  4.3. TÉCNICAS E INSTRUMENTOS DE DATOS . . . . . . . . . . . . . . . . . . .             19
+
+  4.4. TÉCNICAS DE ANÁLISIS Y MÉTRICAS . . . . . . . . . . . . . . . . . . . . .          20
+
+  4.5. VERIFICACIÓN Y CRITERIOS DSR . . . . . . . . . . . . . . . . . . . . . . .         20
+
+  4.6. ETAPAS DE INTERVENCIÓN . . . . . . . . . . . . . . . . . . . . . . . . . . .       21
+
+
+5. ADMINISTRACIÓN DEL PLAN DE TESIS                                                       22
+
+  5.1. CRONOGRAMA . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .     22
+
+  5.2. PRESUPUESTO . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .    22
+
+       5.2.1. RIESGOS Y CONTINGENCIA . . . . . . . . . . . . . . . . . . . . . . .        22
+
+  5.3. FINANCIAMIENTO . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .   22
+
+
+REFERENCIAS                                                                               24
+                                                                                       v
+
+ANEXOS                                                                                28
+
+  1. MATRIZ DE CONSISTENCIA . . . . . . . . . . . . . . . . . . . . . . . . . . . .   28
+                                                                                                 vı
+
+
+
+
+LISTADO DE FIGURAS
+
+
+
+  1.1. Máxima demanda y longitud de la red troncal . . . . . . . . . . . . . . . . . .           1
+
+  1.2. Participación renovable . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .       2
+
+  1.3. Casos publicados de ampacidad . . . . . . . . . . . . . . . . . . . . . . . . .           3
+
+  1.4. Relación entre crecimiento de red, heterogeneidad térmica y riesgo de decisión
+       sobre la ampacidad. Fuente: Elaboración propia. . . . . . . . . . . . . . . . .           3
+
+  1.5. Articulación secuencial de los problemas específicos. Fuente: Elaboración
+       propia. . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .   6
+
+
+  2.1. Articulación secuencial de los objetivos específicos. Fuente: Elaboración propia. 9
+
+  2.2. Articulación de hipótesis e indicadores principales. Fuente: Elaboración propia. 9
+
+  2.3. Modelo entrada–proceso–producto de las dimensiones operativas. Fuente:
+       Elaboración propia. . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .     10
+
+
+  3.1. Cadena física metodológica. Fuente: Elaboración propia. . . . . . . . . . . .             11
+
+  3.2. Estructura de cable XLPE . . . . . . . . . . . . . . . . . . . . . . . . . . . . .        12
+
+  3.3. Zanja y entorno térmico . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .       12
+
+  3.4. Arquitectura conceptual de una PINN térmica. Fuente: Elaboración propia a
+       partir de Raissi et al. (2019) y Lawal et al. (2022). . . . . . . . . . . . . . . . .     13
+
+  3.5. Esquema de funcionamiento de una PINN aplicada a conducción de calor.
+       Fuente: Elaboración propia a partir de Lawal et al. (2022), Pan et al. (2025) y
+       Raissi et al. (2019). . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .   14
+
+
+  4.1. Síntesis metodológica DSR. Fuente: Elaboración propia. . . . . . . . . . . .              16
+
+  4.2. Arquitectura lógica del artefacto DSR. Fuente: Elaboración propia. . . . . . .            17
+                                                                                                 vıı
+
+
+
+
+LISTADO DE TABLAS
+
+
+
+  1.1. Síntesis cronológica de antecedentes relevantes. Fuente: Elaboración propia.               4
+
+
+  2.1. Síntesis de entradas, estados y productos por objetivo. Fuente: Elaboración
+       propia. . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .   10
+
+
+  3.1. Función de los métodos térmicos. Fuente: Elaboración propia. . . . . . . . .              13
+
+  3.2. Arquitecturas PINN evaluadas y procedencia. Fuente: Elaboración propia. . .               14
+
+
+  4.1. Configuración propuesta de entrenamiento y confirmación. Fuente: Elabora-
+       ción propia. . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .    18
+
+  4.2. Catálogo mínimo de casos. Fuente: Elaboración propia. . . . . . . . . . . . .             19
+
+  4.3. Criterios DSR de aceptación. Fuente: Elaboración propia. . . . . . . . . . . .            20
+
+
+  5.1. Cronograma resumido. Azul oscuro: actividad documentada; azul claro: pro-
+       gramación. Fuente: Elaboración propia. . . . . . . . . . . . . . . . . . . . . .          22
+
+  5.2. Hitos y evidencia de cierre. Fuente: Elaboración propia. . . . . . . . . . . . .          23
+
+  5.3. Presupuesto resumido en soles. Fuente: Elaboración propia. . . . . . . . . .              23
+
+  5.4. Riesgos principales y continuidad. Fuente: Elaboración propia. . . . . . . . .            23
+
+  A.1. Matriz de consistencia del plan de tesis: problema, objetivo y producto verifi-
+       cable. Fuente: Elaboración propia. . . . . . . . . . . . . . . . . . . . . . . . .        28
+
+  A.2. Matriz de consistencia del plan de tesis: entradas discretas, salidas, hipótesis,
+       indicadores y parámetros de caso. Fuente: Elaboración propia. . . . . . . . .             30
+                                                                                                vııı
+
+
+
+
+LISTADO DE FÓRMULAS
+
+
+
+  3.1. Conducción estacionaria con conductividad variable. Fuente: Elaboración
+       propia a partir de Carslaw y Jaeger (1959), Hahn y Özışık (2012) y Kakaç
+       et al. (2018). . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .   11
+
+
+  4.1. Ecuación de conducción estacionaria. Fuente: Elaboración propia a partir de
+       Carslaw y Jaeger (1959), Hahn y Özışık (2012) y Kakaç et al. (2018). . . . .             17
+                                                                                          ıx
+
+
+
+
+LISTADO DE PROCEDIMIENTOS
+
+
+
+  4.1. Secuencia DSR utilizada en el estudio. Fuente: Elaboración propia a partir de
+       Delport et al. (2024), Gregor y Hevner (2013) y Peffers et al. (2007). . . . . .   16
+CAPÍTULO 1. PLANTEAMIENTO DEL PROBLEMA
+
+
+1.1 INTRODUCCIÓN
+
+La máxima demanda del Sistema Eléctrico Interconectado Nacional (SEIN) pasó de 4579 MW
+en 2010 a 7942 MW en 2025. En el mismo periodo, la participación conjunta de la generación
+solar y eólica aumentó hasta 9,5 %. Estas tendencias elevan la exigencia de transportar
+energía y aprovechar la capacidad disponible de la red (Ministerio de Energía y Minas, 2025;
+Ministerio de Energía y Minas, 2026; COES, 2026b; International Energy Agency, 2025).
+
+Los cables enterrados participan en redes colectoras renovables y enlaces urbanos. Su
+capacidad térmica depende del arreglo del cable, el lecho de asiento, el suelo de relleno y el
+suelo nativo. La ampacidad Imáx es la corriente máxima que mantiene Tmáx por debajo del
+límite térmico admisible Tlim (International Electrotechnical Commission, 2023, cláusulas 4–5;
+Enescu et al., 2020, pp. 3-5). La conductividad térmica k(x, y) puede variar por humedad,
+estratos y interfaces; por ello, la simplificación homogénea puede ocultar zonas locales de
+baja disipación (Khumalo et al., 2025, pp. 1, 6-7).
+
+Los métodos FEM representan geometría y propiedades espaciales, pero requieren construir,
+mallar y verificar cada escenario. Las PINN ofrecen una formulación alternativa que incor-
+pora la ecuación gobernante en el entrenamiento mediante residuos físicos (Raissi et al.,
+2019). Este estudio evaluará si una PINN puede aproximar el campo térmico en dominios
+multimateriales sin usar temperaturas FEM como etiquetas de entrenamiento.
+
+                                                                                                      20 000
+                                8,000
+ Máxima demanda del SEIN (MW)
+
+
+
+
+                                             Máxima demanda                                                    Líneas de 500 y 220 kV (km)
+                                7,500        Longitud acumulada                                       17 500
+                                7,000
+                                                                                                      15 000
+                                6,500
+
+                                6,000                                                                 12 500
+                                5,500
+                                                                                                      10 000
+                                5,000
+
+                                4,500
+                                                                                                      7 500
+                                        10
+
+
+
+                                               12
+
+
+
+                                                          14
+
+
+
+                                                                   16
+
+
+
+                                                                         18
+
+
+
+                                                                               20
+
+
+
+                                                                                     22
+
+
+
+                                                                                           24
+
+                                                                                                 25
+                                   20
+
+
+
+                                              20
+
+
+
+                                                        20
+
+
+
+                                                                  20
+
+
+
+                                                                        20
+
+
+
+                                                                              20
+
+
+
+                                                                                    20
+
+
+
+                                                                                          20
+
+                                                                                                20
+
+
+
+
+                                                                        Año
+
+Figura 1.1: Máxima demanda del SEIN y longitud acumulada de líneas troncales de 500 y 220 kV,
+  2010–2025. Fuente: Elaboración propia con datos del COES (COES, 2026a; COES, 2026b).
+
+La generación renovable también modifica la ubicación de la carga. En 2025, la participación
+solar y eólica alcanzó 9,5 %, frente a un valor cercano a cero en 2010 (Ministerio de Energía
+                                                                                                                                                2
+
+y Minas, 2026, cuadro 4). Las plantas requieren redes colectoras enterradas y los enlaces
+urbanos incorporan circuitos subterráneos. La Central Punta Lomitas ilustra la escala de los
+colectores, mientras proyectos urbanos como Chavarría–Santa Rosa–Carapongo muestran
+que el problema no se limita a la generación renovable (COES, 2021)coes2022planTransmi-
+sion20232032. La Figura 1.2 conserva esta evolución.
+
+                                                                                                                 3
+                                                Participación solar + eólica
+    Participación solar y eólica (%)
+
+
+
+
+                                       10
+
+
+
+
+                                                                                                                     Variación interanual (%)
+                                        8                                                                        2
+
+                                        6
+                                                                                                                 1
+                                        4
+
+                                        2
+                                                                                                                 0
+
+                                        0
+                                            0
+
+
+
+                                                   2
+
+
+
+                                                              4
+
+
+
+                                                                            6
+
+
+
+                                                                                   8
+
+
+
+                                                                                          0
+
+
+
+                                                                                                   2
+
+
+
+                                                                                                             4
+
+                                                                                                             5
+                                        01
+
+
+
+                                                 01
+
+
+
+                                                             01
+
+
+
+                                                                         01
+
+
+
+                                                                                01
+
+
+
+                                                                                       02
+
+
+
+                                                                                                02
+
+
+
+                                                                                                          02
+
+                                                                                                          02
+                                       2,
+
+
+
+                                                2,
+
+
+
+                                                           2,
+
+
+
+                                                                      2,
+
+
+
+                                                                                2,
+
+
+
+                                                                                       2,
+
+
+
+                                                                                              2,
+
+
+
+                                                                                                       2,
+
+                                                                                                       2,
+                                                                                Año
+
+Figura 1.2: Participación conjunta de la generación solar y eólica en el Perú y variación interanual,
+2010–2025. Fuente: Elaboración propia con datos del Ministerio de Energía y Minas (Ministerio de
+        Energía y Minas, 2025, sec. 10.4; Ministerio de Energía y Minas, 2026, cuadro 4).
+
+
+
+1.1.1 PROBLEMÁTICA
+
+Las propiedades térmicas del suelo influyen directamente en la ampacidad. Estudios pu-
+blicados muestran reducciones relevantes al aumentar la resistividad o al retirar el relleno
+mejorado. Por ejemplo, Khumalo y colaboradores reportaron una reducción de 518 A a 224 A;
+Arias Velásquez encontró diferencias por resistividad y temperatura del sitio; Atoccsa reportó
+una sensibilidad menor en relleno mejorado; y Kim mostró que el hormigón PAC aumentó
+ampacidad y redujo temperatura máxima (Khumalo et al., 2025, pp. 5-6; Arias Velasquez
+et al., 2023, pp. 7-8; Atoccsa et al., 2024, pp. 15-16; Kim et al., 2025, pp. 12-16). La Figura 1.3
+sintetiza estas evidencias.
+
+La dificultad no se limita a conocer la conductividad del suelo. También depende de su
+ubicación, del tamaño de las zonas heterogéneas y de la representación utilizada. El modelo
+homogéneo es rápido, pero puede ocultar una zona local de baja disipación. FEM representa
+geometrías y discontinuidades, aunque implica construir y verificar una malla por escenario.
+La brecha es determinar cuándo y cuánto cambian T (x, y), Tmáx e Imáx frente a un comparador
+homogéneo equivalente.
+                                                                                                                       3
+
+
+
+
+                       1,600
+
+
+
+                       1,200
+       Ampacidad (A)
+
+
+
+
+                        800
+                               ρth = 0.6; 518 A
+                               ρth = 3.7; 224 A
+                        400
+
+
+
+                          0
+                                 Khumalo et al.          Arias Velásquez         Atoccsa et al.    Kim et al.
+                                  MT; tripolar            33 kV; trébol          220 kV; plana    154 kV; PAC
+                                      Cu
+
+
+ Figura 1.3: Evidencia comparativa de cuatro estudios sobre conductividad, resistividad térmica y
+             ampacidad. Fuente: Elaboración propia con datos de las fuentes citadas.
+
+
+
+
+    Crecimiento                                                                                        Efecto no
+                                                  Mayor uso                 Entorno térmico
+    de demanda                                                                                        cuantificado
+                                                  de cables                heterogéneo k(x, y)
+    y generación                                                                                     sobre T (x, y),
+                                                  enterrados
+      renovable                                                                                       Tmáx e Imáx
+
+
+                                                                             Representación
+                                                                           homogénea k = keq      Riesgo de decisión:
+                                                                                                  sobrecalentamiento
+                                                                                                  o capacidad ociosa
+
+Figura 1.4: Relación entre crecimiento de red, heterogeneidad térmica y riesgo de decisión sobre la
+                              ampacidad. Fuente: Elaboración propia.
+                                                                                                          4
+
+1.2 IDENTIFICACIÓN Y DESCRIPCIÓN DEL PROBLEMA DE ESTUDIO
+
+El problema real aparece cuando una estimación térmica insuficiente sustenta decisiones de
+ampacidad. Si la temperatura se subestima, el cable puede operar por encima de su límite;
+si se sobreestima, puede restringirse capacidad utilizable.
+
+El problema subyacente consiste en establecer, de manera reproducible, cómo el contraste,
+el patrón, la extensión y la proximidad de las heterogeneidades modifican T (x, y), Tmáx e Imáx
+frente a un entorno homogéneo equivalente (Enescu et al., 2021, pp. 4-6; CIGRÉ Working
+Group B1.87, 2025, pp. 93-99). El problema técnico consiste en diseñar una formulación
+PINN multimaterial que represente k(x, y), aproxime el campo térmico y documente su
+exactitud, consistencia física y robustez.
+
+El objeto de estudio es el arreglo cables–entorno térmico. La unidad de análisis será una
+sección transversal 2D con cables XLPE, suelo nativo, lecho de asiento y suelo de relleno.
+El artefacto será el producto tecnológico evaluado; no se confundirá con el objeto físico.
+
+
+1.2.1 ANTECEDENTES BIBLIOGRÁFICOS
+
+Las bases históricas incluyen los métodos clásicos de resistencia térmica y las normas
+IEC (Neher & McGrath, 1957; Anders, 2005; International Electrotechnical Commission,
+2023; International Electrotechnical Commission, 2014; Thue, 1999). Los estudios de Aras,
+Oclón, Arias Velásquez, Atoccsa, Khumalo, Kim y otros muestran el efecto del entorno sobre
+ampacidad (Aras et al., 2005; Ocłoń et al., 2015; Arias Velasquez et al., 2023; Atoccsa
+et al., 2024; Khumalo et al., 2025; Kim et al., 2025). Las revisiones de Enescu y Mobius
+ordenan métodos analíticos, dinámicos y de campo, mientras CIGRÉ exige verificación
+independiente (Enescu et al., 2020; Enescu et al., 2021; Möbius et al., 2025; CIGRÉ Working
+Group B1.87, 2025; CIGRÉ Working Group B1.56, 2022). En PINN, Raissi estableció la
+formulación física general; Lawal y Ren revisaron sus dificultades de entrenamiento; Xing,
+Pan y Shukla mostraron aplicaciones térmicas y descomposición (Raissi et al., 2019; Lawal
+et al., 2022; Ren et al., 2025; Xing et al., 2023; Pan et al., 2025; Shukla et al., 2021).
+
+         Tabla 1.1: Síntesis cronológica de antecedentes relevantes. Fuente: Elaboración propia.
+
+
+ Año    Fuente                Aporte al problema                                     Decisión para el
+                                                                                     estudio
+
+ 1957   Neher y McGrath       Pérdidas, resistencias térmicas y elevación de tempe- Base clásica de
+        (1957)                ratura.                                               ampacidad.
+ 2005   Aras et al. (2005)    Comparación analítica y FEM.                           Construir referen-
+                                                                                     cias independien-
+                                                                                     tes.
+                                                                                                         5
+
+
+ Año     Fuente                 Aporte al problema                                Decisión para el
+                                                                                  estudio
+
+        Peffers et al. (2007); Ciencia del diseño y evaluación de artefactos.
+ 2007–2013                                                                        Aplicar DSR con
+        Gregor y Hevner                                                           verificación.
+        (2013)
+ 2019    Raissi et al. (2019)   PINN directas e inversas mediante residuos.       Formulación física
+                                                                                  base.
+        Enescu et al. (2020); Influencia de suelo, humedad y secado.
+ 2020–2021                                                                        Heterogeneidad
+        Enescu et al. (2021)                                                      como factor central.
+ 2023    Xing et al. (2023);    Conducción 3D y ecuaciones normativas.            Línea base térmica
+         International Electro-                                                   y normativa.
+         technical Commis-
+         sion (2023)
+ 2024    Al-Dulaimi et al.      Modelos híbridos y relleno térmico.               Reservar FEM
+         (2024); Atoccsa et                                                       como referencia
+         al. (2024)                                                               independiente.
+ 2025    Khumalo et al.     Resistencia, relleno, campo térmico y verificación.   Casos, comparado-
+         (2025); Kim et al.                                                       res y convergencia
+         (2025); Pan et al.                                                       FEM.
+         (2025); CIGRÉ Wor-
+         king Group B1.87
+         (2025)
+ 2026    Fariz et al. (2026)    Mapeo de rating térmico dinámico.                 Marcar el alcance
+                                                                                  estacionario.
+
+
+
+
+1.2.1.1 SÍNTESIS CRÍTICA Y ALCANCE
+
+La Tabla 1.1 muestra que FEM, los circuitos térmicos y las PINN cumplen funciones distintas.
+FEM puede representar el campo y sirve como referencia; los métodos analíticos sirven
+para casos simples y verificación; las PINN integran la PDE y las interfaces en una sola
+formulación. Ningún antecedente acredita por sí solo una PINN para cables con contraste
+extremo.
+
+
+1.2.1.2 UBICACIÓN DEL PROYECTO
+
+El proyecto se ubica en la intersección del cálculo térmico de cables, las PINN y la
+ciencia del diseño. Respecto del cálculo térmico utilizará la IEC 60287 y referencias FEM;
+respecto de la inteligencia artificial comparará arquitecturas implementadas; respecto
+de DSR entregará un artefacto, evidencia y principios de diseño. Los proyectos urbanos
+y renovables aportan contexto regional: Punta Lomitas, Palián, el plan de transmisión,
+el diagnóstico COES, Osinergmin y la generación renovable descrita por el MINEM y OLACDE
+parencitescoes2021puntaLomitasEOcoes2022planTransmision20232032coes2022puntaLomitasExpansionc
+Esta contextualización no sustituye la referencia técnica, sino que identifica el alcance de la
+                                                                                                  6
+
+aplicación.
+
+
+1.2.2 FORMULACIÓN DEL PROBLEMA
+
+1.2.2.1 PROBLEMA GENERAL
+
+En el arreglo cables–entorno térmico, la heterogeneidad del suelo nativo, el lecho de asiento
+y el relleno puede modificar T (x, y), Tmáx e Imáx respecto de una representación homogénea
+equivalente (Enescu et al., 2021, pp. 4-6; CIGRÉ Working Group B1.87, 2025, pp. 93-99).
+Se necesita una formulación reproducible que represente k(x, y), estime el campo térmico y
+documente exactitud, consistencia física y robustez.
+
+
+1.2.2.2 PROBLEMAS ESPECÍFICOS
+
+PE1. No está formalizada una especificación trazable de entradas físicas, requisitos, con-
+     tornos e interfaces.
+PE2. No existe un paquete integrado de referencias analíticas, manufacturadas y FEM
+     convergentes.
+PE3. No se ha cuantificado de forma trazable cómo los factores de heterogeneidad modifican
+     T (x, y) y Tmáx .
+PE4. No se han identificado las condiciones que producen discrepancia relevante de ampa-
+     cidad frente a una representación homogénea equivalente.
+
+
+           PE1                         PE2                                                        PE4
+                                                                    PE3
+     Representación                Referencias                                           Discrepancia de ampa-
+                                                           Escenarios no trazables
+  física no formalizada           no integradas                                           cidad no identificada
+
+
+  Figura 1.5: Articulación secuencial de los problemas específicos. Fuente: Elaboración propia.
+
+
+
+1.2.3 JUSTIFICACIÓN Y ALCANCES
+
+1.2.3.1 JUSTIFICACIÓN
+
+La justificación práctica es reducir decisiones térmicamente inseguras o excesivamente
+conservadoras. La justificación tecnológica es incorporar una formulación física que pueda
+evaluar dominios heterogéneos sin usar el campo FEM como etiqueta. La justificación
+metodológica es aplicar DSR para construir, demostrar y evaluar el artefacto. La justificación
+científica es determinar cuándo y cuánto la heterogeneidad modifica temperatura y ampacidad
+(Peffers et al., 2007; Gregor & Hevner, 2013; CIGRÉ Working Group B1.87, 2025).
+                                                                                           7
+
+1.2.3.2 ALCANCES Y LIMITACIONES
+
+El alcance comprende conducción bidimensional estacionaria en cables XLPE enterrados,
+heterogeneidades del suelo y comparaciones heterogénea–homogénea. Las referencias
+serán soluciones analíticas, manufacturadas, FEM convergentes y casos publicados con
+datos suficientes.
+
+Las limitaciones son: no se realizará validación experimental de campo; no se resolvían
+fenómenos transitorios completos ni corrientes de pantalla; no se certificará una instalación
+real; y los casos publicados solo se usarán cuantitativamente si sus datos permiten una
+reproducción declarada.
+CAPÍTULO 2. OBJETIVOS DE LA INVESTIGACIÓN
+
+
+Este capítulo convierte el problema formulado en objetivos, hipótesis y dimensiones operati-
+vas. Mantiene la correspondencia entre problema, objetivos, productos verificables, paráme-
+tros físicos y criterios de aceptación.
+
+
+
+2.1 OBJETIVO GENERAL
+
+Diseñar y evaluar un artefacto computacional basado en una red neuronal informada por
+física (PINN) que represente el arreglo cables–entorno térmico, estime T (x, y), Tmáx e Imáx
+y cuantifique el efecto de la heterogeneidad térmica espacial. El artefacto deberá docu-
+mentar exactitud, consistencia física, robustez y reproducibilidad mediante casos analíticos,
+manufacturados, FEM convergentes y casos publicados.
+
+
+
+2.2 OBJETIVOS ESPECÍFICOS
+
+Los objetivos se encadenan: la especificación permite construir y verificar el artefacto; este
+permite evaluar escenarios térmicos; y el expediente térmico permite comparar la ampacidad.
+
+
+OE1. Elaborar una especificación trazable de entradas físicas, requisitos funcionales y
+     criterios de calidad para representar dominios multicapa, fuentes, contornos, interfaces
+     y conductividad térmica k(x, y). Indicador: cobertura superior a 90 % de los requisitos
+     críticos y trazabilidad requisito–prueba.
+OE2. Construir y verificar el artefacto con soluciones analíticas o manufacturadas, bench-
+     marks FEM convergentes y casos publicados. Indicador: ET < 0.1 K y NRMSE menor
+     que 1 % en cada semilla de confirmación.
+OE3. Aplicar el artefacto verificado a escenarios controlados de contraste, patrón, extensión
+     y proximidad. Consolidar T (x, y), Tmáx , punto caliente y efecto pareado ∆Tmáx frente
+     al entorno homogéneo. Indicador: ET < 0.5 K y NRMSE menor que 2.5 % por semilla.
+OE4. Comparar la ampacidad heterogénea con una representación homogénea equivalente
+     y clasificar las condiciones que producen mayor discrepancia. Indicador: error relativo
+     de Imáx menor que 1 % por semilla, ∆I y efecto mínimo de 2 %.
+                                                                                                            9
+
+
+         OE1
+                                          OE2                            OE3                        OE4
+     Especificar en-        VD1                            VD2                         VD3
+                                   Construir y verificar          Evaluar escenarios         Comparar ampacidad
+   tradas y criterios
+
+
+
+                                                                                                    VD4
+                                                                                                 Expediente
+                                                                                                 comparativo
+
+   Figura 2.1: Articulación secuencial de los objetivos específicos. Fuente: Elaboración propia.
+
+
+2.3 HIPÓTESIS
+
+2.3.1 HIPÓTESIS GENERAL
+
+La incorporación explícita de k(x, y) permitirá reproducir referencias verificadas con exactitud,
+consistencia física y estabilidad entre ejecuciones. Además, podrá mostrar diferencias de
+temperatura máxima y ampacidad frente a un entorno homogéneo equivalente.
+
+
+2.3.2 HIPÓTESIS ESPECÍFICAS
+
+HE1. Un paquete completo permitirá producir una especificación trazable aceptada y vincular
+     los requisitos críticos con pruebas físicas o funcionales.
+HE2. La especificación y las referencias válidas permitirán producir un artefacto aceptado
+     en F2 si ET < 0.1 K, NRMSE menor que 1 % y desequilibrio no mayor a 2 % en cada
+     semilla.
+HE3. Ante pérdidas iguales, se espera que una región de baja k próxima al conductor
+     aumente Tmáx y un relleno de alta k pueda reducirla. El sentido y la relevancia se
+     clasificarán mediante envolventes de cinco semillas y δT = 1 K.
+HE4. Con el promedio por área como comparador principal, se espera que el entorno
+     homogéneo sobrestime Imáx ante una zona localizada de baja k. La reducción se
+     contrastará con δI = 2 % y envolventes de cinco semillas.
+
+        HE1                                                                                     HE4
+                                     HE2                              HE3
+     Especifica-                                                                              Efecto de
+                              Artefacto aceptado                 Efecto térmico
+    ción trazable                                                                            ampacidad
+
+
+ Cobertura y trazabilidad         ET , NRMSE, balance       ∆Tmáx , punto caliente      Imáx , ∆I, margen
+
+
+    Figura 2.2: Articulación de hipótesis e indicadores principales. Fuente: Elaboración propia.
+
+Los umbrales son criterios de aceptación del estudio, no límites universales de las PINN.
+La incertidumbre numérica debe ser menor que el efecto analizado, de acuerdo con extci-
+te[93–99]cigre2025. Los cambios de reglas se justificarán y versionarán antes de confirmar
+resultados, como recomiendan extcite[350–351]gregor2013 para contribuciones DSR.
+                                                                                                                        10
+
+2.4 DIMENSIONES OPERATIVAS DEL ESTUDIO
+
+La operacionalización se organiza como una cadena de productos discretos:
+
+
+
+         VI1 = P1 ,          VI2 = {VD1, R2 },                 VI3 = {VD2, E3 },           VI4 = {VD3, C4 }.
+
+
+VD1, VD2 y VD3 se heredan como entradas de las etapas siguientes. El contraste, la
+extensión y la proximidad son factores físicos controlados, no las VI o VD de DSR.
+
+              VI1/VD1                        VI2/VD2                   VI3/VD3                     VI4/VD4
+            Especificación             Artefacto verificable      Escenarios térmicos             Ampacidad
+
+
+Figura 2.3: Modelo entrada–proceso–producto de las dimensiones operativas. Fuente: Elaboración
+                                          propia.
+
+         Tabla 2.1: Síntesis de entradas, estados y productos por objetivo. Fuente: Elaboración propia.
+
+ Etapa       Entrada                             Producto/estados             Indicadores y controles
+
+ OE1         P1 : requisitos y datos             VD1: incompleta; pendien-    Cobertura, trazabilidad y unidades
+                                                 te; trazable aceptada
+ OE2         {VD1, R2 }: referencia              VD2: rechazado; restringi-   ET , NRMSE, residuos, balance, semi-
+                                                 do; aceptado                 llas
+ OE3         {VD2, E3 }: escenarios              VD3: inconcluso; sin         T (x, y), Tmáx , ∆Tmáx , punto caliente
+                                                 efecto; efecto relevante;
+                                                 crítico
+ OE4         {VD3, C4 }: pares                   VD4: sin discrepancia;       Imáx , ∆I, margen, cobertura
+                                                 reducción; aumento;
+                                                 inconcluso
+
+
+
+Las comparaciones serán pareadas: entre el miembro heterogéneo y el homogéneo por área
+se conservarán geometría, contornos, pérdidas, dominio y configuración aceptada. Solo
+cambiará la representación térmica del entorno.
+CAPÍTULO 3. MARCO TEÓRICO
+
+
+Este capítulo integra el modelo térmico, la representación de heterogeneidades, las PINN y
+la ciencia del diseño. El propósito es explicar por qué el artefacto puede aproximar el campo
+térmico, controlar interfaces y contrastar resultados con FEM.
+
+
+
+3.1 BASES TEÓRICAS
+
+3.1.1 CONDUCCIÓN DE CALOR HETEROGÉNEA
+
+La conducción en una sección bidimensional estacionaria se gobierna por
+
+
+                             ∇ · (k(x, y)∇T (x, y)) + Q(x, y) = 0.                         (3.1)
+
+ Fórmula 3.1: Conducción estacionaria con conductividad variable. Fuente: Elaboración propia a
+        partir de Carslaw y Jaeger (1959), Hahn y Özışık (2012) y Kakaç et al. (2018).
+
+En esta ecuación, k(x, y) representa la conductividad, T la temperatura y Q la generación de
+calor por pérdida Joule. En régimen transitorio se conserva además el término de acumulación
+ρcp ∂T /∂t, fuera del alcance principal de esta tesis. Las condiciones de contorno pueden
+ser Dirichlet, Neumann o Robin; en las interfaces se exige continuidad de temperatura y
+flujo normal (International Electrotechnical Commission, 2002; Enescu et al., 2021; Patankar,
+1980).
+
+     Conductivi-                                       Campo de
+                             Flujo térmico                                      Ampacidad
+    dad espacial                                      temperatura
+                             q = −k∇T                                           Tmáx ≤ Tlím
+       k(x, y)                                           T (x, y)
+
+              Figura 3.1: Cadena física metodológica. Fuente: Elaboración propia.
+
+
+
+3.1.2 CABLE MULTICAPA Y ENTORNO ENTERRADO
+
+La resistividad térmica es la inversa de la conductividad:
+
+
+                                      1                          1
+                            ρth =           ,   k(x, y) =              .
+                                    k(x, y)                 ρth (x, y)
+
+La heterogeneidad puede provenir de humedad, densidad, composición y estratos. Estudios
+recientes muestran que el relleno mejorado y las zonas secas modifican temperatura y
+ampacidad (Khumalo et al., 2025; Kim et al., 2025; Atoccsa et al., 2024; Institute of Electrical
+                                                                                                   12
+
+
+
+
+ Figura 3.2: Estructura multicapa de un cable XLPE usada como referencia del objeto de estudio.
+                                 Fuente: Kim et al. (2025, fig. 2).
+
+
+
+
+Figura 3.3: Zanja y entorno térmico: suelo de relleno, lecho de asiento, suelo nativo y profundidad de
+                          instalación. Fuente: Enescu et al. (2021, fig. 1).
+                                                                                                 13
+
+and Electronics Engineers, 2017). Por ello, un promedio global no garantiza conservar el
+punto caliente.
+
+
+3.1.3 MÉTODOS DE CÁLCULO TÉRMICO
+
+                Tabla 3.1: Función de los métodos térmicos. Fuente: Elaboración propia.
+
+
+ Método              Representación                                  Uso en el estudio
+
+ IEC 60287           Resistencia térmica y pérdidas equiva- Línea base normativa cuando
+                     lentes.                                coinciden supuestos.
+ FEM                 Discretización por elementos.          Referencia independiente
+                                                            convergente del campo térmi-
+                                                            co.
+ FDM / FVM           Diferencias o balances por volumen.    Verificación complementaria
+                                                            y comparación numérica.
+ PINN                Red neuronal más residuos de PDE y Artefacto estudiado y alter-
+                     contornos.                             nativa sin etiquetas térmicas
+                                                            durante el entrenamiento.
+
+La credibilidad depende de convergencia, independencia de malla, residuos, contornos e
+interfaces. FEM no acredita por sí solo superioridad de una PINN ni sustituye una línea base
+normativa.
+
+
+3.1.4 REDES NEURONALES INFORMADAS POR LA FÍSICA
+
+Una PINN aproxima T (x, y) con una red neuronal y calcula derivadas mediante diferenciación
+automática. El residuo
+
+
+
+                           rf (x, y) = ∇ · (k(x, y)∇T (x, y)) + Q(x, y)
+
+
+penaliza la ecuación gobernante. Los residuos de contorno, interfaz y energía pueden
+aparecer en una pérdida compuesta. La revisión de dificultades en PINN destaca gradientes
+desbalanceados, mínimos de optimización y problemas multiescala (Lawal et al., 2022; Ren
+et al., 2025; Pan et al., 2025). Por ello, el plan congela pesos y presupuestos antes de
+confirmar el modelo.
+
+                               Red neuronal            Diferenciación           Pérdida física
+           Entrada
+                                  T (x, y)              PDE y gra-              PDE, bordes
+             x, y
+                                                           dientes               e interfaces
+
+ Figura 3.4: Arquitectura conceptual de una PINN térmica. Fuente: Elaboración propia a partir de
+                             Raissi et al. (2019) y Lawal et al. (2022).
+
+
+La campaña evaluará diez variantes:
+                                                                                                  14
+
+
+
+
+          Caso térmico            Red PINN               Derivadas                 Pérdida
+          k(x, y), Q, ∂Ω           T (x, y)            PDE y gradientes           PDE, con-
+                                                                               torno e interfaz
+
+ Figura 3.5: Esquema de funcionamiento de una PINN aplicada a conducción de calor. Fuente:
+    Elaboración propia a partir de Lawal et al. (2022), Pan et al. (2025) y Raissi et al. (2019).
+
+
+
+
+          Tabla 3.2: Arquitecturas PINN evaluadas y procedencia. Fuente: Elaboración propia.
+
+
+Familia           Arquitectura mínima                                      Base bibliográfica o
+                                                                           adaptación
+
+Global            M0: red única; M0R: amplitud regional.                   Raissi et al. y escala-
+                                                                           miento propio.
+Descom-           M1: subred por material; M2: temperatura y               cPINN/XPINN y for-
+puesta            flujo de primer orden.                                   mulación FO-PINN
+                                                                           (Jagtap et al., 2020;
+                                                                           Gladstone et al., 2022).
+Interfaz enri-    CUSP: funciones cúspide; CUSPR: cúspide                  CUSP-PINN de Tseng
+quecida           escalada.                                                et al. (Tseng et al.,
+                                                                           2023).
+Captura de        DCSNN: indicador de región y funciones de                Hu, Lin y Lai (Hu et al.,
+discontinui-      nivel.                                                   2022).
+dad
+Descomposi-       FBPINN: subdominios con partición suave.                 Moseley, Markham y
+ción solapa-                                                               Nissen-Meyer (Moseley
+da                                                                         et al., 2023).
+Condiciones       M1_EXACT y CUSP_EXACT.                                   Funciones de distan-
+exactas                                                                    cia y correcciones de
+                                                                           contorno (Sukumar &
+                                                                           Srivastava, 2022).
+                                                                                           15
+
+Las variantes son candidatas distintas, no una configuración ganadora predeterminada.
+Las adaptaciones M0R y CUSPR forman parte del aporte de esta tesis. M1_EXACT y
+CUSP_EXACT imponen algunas restricciones analíticamente; las interfaces internas y el
+flujo todavía se verifican por separado.
+
+
+
+3.2 CIENCIA DEL DISEÑO
+
+La metodología adapta las seis actividades de Peffers: identificar, definir objetivos, diseñar,
+demostrar, evaluar y comunicar (Peffers et al., 2007, pp. 54-56). La contribución se juzga
+por validez, utilidad, calidad y eficacia del artefacto (Gregor & Hevner, 2013, pp. 342-350).
+El proceso produce una especificación, un prototipo, referencias de verificación, principios
+de diseño y un procedimiento reproducible.
+
+
+
+3.3 DEFINICIÓN DE TÉRMINOS
+
+Ampacidad. Corriente máxima compatible con el límite térmico de operación (International
+    Electrotechnical Commission, 2023; Enescu et al., 2021).
+Artefacto. Prototipo diseñado para resolver un problema y producir conocimiento evaluable
+      (Peffers et al., 2007; Gregor & Hevner, 2013).
+Caso de referencia. Solución analítica, manufacturada, FEM convergente o caso publicado
+     utilizado para verificar el modelo (CIGRÉ Working Group B1.87, 2025; CIGRÉ Working
+     Group B1.56, 2022).
+Campo de temperatura. Función T (x, y) utilizada para derivar Tmáx y Imáx .
+Heterogeneidad térmica. Variación espacial de conductividad caracterizada por contraste,
+     patrón, extensión y proximidad (de Vries, 1966; Farouki, 1981; Khumalo et al., 2025;
+     Kim et al., 2025).
+Interfaz térmica. Frontera interna donde se conserva temperatura y flujo normal.
+PINN. Red neuronal que penaliza residuos de una PDE y condiciones auxiliares (Raissi
+     et al., 2019; Lawal et al., 2022; Pan et al., 2025).
+Verificación. Evaluación de si el código y la formulación resuelven correctamente el proble-
+       ma especificado (CIGRÉ Working Group B1.87, 2025; Gregor & Hevner, 2013; Delport
+       et al., 2024).
+CAPÍTULO 4. METODOLOGÍA DE LA INVESTIGACIÓN
+
+
+4.1 TIPO, NIVEL Y ENFOQUE
+
+La investigación será aplicada, cuantitativa y explicativa. Explicará cómo el contraste, la
+ubicación y la extensión de la heterogeneidad modifican T (x, y), Tmáx e Imáx . El desarrollo
+tecnológico y la verificación numérica se organizarán mediante ciencia del diseño (DSR),
+adaptada de Peffers et al. (2007, pp. 55-56). La evaluación sigue los criterios de utilidad,
+calidad y eficacia descritos por Gregor y Hevner (2013, pp. 342-351) y la evaluación formativa
+de Delport et al. (2024, pp. 198-203).
+
+
+
+4.2 MÉTODOS DE TRABAJO
+
+4.2.1 ADAPTACIÓN DE LA CIENCIA DEL DISEÑO
+
+                               Procedimiento DSR adaptado
+ A1. Identificar el problema térmico y su brecha de conocimiento.
+ A2. Definir requisitos y criterios de solución.
+ A3. Diseñar e implementar el prototipo PINN.
+ A4. Demostrar su funcionamiento en casos trazables.
+ A5. Evaluar exactitud, consistencia física, robustez y ampacidad.
+ A6. Comunicar resultados, límites y principios de diseño.
+
+
+Procedimiento 4.1: Secuencia DSR utilizada en el estudio. Fuente: Elaboración propia a partir de
+             Delport et al. (2024), Gregor y Hevner (2013) y Peffers et al. (2007).
+
+               VD1                   VD2                   VD3              VD4
+           Especificación    Artefacto verificable   Evidencia térmica    Ampacidad
+
+
+
+                                Síntesis DSR
+                                 Principios y
+                                procedimiento
+
+              Figura 4.1: Síntesis metodológica DSR. Fuente: Elaboración propia.
+
+
+4.2.2 ARTEFACTO PROPUESTO
+
+El artefacto será una biblioteca Python orientada a objetos basada en PyTorch. Recibirá
+geometrías y propiedades de archivos JSON, construirá modelos PINN, generará referencias
+FEniCSx/Gmsh bajo WSL y conservará configuraciones y resultados en artefactos repro-
+                                                                                               17
+
+ducibles. Su arquitectura lógica separa especificación, representación física, solucionador,
+verificación, experimentación y trazabilidad.
+
+                                                                     3. Solucionador
+             1. Especificación           2. Representación
+                                                                        PINN y en-
+             Caso y requisitos            PDE e interfaces
+                                                                       trenamiento
+
+
+                                         5. Experimentación
+              6. Trazabilidad                                         4. Verificación
+                                            Escenarios y
+             Datos y versiones                                       FEM y métricas
+                                             ampacidad
+
+          Figura 4.2: Arquitectura lógica del artefacto DSR. Fuente: Elaboración propia.
+
+
+
+4.2.3 MODELO FÍSICO
+
+En régimen estacionario:
+
+
+                                   ∇ · (k(x, y)∇T ) + Q = 0.                                 (4.1)
+
+Fórmula 4.1: Ecuación de conducción estacionaria. Fuente: Elaboración propia a partir de Carslaw y
+                   Jaeger (1959), Hahn y Özışık (2012) y Kakaç et al. (2018).
+
+En las interfaces se conserva temperatura y flujo normal:
+
+
+
+                             T1 = T2 ,       n · k1 ∇T1 = n · k2 ∇T2 .
+
+
+Estas restricciones se aplican en cable, suelo de relleno y suelo nativo (Carslaw & Jaeger,
+1959; Kakaç et al., 2018; Patankar, 1980; Xing et al., 2023, p. 3).
+
+
+4.2.4 FUNCIÓN DE PÉRDIDA Y AMPACIDAD
+
+La PINN minimiza
+
+
+
+                 L = wf LP DE + wb Lcont + wi Lint + wc Lconst + we Lenergia ,
+
+
+donde wd = 0 para evitar entrenamiento con temperaturas de referencia. M2 añade wc por
+ser una formulación mixta que predice temperatura y flujo (Raissi et al., 2019; Lawal et al.,
+2022; Pan et al., 2025).
+
+La búsqueda de ampacidad sigue el procedimiento definido en la Sección 4.2.4:
+                                                                                                       18
+
+
+                                                                
+                           Imáx = máx I : máx T (x, y; I) ≤ Tlím
+                                               (x,y)∈Ωc
+
+
+
+Las pérdidas Joule se acoplan por punto fijo y la corriente se busca por bisección, con
+tolerancias independientes para FEM y PINN (International Electrotechnical Commission,
+2023; Neher & McGrath, 1957; Enescu et al., 2021).
+
+
+4.2.5 PROTOCOLO REPRODUCIBLE DE SELECCIÓN
+
+El piloto comparará arquitecturas compatibles con casos manufacturados y cables de al-
+to contraste. Se conservarán las tres semillas de desarrollo y el mismo presupuesto por
+candidato. Cada estado será seleccionado por controles físicos, no por el error frente a FEM.
+     Tabla 4.1: Configuración propuesta de entrenamiento y confirmación. Fuente: Elaboración propia.
+
+
+ Elemento                Regla reproducible
+
+ Arquitectura            Comparar M0, M0R, M1, M2, CUSP, CUSPR, DCSNN, FBPINN,
+                         M1_EXACT y CUSP_EXACT.
+ Red                     Tres capas de 32 neuronas por subred, tanh, precisión de 64 bits.
+ Escalamiento            Coordenadas normalizadas y temperatura adimensionalizada.
+ Colocación              Puntos interiores por subdominio, interfaces y contorno externo.
+ Pérdidas                Ponderaciones físicas normalizadas; wd = 0 en F2–F4.
+ Optimización            Adam y L-BFGS con presupuestos y tolerancias registrados.
+ Semillas                Desarrollo: 7, 11 y 23. Confirmación: 101, 211, 307, 401 y 503.
+ Selección               Menor máximo de residuos físicos normalizados sobre casos y
+                         semillas; nunca por error FEM.
+ Congelamiento           Arquitectura, pesos, escalas, muestreo y presupuestos antes de
+                         F2–F4.
+
+
+Las arquitecturas se seleccionan con controles físicos independientes de referencias. Si
+ninguna cumple, se rediseña y repite el piloto antes de confirmar (Jagtap et al., 2020;
+Gladstone et al., 2022; Tseng et al., 2023; Hu et al., 2022; Moseley et al., 2023; Sukumar &
+Srivastava, 2022).
+
+
+4.2.6 POBLACIÓN, MUESTRA Y CASOS
+
+La población es el conjunto de configuraciones 2D de cables y entornos heterogéneos dentro
+del dominio definido. La muestra será intencional, pues la investigación es determinista y no
+pretende inferencia probabilística sobre todas las instalaciones.
+
+El catálogo mínimo se complementará con inclusiones localizadas, rellenos mejorados y
+estratos; cada escenario tendrá su comparador homogéneo por área y cinco semillas de
+                                                                                         19
+
+                  Tabla 4.2: Catálogo mínimo de casos. Fuente: Elaboración propia.
+
+
+ Caso           Finalidad física                              Referencia
+
+ A1             Conducción radial en un anillo.               Solución analítica.
+ M1             Campo suave en cuadrado unitario.             Solución manufacturada.
+ M2             Conducción con interfaz vertical.             Solución manufacturada.
+ C0             Tres cables planos con heterogenei-           FEM convergente propio.
+                dad.
+ C1             Tres cables en trébol.                        FEM convergente propio.
+
+
+confirmación.
+
+
+4.2.7 DISEÑO DE COMPARACIONES
+
+El experimento será numérico y pareado. Cuando se evalúe heterogeneidad, solo cambiará la
+representación térmica del entorno. En VD3 se usarán pérdidas iguales en ambos miembros.
+En VD4 se mantendrá la ley de resistencias y se buscará independientemente la ampacidad.
+
+La conductividad homogénea principal será
+
+                                            P
+                                             m Am km
+                                       keq = P       .
+                                              m Am
+
+
+Este promedio es reproducible, pero no garantiza una resistencia térmica equivalente ni
+una cota conservadora. Las conclusiones dependerán del dominio y de la región elegida
+(de Vries, 1966; Farouki, 1981; Enescu et al., 2021; Institute of Electrical and Electronics
+Engineers, 2017).
+
+
+
+4.3 TÉCNICAS E INSTRUMENTOS DE DATOS
+
+La evidencia provendrá de revisión documental, soluciones analíticas o manufacturadas,
+referencias FEM, casos publicados y ejecuciones computacionales. Cada caso conserva-
+rá identificación, geometría, materiales, pérdidas, contornos, semilla, versión de código,
+configuración, métricas y huellas de salida.
+                                                                                                   20
+
+4.4 TÉCNICAS DE ANÁLISIS Y MÉTRICAS
+
+
+                                                               qP
+                                                                           P IN N − T ref )2
+                   P IN N    ref                                    i ai (Ti         i
+            ET = |Tmáx    − Tmáx |,          NRMSE = 100                 ref
+                                                                                             ,
+                                                                       Tmáx − Tamb               (4.2)
+                     Ihet − Ihom                             |Pgen − Psal |
+            ∆I = 100             ,                  εE = 100                .
+                        Ihom                                     Pgen
+
+Los pesos ai representan área de cuadratura. También se reportarán MAE, error máximo,
+residuos, balance y margen térmico.
+
+
+
+4.5 VERIFICACIÓN Y CRITERIOS DSR
+
+Las referencias FEM se calcularán con elementos P2, mallas conformes e independencia de
+malla. Se exige convergencia de Tmáx , campo, energía y ampacidad. Las referencias analíti-
+cas y manufacturadas comprobarán el procedimiento antes de confirmar casos multicapa
+(CIGRÉ Working Group B1.87, 2025, pp. 93-99).
+
+                   Tabla 4.3: Criterios DSR de aceptación. Fuente: Elaboración propia.
+
+
+ Criterio               Evidencia                                                   Regla
+
+ Verificación F2        Tmáx y campo frente a referencia convergente.   ET < 0.1 K y
+                                                                        NRMSE menor
+                                                                        que 1 %.
+ Consistencia físi-     Residuos, contornos, interfaces y balance.      Desequilibrio
+ ca                                                                     menor o igual a
+                                                                        2 %.
+ Escenarios F3          Tmáx y campo por escenario y semilla.           ET < 0.5 K y
+                                                                        NRMSE menor
+                                                                        que 2.5 %.
+ Ampacidad F4           Búsqueda independiente y comprobación térmi- Error relativo de
+                        ca.                                             Imáx menor que
+                                                                        1 %.
+ Robustez               Cinco semillas y envolvente con error numérico. δT = 1 K y δI =
+                                                                        2 %.
+ Reproducibilidad       Datos, versión, código y semilla.               Resultado recons-
+                                                                        truible.
+ Contribución DSR       Requisitos, límites y principios de diseño.     Síntesis transferi-
+                                                                        ble.
+
+
+F2 y F3 son puertas acumulativas. Un caso se acepta solo si las cinco semillas cumplen su
+puerta y sus controles físicos. Las campañas exploratorias no acreditarán automáticamente
+el protocolo de confirmación. Cualquier cambio de regla se justificará y versionará.
+                                                                                            21
+
+4.6 ETAPAS DE INTERVENCIÓN
+
+El procedimiento se organizará en seis etapas: especificación, diseño y prototipo, verificación
+piloto, evaluación térmica, comparación de ampacidad y comunicación. Cada fase tendrá un
+producto y una puerta de decisión.
+CAPÍTULO 5. ADMINISTRACIÓN DEL PLAN DE TESIS
+
+
+Las pruebas numéricas requieren tiempo de cómputo y una secuencia de entregas que
+permita revisar resultados antes de continuar.
+
+
+
+5.1 CRONOGRAMA
+
+El estudio se programa para doce meses, de julio de 2026 a junio de 2027. Las actividades
+documentadas se distinguen de la programación pendiente. El corte de esta revisión es el
+28 de noviembre de 2026.
+  Tabla 5.1: Cronograma resumido. Azul oscuro: actividad documentada; azul claro: programación. Fuente:
+                                          Elaboración propia.
+
+                                             2026                          2027
+
+ Fase Actividad                       Jul–   Oct    Nov   Dic    Ene    Feb    Mar   Abr    May    Jun
+                                      Sep
+
+  1   Especificación y cierre
+  2   Diseño y prototipo
+  3   Piloto y confirmación F2
+  4   Evaluación térmica F3
+  5   Comparación de ampacidad F4
+  6   Síntesis DSR
+  7   Redacción y sustentación
+
+
+
+Las campañas exploratorias de octubre y noviembre no acreditan hitos de aceptación. El
+cribado completo evaluó diez variantes y promovió M0R, M1, FBPINN, M2 y DCSNN; M0R y
+M1 fueron finalistas exploratorias. Ninguna salida de estas campañas acredita el protocolo
+revisado ni declara una arquitectura ganadora.
+
+
+
+5.2 PRESUPUESTO
+
+Los tesistas cubrirán el total estimado con fondos propios. Los montos se contrastarán antes
+del gasto. El equipo existente no se contabiliza como desembolso nuevo.
+
+
+5.2.1 RIESGOS Y CONTINGENCIA
+
+5.3 FINANCIAMIENTO
+
+El financiamiento será propio. No se solicitarán fondos concursables ni de terceros. La
+continuidad depende de cerrar el piloto y actualizar costos antes de ejecutar los gastos.
+                                                                                                             23
+
+
+                       Tabla 5.2: Hitos y evidencia de cierre. Fuente: Elaboración propia.
+
+
+Hito       Fecha                  Evidencia exigida
+
+H1         Nov.–dic.              Especificación, matriz requisito–prueba, entorno versionado y
+           2026                   convergencia FEM.
+H2         Dic. 2026              Manifiesto congelado, cinco semillas por caso F2 y expediente
+                                  VD2.
+H3         Nov.–dic.              Acta del piloto: confirmar o rediseñar.
+           2026
+H4         Ene.–feb.              VD3 y VD4, pares completos e intervalos de ampacidad.
+           2027
+H5         Mar. 2027              Borrador, repositorio reproducible y síntesis DSR.
+H6         Abr.–jun.              Revisión del asesor, versión de depósito y sustentación.
+           2027
+
+
+                    Tabla 5.3: Presupuesto resumido en soles. Fuente: Elaboración propia.
+
+Rubro                      Concepto                                                             Monto (S/)
+
+Equipos                    Computadora existente                                                0.00
+Software                   FEniCSx, Gmsh, PyTorch, LaTeX                                        0.00
+Impresión                  Tres ejemplares                                                      240.00
+Conectividad               12 meses                                                             360.00
+Electricidad               12 meses                                                             300.00
+Derechos de grado          Reserva                                                              1500.00
+Cómputo externo            Reserva máxima                                                       300.00
+Movilidad                  Doce traslados                                                       240.00
+Publicación                Ruta sin cargos                                                      0.00
+
+Subtotal                                                                                        2940.00
+Contingencia               20 %                                                                 588.00
+Total                                                                                           3528.00
+
+
+
+
+                    Tabla 5.4: Riesgos principales y continuidad. Fuente: Elaboración propia.
+
+
+Riesgo                      Prevención                                Regla de continuidad
+
+Cómputo insufi-             Medir piloto y guardar estados.           Usar CPU/WSL o reprogramar.
+ciente
+No convergencia             Revisar escalamiento e interfa-           Rediseñar, versionar y repetir.
+                            ces.
+FEM no conver-              Refinar malla y cuadratura.               No aceptar el caso.
+gente
+Datos incomple-             Auditar procedencia y unidades.           No completar datos faltantes
+tos                                                                   atribuyéndolos al artículo.
+Pérdida de archi-           Versionar código y manifiestos.           Repetir ejecuciones no recons-
+vos                                                                   truibles.
+Retrasos o costos           Revisar avance mensual.                   Reprogramar sin alterar criterios.
+                                                                                                     24
+
+
+
+
+REFERENCIAS
+
+
+Al-Dulaimi, A. A., Guneser, M. T., Hameed, A. A., García Márquez, F. P., & Gouda, O. E.
+       (2024). Adaptive FEM-BPNN model for predicting underground cable temperature
+       considering varied soil composition. Engineering Science and Technology, an International
+       Journal, 51, 101658. https://doi.org/10.1016/j.jestch.2024.101658
+
+Anders, G. J. (2005). Rating of electric power cables in unfavorable thermal environment. IEEE Press;
+      Wiley-Interscience. https://doi.org/10.1109/9780471718741
+
+Aras, F., Oysu, C., & Yilmaz, G. (2005). An assessment of the methods for calculating ampacity
+        of underground power cables. Electric Power Components and Systems, 33(12), 1385-1402.
+        https://doi.org/10.1080/15325000590964425
+
+Arias Velasquez, R. M., Gonzales-Condori, E. G., & Velarde Loayza, P. E. (2023). Enhancing
+       medium voltage underground circuit design: Assessing limitations, thermal influence,
+       and accurate modelling. Results in Engineering, 20, 101552. https://doi.org/10.1016/j.
+       rineng.2023.101552
+
+Atoccsa, B. A., Puma, D. W., Mendoza, D., Urday, E., Ronceros, C., & Palma, M. T. (2024).
+      Optimization of ampacity in high-voltage underground cables with thermal backfill
+      using dynamic PSO and adaptive strategies. Energies, 17(5), 1023. https://doi.org/10.
+      3390/en17051023
+
+Carslaw, H. S., & Jaeger, J. C. (1959). Conduction of heat in solids (2.a ed.). Oxford University
+       Press.
+
+CIGRÉ Working Group B1.56. (2022). Power cable rating examples for calculation tool verification
+     (Technical Brochure N.o 880). CIGRÉ. Paris. Consultado el 2 de julio de 2026, desde
+     https://www.e-cigre.org/publications/detail/880-power-cable-rating-examples-for-
+     calculation-tool-verification.html
+
+CIGRÉ Working Group B1.87. (2025). Finite element analysis for cable rating calculations (Technical
+      Brochure N.o 963). CIGRÉ.
+
+COES. (2021, 21 de junio). Estudio de operatividad, etapa I: Central Eólica Punta Lomitas 260 MW. Resumen
+      ejecutivo (Estudio de operatividad). Comité de Operación Económica del Sistema
+      Interconectado Nacional. Consultado el 21 de julio de 2026, desde https://www.coes.
+      org.pe/portal/browser/download?url=Planificaci%C3%B3n%2FNuevos+Proyectos%
+      2FResumen+Ejecutivo%2FEOs%2F2022%2F2.+Resumen+Ejecutivo.pdf
+
+COES. (2026a). Estadísticas anuales del SEIN. Consultado el 21 de julio de 2026, desde https:
+     //www.coes.org.pe/Portal/publicaciones/estadisticas/
+
+COES. (2026b). Reporte de máxima demanda. Consultado el 10 de julio de 2026, desde https:
+     //www.coes.org.pe/Portal/medidores/MaximaDemanda/index
+                                                                                                            25
+
+de Vries, D. A. (1966). Thermal properties of soils. En W. R. van Wijk (Ed.), Physics of plant
+       environment (pp. 210-235). North-Holland. Consultado el 29 de abril de 2026, desde
+       https://www.scirp.org/reference/referencespapers?referenceid=2460900
+
+Delport, P. M. J., Von Solms, R., & Gerber, M. (2024). Methodological guidelines for design
+       science research. Procedia Computer Science, 237, 195-203. https://doi.org/10.1016/j.
+       procs.2024.05.096
+
+Enescu, D., Colella, P., Russo, A., Porumb, R. F., & Seritan, G. C. (2021). Concepts and
+      methods to assess the dynamic thermal rating of underground power cables. Energies,
+      14(9), 2591. https://doi.org/10.3390/en14092591
+
+Enescu, D., Russo, A., & Porumb, R. F. (2020). Thermal assessment of power cables and
+      impacts on cable current rating: An overview. Energies, 13(20), 5319. https://doi.org/10.
+      3390/en13205319
+
+Fariz, K. N. M. K., Nik Ali, N. H., Mohd Noor, M. I., Ramlee, M. N. A., Hamdan, M. A., Wooi,
+        C.-L., & Pa’at, M. A. P. (2026). A systematic mapping of dynamic thermal rating for
+        underground cables. IEEE Access, 14, 14841-14856. https://doi.org/10.1109/ACCESS.
+        2025.3650354
+
+Farouki, O. T. (1981). Thermal properties of soils. U.S. Army Cold Regions Research; Engineering
+       Laboratory. Consultado el 29 de abril de 2026, desde https://erdc-library.erdc.dren.
+       mil/bitstream/11681/2627/1/CRREL-Monograph-81-1.pdf
+
+Gladstone, R. J., Nabian, M. A., Sukumar, N., Srivastava, A., & Meidani, H. (2022). FO-PINNs:
+       A first-order formulation for physics informed neural networks. https://doi.org/10.48550/arXiv.
+       2210.14320
+
+Gregor, S., & Hevner, A. R. (2013). Positioning and presenting design science research for
+       maximum impact. MIS Quarterly, 37(2), 337-355. https://doi.org/10.25300/MISQ/2013/
+       37.2.01
+
+Hahn, D. W., & Özışık, M. N. (2012). Heat conduction (3.a ed.). John Wiley; Sons. https://doi.
+      org/10.1002/9781118411285
+
+Hu, W.-F., Lin, T.-S., & Lai, M.-C. (2022). A discontinuity capturing shallow neural network for
+       elliptic interface problems. Journal of Computational Physics, 469, 111576. https://doi.org/10.
+       1016/j.jcp.2022.111576
+
+Institute of Electrical and Electronics Engineers. (2017). IEEE Std 442-2017. IEEE guide for thermal
+         resistivity measurements of soils and backfill materials (Estándar técnico). IEEE. New York, NY.
+         https://doi.org/10.1109/IEEESTD.2018.8353815
+
+International Electrotechnical Commission. (2002). IEC 60853-3:2002. Calculation of the cyclic and
+        emergency current rating of cables—Part 3: Cyclic rating factor for cables of all voltages, with partial
+        drying of the soil (1.0, Norma internacional). International Electrotechnical Commission.
+        Geneva, Switzerland. Consultado el 2 de julio de 2026, desde https://webstore.iec.ch/
+        en/publication/3712
+                                                                                                           26
+
+International Electrotechnical Commission. (2014). IEC 60502-2:2014. Power cables with extruded
+        insulation and their accessories for rated voltages from 1 kV up to 30 kV—Part 2: Cables for rated
+       voltages from 6 kV up to 30 kV (3.0, Norma internacional). International Electrotechnical
+        Commission. Geneva, Switzerland. Consultado el 2 de julio de 2026, desde https:
+       //webstore.iec.ch/en/publication/2272
+
+International Electrotechnical Commission. (2023). IEC 60287-1-1:2023. Electric cables—Calculation
+        of the current rating—Part 1-1: Current rating equations and calculation of losses (3.0, Norma interna-
+        cional). International Electrotechnical Commission. Geneva, Switzerland. Consultado
+        el 2 de julio de 2026, desde https://webstore.iec.ch/en/publication/68118
+
+International Energy Agency. (2025). Building the future transmission grid (inf. téc.). International
+        Energy Agency. Paris. Consultado el 18 de junio de 2026, desde https://www.iea.org/
+        reports/building-the-future-transmission-grid
+
+Jagtap, A. D., Kharazmi, E., & Karniadakis, G. E. (2020). Conservative physics-informed
+       neural networks on discrete domains for conservation laws: Applications to forward
+       and inverse problems. Computer Methods in Applied Mechanics and Engineering, 365, 113028.
+       https://doi.org/10.1016/j.cma.2020.113028
+
+Kakaç, S., Yener, Y., & Naveira-Cotta, C. P. (2018). Heat conduction (5.a ed.). CRC Press.
+      https://doi.org/10.1201/b22157
+
+Khumalo, N. Q., Naidoo, R. M., Mbungu, N. T., & Bansal, R. C. (2025). A critical assessment
+      of cable rating methods under soil drying out conditions. International Transactions on
+      Electrical Energy Systems, 2025, 5946564. https://doi.org/10.1155/etep/5946564
+
+Kim, Y.-S., Cong, H. N., Dinh, B. H., & Kim, H.-K. (2025). Effect of ambient air and ground
+       temperatures on heat transfer in underground power cable system buried in newly
+       developed cable bedding material. Geothermics, 125, 103151. https://doi.org/10.1016/j.
+       geothermics.2024.103151
+
+Lawal, Z. K., Yassin, H., Lai, D. T. C., & Idris, A. C. (2022). Physics-informed neural network
+       (PINN) evolution and beyond: A systematic literature review and bibliometric analysis.
+       Big Data and Cognitive Computing, 6(4), 140. https://doi.org/10.3390/bdcc6040140
+
+Ministerio de Energía y Minas. (2025). Anuario estadístico de electricidad 2024 (Anuario estadístico).
+        Ministerio de Energía y Minas. Consultado el 10 de julio de 2026, desde https :
+        //www.gob.pe/institucion/minem/informes-publicaciones/7324144-anuario-estadistico-
+        de-electricidad-2024
+
+Ministerio de Energía y Minas. (2026). Principales indicadores del sector eléctrico a nivel nacional:
+       enero 2026 (cifras preliminares al mes de diciembre 2025) (Boletín de principales indicadores).
+       Ministerio de Energía y Minas. Consultado el 10 de julio de 2026, desde https :
+       / / www . gob . pe / institucion / minem / informes - publicaciones / 6912321 - principales -
+       indicadores-del-subsector-electrico-2025-a-nivel-nacional
+
+Möbius, P., Michael, L.-H., Plenz, M., Schräder, J., & Schulz, D. (2025). Energy cable ampacity:
+       Impact of seasonal and climate-related changes. Renewable and Sustainable Energy Reviews,
+       212, 115348. https://doi.org/10.1016/j.rser.2025.115348
+                                                                                                    27
+
+Moseley, B., Markham, A., & Nissen-Meyer, T. (2023). Finite basis physics-informed neural net-
+      works (FBPINNs): A scalable domain decomposition approach for solving differential
+      equations. Advances in Computational Mathematics, 49, 62. https://doi.org/10.1007/s10444-
+      023-10065-9
+
+Neher, J. H., & McGrath, M. H. (1957). The calculation of the temperature rise and load
+       capability of cable systems. Transactions of the American Institute of Electrical Engineers. Part
+       III: Power Apparatus and Systems, 76, 752-772. https://doi.org/10.1109/AIEEPAS.1957.
+       4499653
+
+Ocłoń, P., Cisek, P., Taler, D., Pilarczyk, M., & Szwarc, T. (2015). Optimizing of the underground
+       power cable bedding using momentum-type particle swarm optimization method.
+       Energy, 92. https://doi.org/10.1016/j.energy.2015.04.100
+
+Pan, Y., Zhang, K., Zhang, J., & Mei, N. (2025). Research on the reconstruction of the
+       temperature field in two-dimensional steady-state thermal conductivity based on
+       physics-informed neural networks. Eng, 6, 99. https://doi.org/10.3390/eng6050099
+
+Patankar, S. V. (1980). Numerical heat transfer and fluid flow. Hemisphere / Taylor; Francis.
+
+Peffers, K., Tuunanen, T., Rothenberger, M. A., & Chatterjee, S. (2007). A design science
+       research methodology for information systems research. Journal of Management Information
+       Systems, 24(3), 45-77. https://doi.org/10.2753/MIS0742-1222240302
+
+Raissi, M., Perdikaris, P., & Karniadakis, G. E. (2019). Physics-informed neural networks: A
+        deep learning framework for solving forward and inverse problems involving nonlinear
+        partial differential equations. Journal of Computational Physics, 378, 686-707. https://doi.
+        org/10.1016/j.jcp.2018.10.045
+
+Ren, Z., Zhou, S., Liu, D., & Liu, Q. (2025). Physics-informed neural networks: A review
+       of methodological evolution, theoretical foundations, and interdisciplinary frontiers
+       toward next-generation scientific computing. Applied Sciences, 15(14), 8092. https://doi.
+       org/10.3390/app15148092
+
+Shukla, K., Jagtap, A. D., & Karniadakis, G. E. (2021). Parallel physics-informed neural
+       networks via domain decomposition. Journal of Computational Physics, 447, 110683. https:
+       //doi.org/10.1016/j.jcp.2021.110683
+
+Sukumar, N., & Srivastava, A. (2022). Exact imposition of boundary conditions with distance
+     functions in physics-informed deep neural networks. Computer Methods in Applied Mechanics
+     and Engineering, 389, 114333. https://doi.org/10.1016/j.cma.2021.114333
+
+Thue, W. A. (Ed.). (1999). Electrical power cable engineering. Marcel Dekker.
+
+Tseng, Y.-H., Lin, T.-S., Hu, W.-F., & Lai, M.-C. (2023). A cusp-capturing PINN for elliptic
+       interface problems. Journal of Computational Physics, 491, 112359. https://doi.org/10.1016/j.
+       jcp.2023.112359
+
+Xing, Z., Cheng, H., & Cheng, J. (2023). Deep learning method based on physics-informed
+       neural network for 3D anisotropic steady-state heat conduction problems. Mathematics,
+       11(19), 4049. https://doi.org/10.3390/math11194049
+ANEXOS
+
+
+El anexo presenta la matriz de consistencia, que sostiene la trazabilidad del plan.
+
+
+ANEXO 1. MATRIZ DE CONSISTENCIA
+
+La matriz articula los problemas de investigación con los objetivos, productos verificables, insumos, resultados, hipótesis y evidencia de evaluación del artefacto. Los problemas se formulan como
+enunciados narrativos, de modo que cada fila exprese una carencia verificable que será atendida por el diseño, implementación, evaluación y comunicación del artefacto PINN 2D.
+
+La Tabla A.1 presenta la primera parte de la matriz y verifica la correspondencia entre cada fase DSR, el problema que atiende, el objetivo asociado y el producto que permitirá comprobar su avance.
+
+                             Tabla A.1: Matriz de consistencia del plan de tesis: problema, objetivo y producto verificable. Fuente: Elaboración propia.
+
+             Fase DSR / actividad            Problema                                            Objetivo                                     Producto verificable
+
+             F0. Definición del objeto       PG. En el arreglo de cables–entorno térmico, la OG. Diseñar y evaluar un artefacto compu- Protocolo general del artefacto; dominio
+             de estudio, caso de uso y       heterogeneidad espacial del suelo nativo, el lecho tacional basado en una red neuronal            de validez; criterios de aceptación;
+             alcance del artefacto           de asiento y el suelo de relleno puede modificar informada por física (PINN) que represen- repositorio de escenarios y resultados.
+                                             T (x, y), Tmáx e Imáx respecto de una represen-     te el arreglo de cables–entorno térmico,
+                                             tación homogénea equivalente (Enescu et al.,        estime T (x, y), Tmáx e Imáx , cuantifique el
+                                             2021, pp. 4-6; CIGRÉ Working Group B1.87, 2025, efecto de la heterogeneidad térmica espa-
+                                             pp. 3-4, 93-99). Sin embargo, resulta difícil cuan- cial y documente su exactitud, consistencia
+                                             tificar esas diferencias de forma reproducible y    física, robustez y reproducibilidad.
+                                             establecer cuándo son relevantes para las decisio-
+                                             nes de diseño y operación. Las representaciones
+                                             homogéneas equivalentes son rápidas, aunque
+                                             no describen de forma explícita la conductividad
+                                             variable k(x, y); los modelos FEM sí pueden
+                                             representarla, pero exigen construir, mallar y ve-
+                                             rificar cada escenario. En consecuencia, persiste
+                                             la necesidad de una formulación computacional
+                                             verificada y trazable que represente k(x, y), esti-
+                                             me el campo térmico y documente la exactitud, la
+                                             consistencia física y la robustez del análisis.
+
+                                                                                                                                              Continúa en la siguiente página.
+             Fase DSR / actividad            Problema                                              Objetivo                                       Producto verificable
+
+             F1. Especificación física,      PE1. La representación física requerida por el        OE1. Elaborar una especificación trazable      VD1. Especificación trazable: documen-
+             datos y requisitos              artefacto no está formalizada en términos de          de las entradas físicas, los requisitos        to de requisitos; catálogo de materiales
+                                             entradas, requisitos funcionales y criterios de       funcionales y los criterios de calidad del     y geometrías; ficha de supuestos; matriz
+                                             calidad que ordenen el cable multicapa, las           artefacto para representar el arreglo          requisito–prueba; estado incompleto,
+                                             interfaces, las fuentes, los contornos y k(x, y) en   de cables–entorno térmico, incluyendo          completo pendiente o trazable aceptado.
+                                             escenarios heterogéneos.                              dominios multicapa, fuentes térmicas,
+                                                                                                   condiciones de contorno, interfaces y
+                                                                                                   conductividad térmica espacialmente
+                                                                                                   variable k(x, y).
+
+             F2. Preparación de datos,       PE2. No se dispone de un paquete reproducible         OE2. Construir y verificar el artefacto        VD2. Artefacto verificado: versión del
+             geometría y referencias         de soluciones analíticas o manufacturadas,            a partir de la especificación trazable y       prototipo, base de benchmarks, pruebas,
+                                             referencias FEM con convergencia y casos              de un conjunto de soluciones analíticas        métricas, dominio de validez e informe
+                                             publicados que permita construir y verificar el       o manufacturadas, benchmarks FEM               con estado rechazado, aceptado con
+                                             artefacto dentro del dominio delimitado.              con convergencia y casos publicados,           restricciones o aceptado.
+                                                                                                   clasificando su estado de aceptación
+                                                                                                   según la exactitud, la consistencia física y
+                                                                                                   la robustez entre ejecuciones.
+
+             F3. Experimentación numéri- PE3. No se ha cuantificado de forma trazable              OE3. Aplicar el artefacto verificado a un      VD3. Expediente de evidencia térmi-
+             ca y análisis de sensibilidad cómo el contraste, el patrón, la extensión y la         catálogo de escenarios controlados de          ca: plan de casos; mapas de k(x, y)
+                                           proximidad de las heterogeneidades modifican            contraste, patrón, extensión y proximidad      y T (x, y); resultados de sensibilidad;
+                                           Tmáx , el campo T (x, y) y la localización del punto    de heterogeneidades del suelo nativo y         punto caliente; límites; y estado incon-
+                                           caliente.                                               de los suelos de relleno, y consolidar un      cluso, sin efecto relevante, con efecto
+                                                                                                   expediente de evidencia con los cambios        relevante no crítico o con condición
+                                                                                                   en Tmáx , el campo de temperatura T (x, y)     crítica.
+                                                                                                   y la localización del punto caliente.
+
+             F4. Evaluación de ampa-         PE4. No se han identificado las condiciones que OE4. Usar el expediente de evidencia                 VD4. Expediente comparativo de ampa-
+             cidad y comparación de          producen la mayor discrepancia de ampacidad en- térmica y un catálogo de representaciones            cidad: rutina de búsqueda de Imáx ; tabla
+             escenarios                      tre una representación 2D heterogénea verificada pareadas para elaborar un expedien-                 de reducción o aumento; clasificación de
+                                             y una representación homogénea equivalente.      te comparativo de ampacidad entre la                escenarios críticos; y estado sin discre-
+                                                                                              representación 2D heterogénea y las                 pancia relevante, reducción, aumento o
+                                                                                              representaciones homogéneas, e identi-              inconcluso/fuera del dominio.
+                                                                                              ficar las condiciones que generan mayor
+                                                                                              discrepancia.
+
+
+
+
+La matriz de consistencia concluye en PE4–OE4 porque la síntesis y la comunicación no expresan una brecha específica adicional. El repositorio depurado, la guía de reproducción, el procedimiento
+y los principios de diseño se obtendrán en la actividad metodológica descrita en la Sección 4.2.1, a partir de la evidencia producida por las cuatro correspondencias problema–objetivo.
+
+
+
+
+                                                                                                                                                                                                     29
+La Tabla A.2 completa la matriz con las variables independientes discretas que ingresan a cada etapa, sus variables dependientes o productos, los estados posibles, las hipótesis, los indicadores y
+los parámetros controlados. Su función es comprobar que cada VD intermedia se conserva como parte heredada de la VI siguiente, mientras k(x, y), el contraste y los demás atributos físicos
+permanecen en una columna metodológica distinta.
+
+          Tabla A.2: Matriz de consistencia del plan de tesis: entradas discretas, salidas, hipótesis, indicadores y parámetros de caso. Fuente: Elaboración propia.
+
+  Fase / objetivo    VI discreta: composi-      Realizaciones de la VI      VD discreta: objeto y     Hipótesis                          Indicadores de evalua-       Parámetros, controles y
+                     ción                                                   estados                                                      ción                         metadatos
+
+  F1 / OE1. Es-      VI1=P1 . Paquete inicial Básico; completo; comple- VD1. Especificación       HE1. Un paquete inicial completo Requisitos críticos cu-            Parámetros del caso con-
+  pecificación       de requisitos y datos. to documentado. Incluye, trazable: requisitos         y documentado permitirá produ- biertos                              tenidos en el paquete:
+  física, datos y    No posee entrada hereda- según realización, geome- verificables, catálogo    cir una especificación trazable Umbrales de aceptación              geometría, materiales,
+  requisitos         da.                      tría, materiales, fuentes, de datos, criterios y    aceptada, cubrir los requisitos    cobertura mayor que              k(x, y), fuentes y contor-
+                                              contornos, interfaces,     matriz requisito–prueba. críticos y vincular cada requisito 90 % de los requisitos           nos. Controles: norma,
+                                              unidades, supuestos y      Estados: incompleta;     con al menos una prueba física o críticos identificados, con        sistema de unidades, alcan-
+                                              procedencia.               completa pendiente de funcional.                            trazabilidad requisito–          ce y exclusiones.
+                                                                         trazabilidad; trazable                                      prueba.
+                                                                         aceptada.
+
+  F2 / OE2. Cons- VI2={VD1, R2 }. Expe-        VD1 trazable aceptada      VD2. Artefacto verifi-      HE2. La especificación trazable             PINN − T ref |.
+                                                                                                                                         ET = |Tmáx                   Parámetros físicos coin-
+                                                                                                                                                           máx
+  trucción y verifi- diente de construcción más R2 analítico/manufac- cado y expediente de            y referencias válidas permitirán   NRMSE: Error medio           cidentes entre artefacto y
+  cación             y verificación. Hereda turado; FEM convergente; aceptación: versión,             producir un artefacto aceptado     cuadrático normalizado       referencia. Controles/me-
+                     VD1 y agrega referencias. publicado; o mixto. Sin    pruebas, métricas y         en F2: ET < 0,1 K, NRMSE           Umbrales de aceptación       tadatos: dominio, malla
+                                               VD1 aceptada no se habili- dominio. Estados: re-       menor que 1 % y desequilibrio      ET : menor que 0,1 K;        y tolerancia FEM, puntos
+                                               ta OE2.                    chazado; aceptado con       no mayor a 2 % en cada una de      NRMSE: menor que 1 %;        de colocación, arquitec-
+                                                                          restricciones; aceptado     cinco semillas.                    controles físicos de la      tura aceptada, pesos de
+                                                                          en el dominio.                                                 Sección 4.2.5.               pérdida y semilla.
+
+  F3 / OE3. Evalua- VI3={VD2, E3 }. Expe-       VD2 aceptada o aceptada VD3. Expediente de               HE3. A pérdidas iguales se      ET : error absoluto frente a Factores físicos del esce-
+  ción de escena- diente de evaluación          con restricciones com-       evidencia térmica: ma- espera aumento de Tmáx ante          FEM.                         nario: mapa k(x, y), Ck , fh
+  rios              térmica. Hereda VD2 y       patibles más E3 base;        pas, diferencias y límites. baja k cercana y reducción ante ∆Tmáx = Tmáx het − T hom :   y dh /D; distintos de las VI
+                                                                                                                                                              máx
+                    agrega escenarios.          estratificado; localizado; o Estados: inconcluso; sin relleno de alta k. Se contrastará efecto físico.                discretas de DSR. Contro-
+                                                mejorado.                    efecto relevante; efec- el sentido y la relevancia; se      NRMSE: Error medio           les: corriente o pérdidas,
+                                                                             to relevante no crítico;    admitirán casos sin efecto o    cuadrático normalizado       profundidad, disposición,
+                                                                             condición crítica.          inconclusos.                    Umbrales de aceptación Tamb , dominio, contornos y
+                                                                                                                                         ET : menor que 0,5 K;        configuración aceptada.
+                                                                                                                                         NRMSE: menor que 2,5 %
+                                                                                                                                         por semilla. Relevancia:
+                                                                                                                                         δT = 1 K y envolventes de
+                                                                                                                                         la Sección 4.4.
+
+                                                                                                                                                        Continúa en la siguiente página.
+
+
+
+
+                                                                                                                                                                                                       30
+Fase / objetivo   VI discreta: composi-    Realizaciones de la VI    VD discreta: objeto y    Hipótesis                       Indicadores de evalua-      Parámetros, controles y
+                  ción                                               estados                                                  ción                        metadatos
+
+F4 / OE4. Com-    VI4={VD3, C4 }. Expe-    VD3 con estado documen- VD4. Expediente com- HE4. Con promedio por área del Ampacidad Imáx (Ampe-              Parámetros físicos he-
+paración de       diente de comparación tado más C4 : heterogénea parativo de ampacidad: entorno se espera sobreestima- rios);                            redados mediante VD3.
+ampacidad         de ampacidad. Hereda 2D frente a homogénea       resultados, márgenes y ción homogénea de Imáx ante         ∆I (%): cambio de ampa-     Controles: keq por área
+                  VD3 y agrega representa- por área.               casos críticos. Estados: baja k cercana. Se contrastarán cidad; error frente a FEM     (Sección 4.2.7), Tlim , mis-
+                  ciones pareadas.                                 sin discrepancia relevan- reducción y sensibilidad al con- menor que 1 % por semi-     ma ley R(T ), geometría y
+                                                                   te; reducción; aumento; traste, extensión y proximidad; la lla. Relevancia: δI = 2 %   contornos; bisección de la
+                                                                   inconcluso/fuera del      expectativa podrá refutarse.     y envolventes de cinco      Sección 4.2.4.
+                                                                   dominio.                                                   semillas.
+                                                                                                                              margen respecto de la
+                                                                                                                              temperatura límite (K).
+
+
+
+
+                                                                                                                                                                                         31
+
