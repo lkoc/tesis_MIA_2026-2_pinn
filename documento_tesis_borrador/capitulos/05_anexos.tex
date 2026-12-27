@@ -1,13 +1,15 @@
-\chapter*{ANEXOS}
-\addcontentsline{toc}{chapter}{ANEXOS}
-\label{cap:anexos}
-
 \setcounter{section}{0}
 \renewcommand{\thesection}{Anexo \arabic{section}}
 \renewcommand{\theHsection}{anexo.\arabic{section}}
 \renewcommand{\thesubsection}{\arabic{section}.\arabic{subsection}}
 
 \begin{landscape}
+\phantomsection
+\addcontentsline{toc}{chapter}{ANEXOS}
+\label{cap:anexos}
+{\noindent\normalfont\bfseries\fontsize{11}{13.2}\selectfont ANEXOS\par}
+\vspace{0.65\baselineskip}
+
 \section{MATRIZ DE CONSISTENCIA}
 \addcontentsline{toc}{section}{\protect\numberline{1}MATRIZ DE CONSISTENCIA}
 \label{anx:matriz-consistencia}
@@ -203,14 +205,16 @@ Parámetros físicos heredados mediante VD3. Controles: $k_{eq}$ aritmético, ar
 
 \end{landscape}
 
-\section{CATÁLOGO Y TRAZABILIDAD DE LOS 29 CASOS DE ESTUDIO}
+\section{CATÁLOGO DE LOS 29 CASOS DE ESTUDIO Y TRAZABILIDAD OBJETIVO--MÉTODO--EVIDENCIA}
 \label{sec:anexo-catalogo-29}
 
-La Tabla~\ref{tab:anexo-catalogo-29} presenta el catálogo completo de los 29 casos auditados en \texttt{PINN\_V4}, indicando su grupo metodológico, configuración física, fuente primaria de referencia y temperatura máxima convergente en FEM~$P_2$ (Etapa~0).
+\subsection{CATÁLOGO VERIFICABLE DE LOS 29 CASOS DE ESTUDIO}
+
+La Tabla~\ref{tab:anexo-catalogo-29} presenta el catálogo completo de los 29 casos auditados en \texttt{PINN\_V4}, indicando su grupo metodológico, configuración física, fuente primaria de referencia \parencites{cigre2025}{carslaw1959conduction}{kakac2018heatConduction}{patankar1980numerical}{hu2022dcsnn}{hahn2012heatConduction}{neher1957}{aras2005}{kim2025}{aldulaimi2024}{oclon2015}{khumalo2025}{roache2002mms} y temperatura máxima convergente en FEM~$P_2$ (Etapa~0).
 
 \begingroup\scriptsize\setlength{\tabcolsep}{3pt}
 \begin{longtable}{r L{3.6cm} C{0.8cm} L{4.2cm} L{3.0cm} r}
-\caption[Catálogo trazable de los 29 casos de estudio]{Catálogo completo y trazabilidad bibliográfica de los 29 casos de estudio verificados en Etapa~0. Fuente: Elaboración propia a partir de \texttt{docs/trazabilidad\_29\_casos\_estudio.md}.}\label{tab:anexo-catalogo-29}\\
+\caption[Catálogo trazable de los 29 casos de estudio]{Catálogo completo y trazabilidad bibliográfica de los 29 casos de estudio verificados en la Etapa~0. Fuente: Elaboración propia a partir de \texttt{docs/trazabilidad\_29\_casos\_estudio.md}.}\label{tab:anexo-catalogo-29}\\
 \toprule
 \textbf{\#} & \textbf{ID del caso} & \textbf{Grp.} & \textbf{Descripción física} & \textbf{Fuente primaria} & \textbf{$\Tmax$ FEM~$P_2$} \\
 \midrule\endfirsthead
@@ -250,7 +254,7 @@ La Tabla~\ref{tab:anexo-catalogo-29} presenta el catálogo completo de los 29 ca
 \end{longtable}
 \endgroup
 
-\section{TRAZABILIDAD OBJETIVO--MÉTODO--PROCEDIMIENTO--EVIDENCIA}
+\subsection{TRAZABILIDAD OBJETIVO--MÉTODO--PROCEDIMIENTO--EVIDENCIA}
 \label{sec:anexo-trazabilidad}
 
 La Tabla~\ref{tab:anexo-trazabilidad} sintetiza la trazabilidad integral de la investigación, vinculando cada objetivo específico con su método DSR, procedimiento técnico ejecutado, evidencia verificable generada en \texttt{PINN\_V4} y conclusión sustentada.
@@ -267,24 +271,13 @@ La Tabla~\ref{tab:anexo-trazabilidad} sintetiza la trazabilidad integral de la i
 OE1 & Contrato \texttt{pinn-v4-problem-1} y matriz req.--prueba & Procedimientos 1 y 2 & $100\,\pct{}$ de cobertura ($8/8$ req.) y $180$ pruebas \texttt{pytest} & Conclusión 2 \\
 OE2 & Etapa~0 FEM~$P_2$ ($4\times$) + embudo Etapas 1--4B & Procedimientos 2 y 3 & $29/29$ FEM convergidas; $1\,014$ corridas PINN con $0$ divergencias & Conclusión 3 \\
 OE3 & Pares controlados heterogéneo vs. $k_{eq}$ a potencia fija & Procedimiento 3 + \texttt{iec60287.py} & $\Delta\Tmax=+5{,}98\;\si{\kelvin}$ (cercana vs. lejana); $+8{,}00\;\si{\kelvin}$ extensa & Conclusión 4 \\
-OE4 & Ampacidad acoplada PINN vs. \texttt{IEC 60287} ($k_{eq}$, $k_{\mathrm{harm}}$), CYMCAP~231~kV y CAPEX+OPEX & Procedimiento 4 + \texttt{iec60287.py} & Sobreestimación $k_{eq}$ de $12{,}77\text{--}15{,}24\,\pct{}$; PINN inversa $+1{,}57\,\pct{}$; \texttt{V4} 9D $0{,}95\,\pct{}$ val ($0{,}91\,\pct{}$ en 420); $249\,927$ evals en \SI{34,81}{\second} ($15\,095\times$) & Conclusión 5 \\
+OE4 & Cálculo de ampacidad PINN vs. \texttt{IEC 60287} ($k_{eq}$, $k_{\mathrm{harm}}$), CYMCAP~231~kV y CAPEX+OPEX & Procedimiento 4 + \texttt{iec60287.py} & Sobreestimación $k_{eq}$ de $12{,}77\text{--}15{,}24\,\pct{}$; PINN inversa $+1{,}57\,\pct{}$; \texttt{V4} 9D $0{,}95\,\pct{}$ val ($0{,}91\,\pct{}$ en 420); $249\,927$ evals en \SI{34,81}{\second} ($15\,095\times$) & Conclusión 5 \\
 \bottomrule
 \end{tabularx}
 \end{table}
 
-\section{PROTOCOLO REPRODUCIBLE DE SOFTWARE Y CONFIGURACIONES ÓPTIMAS}
-\label{sec:anexo-protocolo}
-
-El artefacto \texttt{PINN\_V4} se distribuye como paquete Python modular (\texttt{src/pinn\_thermal/}) en el repositorio público \url{https://github.com/lkoc/tesis_MIA_2026-2_pinn}, acompañado de pruebas automatizadas (\texttt{pytest}, $180$ pruebas recolectadas en $14$ módulos, incluyendo \texttt{test\_iec60287.py} y \texttt{test\_training\_and\_audit.py}) y tres juegos de cuadernos reproducibles:
-\begin{itemize}
-  \item \textbf{Campaña experimental (\texttt{notebooks\_campaign/00\_--06\_}):} ejecuta en secuencia la independencia de malla FEM~$P_2$ (\texttt{00\_}), prueba de humo de 10 arquitecturas (\texttt{01\_}), ablación energética y selección sistemática (\texttt{02\_}), sensibilidades y campaña multicaso de 435 corridas (\texttt{03\_}), campaña adaptativa 4A y corridas largas 4B (\texttt{04\_}), clasificación consolidada (\texttt{05\_}) y comparación pareada contra la norma IEC~60287 e IEC~60502-2 (\texttt{06\_}).
-  \item \textbf{Tutoriales y casos curados (\texttt{notebooks/01\_--06\_}):} demuestra el uso modular del artefacto desde el contrato JSON (\texttt{01\_}), entrenamiento PINN/FEM (\texttt{02\_}), transferencia y continuación (\texttt{03\_}), auditoría regional en \texttt{xlpe\_discrete\_layers} (\texttt{04\_}), ampacidad inversa $(\theta,I)$ y paramétrica $T(x,y;I)$ (\texttt{04A\_}), paralelismo multicaso (\texttt{05\_}) y comparación normativa (\texttt{06\_}).
-  \item \textbf{Validación externa CYMCAP 231~kV y ablación 9D (\texttt{notebooks\_CYME/Dataset\_Ampacity\_Prediction\_Underground\_Cable\_CYMCAP/}):} evalúa los 420 casos públicos de \textcite{araujo2026cymcap} frente al método FEM~$P_2$ \texttt{L3}, la norma \texttt{IEC 60287}, \texttt{M0R-MST} y los modos paramétricos (\texttt{cymcap\_231kv\_pinn\_m0r\_vs\_fem.ipynb}), y la ablación 9D junto con la optimización CAPEX+OPEX a 25 años (\texttt{ablation\_cold9d\_vs\_warm\_vs\_noiec.ipynb} y \texttt{optimization\_capex\_opex\_231kv\_pinn\_vs\_fem.ipynb}).
-\end{itemize}
-
-Para garantizar una convergencia estable y un balance energético exacto en las corridas de precisión, se documentan las configuraciones operativas validadas: \texttt{device="cpu"}, \texttt{dtype="float32"} en la exploración con Adam/NAdam seguida de \texttt{lbfgs\_dtype="float64"} en el pulido con L-BFGS Strong Wolfe, \texttt{focus\_surfaces=False} para preservar la cuadratura uniforme del flujo de Fourier, y \texttt{ENGD} amortiguado con región de confianza cuando se activa el precondicionamiento natural.
-
 \input{capitulos/anexos/anexo_5_libreria_pinn_thermal}
 \input{capitulos/anexos/anexo_6_arquitecturas_pinn}
-\input{capitulos/anexos/anexo_7_formato_json_problema}
+\input{capitulos/anexos/anexo_9_ampacidad_heterogenea_iec_pinn}
+\input{capitulos/anexos/anexo_10_validacion_cymcap_9d_sobolev}
 \input{capitulos/anexos/anexo_8_optimizacion_capex_opex}

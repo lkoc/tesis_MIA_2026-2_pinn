@@ -1,0 +1,65 @@
+\clearpage
+\section{AMPACIDAD EN SUELOS HETEROGÉNEOS: CONTRASTE IEC~60287 VS. PINN INVERSA CONJUNTA}
+\label{anx:ampacidad-heterogenea}
+
+\subsection{INTRODUCCIÓN Y BRECHA NORMATIVA}
+\label{subsec:anexo9-intro}
+
+La norma internacional IEC~60287 \parencite{iec60287} modela la disipación térmica externa mediante la fórmula de imágenes de Kennelly sobre un suelo homogéneo equivalente \parencites{neher1957}{anders2005}. Cuando aparecen zonas secas localizadas alrededor del conductor, estratos discretos o rellenos térmicamente mejorados, la conductividad media aritmética $k_{eq}$ oculta la resistencia térmica local del gradiente radial cercano al cable, produciendo sobreestimaciones críticas de ampacidad \parencites{cigre2025}{khumalo2025}{aras2005}. Este anexo consolida la metodología, los resultados pareados y el código reproducible del estudio de ampacidad heterogénea (\texttt{notebooks\_campaign/06\_*}, \texttt{notebooks/04\_*} y \texttt{04A\_*}).
+
+\subsection{METODOLOGÍA DE COMPARACIÓN PAREADA Y SOLUCIONADORES DE AMPACIDAD}
+\label{subsec:anexo9-metodologia}
+
+El diseño experimental pareado contrasta la representación 2D heterogénea (FEM~$P_2$ y PINN) frente a su equivalente homogéneo por área $k_{eq}$, la cota armónica $k_{\mathrm{harm}}$ y la norma \texttt{IEC 60287} \parencite{iec60287} bajo idéntica geometría, ley de resistencia $R(\bar{T}) = R_{20}[1+\alpha_{20}(\bar{T}-20)]$ y límite térmico $T_{\lim}=90{,}0\,^\circ\mathrm{C}$. Para determinar la ampacidad con PINN se evaluaron tres estrategias: (1) lazo externo Newton-FD (\texttt{solve\_with\_pinn}); (2) \textbf{modo inverso conjunto $(\theta,I)$} (\texttt{solve\_inverse\_pinn}), que optimiza simultáneamente los pesos $\theta$ de la red y la corriente $I$ en una sola corrida sin lazos externos tipo Picard \parencites{he2026layeraware}{musoke2026gridforge}; y (3) sustituto paramétrico 3D $T(x,y;I)$ (complementado en medios estratificados por \texttt{M1\_EXACT} con imágenes de \textcite{carslaw1959conduction}).
+
+\begin{center}
+\fitanexotikz{%
+\begin{tikzpicture}[
+  blk/.style={draw=darkblue!70, rounded corners=3pt, fill=lightblue!30, align=center, minimum height=0.78cm, font=\footnotesize, inner sep=4pt},
+  arr/.style={-{Stealth[length=2mm]}, thick, color=darkblue}
+]
+\node[blk, fill=gray!12] (in) {$(x,y)$ + $I$ entrenable};
+\node[blk, right=0.55cm of in] (pinn) {Red PINN $\mathcal{N}_\theta$\\$Q(I)\propto I^2 R(\bar{T})$};
+\node[blk, right=0.55cm of pinn] (loss) {$\mathcal{L}_{\mathrm{PDE}}+\mathcal{L}_{\mathrm{BC}}+\mathcal{L}_{T_{\max}=90^\circ\mathrm{C}}$};
+\node[blk, fill=green!10, right=0.55cm of loss] (out) {$(\theta^*,\,I^*_{\mathrm{PINN}})$\\en 1 sola corrida};
+\draw[arr] (in) -- (pinn); \draw[arr] (pinn) -- (loss); \draw[arr] (loss) -- (out);
+\end{tikzpicture}%
+}
+\end{center}
+
+\subsection{RESULTADOS CONSOLIDADOS Y EJEMPLO EN PYTHON}
+\label{subsec:anexo9-resultados}
+
+\begin{table}[htbp]
+\centering
+\scriptsize\setlength{\tabcolsep}{4pt}
+\caption[Resumen de efectos térmicos pareados y precisión de ampacidad (OE3 y OE4)]{Efecto térmico de la heterogeneidad ($\Delta T_{\max}$), sobreestimación de \texttt{IEC 60287} ($k_{eq}$) y desempeño de los solucionadores PINN de ampacidad. Fuente: Elaboración propia.}
+\label{tab:anexo9-resumen}
+\begin{tabularx}{\textwidth}{L{4.2cm} L{3.2cm} L{6.4cm}}
+\toprule
+\textbf{Escenario / Método} & \textbf{Métrica principal} & \textbf{Hallazgo cuantitativo} \\
+\midrule
+\texttt{xlpe\_dry\_near} vs. \texttt{far} & $\Delta T_{\max} = +5{,}98\;\si{\kelvin}$ & Idéntico $k_{eq}\approx 0{,}963$; la proximidad al cable domina \\
+\texttt{xlpe\_dry\_large} / \texttt{backfill} & $+8{,}00\;\si{\kelvin}$ / $-3{,}34\;\si{\kelvin}$ & Efecto de extensión y relleno térmico sobre $T_{\max}$ \\
+\texttt{IEC 60287} ($k_{eq}$ por área) & $+12{,}77\pct$ a $+15{,}24\pct$ & Sobreestimación crítica de ampacidad en zonas secas \\
+\texttt{M1\_EXACT} (\texttt{xlpe\_discrete\_layers}) & Balance $0{,}006\pct$ & $\mathrm{NRMSE}=0{,}986\pct$, salto $0{,}0\;\si{\kelvin}$ en 5 interfaces \\
+PINN inversa conjunta $(\theta,I)$ & $478{,}87\;\si{\ampere}$ ($+1{,}57\pct$) & Supera al lazo Newton-FD ($+4{,}95\pct$) en 1 sola corrida \\
+PINN paramétrica 3D $T(x,y;I)$ & $479{,}43\;\si{\ampere}$ ($+1{,}69\pct$) & Consulta de ampacidad en \SI{11,09}{\milli\second} frente a FEM ($471{,}49\;\si{\ampere}$) \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{lstlisting}[style=pinnpython,caption={Cálculo directo de ampacidad mediante PINN inversa conjunta en pinn\_thermal}]
+from pinn_thermal.core.ampacity import solve_inverse_pinn
+
+res_inv = solve_inverse_pinn(
+    problem_path="cases/thesis_curated/xlpe_discrete_layers/problem.json",
+    architecture="M0R", T_limit=90.0, I_init=450.0, adam_steps=1500, lbfgs_steps=100
+)
+print(f"I_max inversa = {res_inv['I_max']:.2f} A | T_max = {res_inv['T_max']:.2f} C")
+\end{lstlisting}
+
+\subsection{DISCUSIÓN E IMPLICANCIAS PARA EL DISEÑO DE ZANJAS}
+\label{subsec:anexo9-discusion}
+
+Los resultados demuestran que sustituir un entorno heterogéneo por $k_{eq}$ aritmético subestima el riesgo térmico cuando el secado del suelo ocurre en la vecindad del conductor. En consecuencia, los diseños con bolsillos secos o rellenos locales deben auditarse mediante modelado 2D heterogéneo o cotas armónicas conservadoras, habilitando la determinación directa de ampacidad en una sola optimización mediante el modo inverso conjunto $(\theta,I)$.

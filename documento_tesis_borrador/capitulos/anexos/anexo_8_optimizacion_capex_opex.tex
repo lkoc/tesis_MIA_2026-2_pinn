@@ -1,12 +1,27 @@
+\clearpage
 \section{PARÁMETROS, FORMULACIÓN Y RESULTADOS DETALLADOS DE LA OPTIMIZACIÓN CAPEX+OPEX (231~kV)}
 \label{anx:opt-capex-opex}
 
-Este anexo consolida los parámetros económicos, el catálogo de conductores calibrado a \texttt{problem.json}, los rangos de búsqueda del sustituto paramétrico 9D (\texttt{V4\_Warm9D\_Hybrid\_NoIEC}), la configuración de los cinco optimizadores y el desglose completo de las 11 configuraciones del Caso~(b) en el estudio técnico-económico de \SI{231}{\kilo\volt}.
+\subsection{INTRODUCCIÓN Y OBJETIVO DEL ESTUDIO}
+\label{subsec:anexo8-intro}
+
+El diseño óptimo de enlaces subterráneos de alta tensión (\SI{231}{\kilo\volt}) exige equilibrar el costo de inversión inicial ($\mathrm{CAPEX}$) y el valor presente de las pérdidas Joule a 25 años ($\mathrm{OPEX}_{\mathrm{Joule}}$) bajo la restricción térmica $T_{\max} \le 90{,}0\,^\circ\mathrm{C}$. Este anexo documenta, con estructura de estudio técnico-económico reproducible (\texttt{optimization\_capex\_opex\_231kv\_pinn\_vs\_fem.ipynb}), la metodología, los insumos unitarios, el catálogo de conductores, las opciones configurables y los resultados completos obtenidos al acoplar el sustituto paramétrico 9D \texttt{V4\_Warm9D\_Hybrid\_NoIEC} con cinco optimizadores clásicos y evolutivos frente a la referencia FEM~$P_2$.
+
+\subsection{METODOLOGÍA, INSUMOS DE ENTRADA Y COSTOS UNITARIOS}
+\label{subsec:anexo8-metodologia}
+
+El flujo metodológico comprende cuatro etapas: (1) evaluación rápida del campo térmico $T(x,y;\boldsymbol{\xi})$ mediante \texttt{V4\_Warm9D\_Hybrid\_NoIEC} con reparación geométrica exacta $w_b = \max(w_b,\,2S + 0{,}30\;\si{\metre})$; (2) cálculo del Valor Presente Neto ($\mathrm{VPN} = \mathrm{CAPEX} + \mathrm{OPEX}_{\mathrm{Joule}}$) a 25 años bajo la norma IEC~60287-3-2 \parencite{iec60287_3_2}; (3) resolución comparativa mediante dos algoritmos clásicos (\texttt{SLSQP}, \texttt{COBYLA}) y tres evolutivos/enjambre (\texttt{GA}, \texttt{DE/rand/1/bin}, \texttt{PSO}); y (4) análisis de frontera de Pareto ($5\,000$ diseños), confiabilidad Monte Carlo ($10\,000$ escenarios) y contraste de tiempos frente a FEM~$P_2$ no-\textit{naive}.
+
+El $\mathrm{CAPEX}$ integra el suministro e instalación de los cables, la excavación ($45{,}0\;\mathrm{USD/m^3}$), el relleno térmico controlado ($75{,}0\;\mathrm{USD/m^3}$ base más prima $95{,}0\cdot\max(0, 1/\rho_{\mathrm{bf}} - 1/1{,}2)\;\mathrm{USD/m^3}$) y el banco de concreto ($180{,}0\;\mathrm{USD/m^3}$ base más prima $120{,}0\cdot\max(0, 1/\rho_{\mathrm{conc}} - 1/1{,}2)\;\mathrm{USD/m^3}$). El $\mathrm{OPEX}_{\mathrm{Joule}}$ acopla la resistencia dependiente de la temperatura máxima $R(T_{\max}) = R_{20,\mathrm{AC}}\bigl[1 + 0{,}00393\,(T_{\max}-20)\bigr]$:
+\begin{equation*}
+\mathrm{OPEX}_{\mathrm{Joule}}(\mathbf{u}) = F_{\mathrm{VPN}}(r,N)\cdot 8760\cdot 10^{-3}\,C_{\mathrm{elec}}\,\mathrm{LLF}\cdot 3\,n_c\,I^2\,R\bigl(T_{\max}(\mathbf{u})\bigr),
+\end{equation*}
+con $F_{\mathrm{VPN}} = 10{,}6748$ ($N=25$, $r=8\pct$) y $\mathrm{LLF} = 0{,}3\,\mathrm{LF}+0{,}7\,\mathrm{LF}^2 = 0{,}7608$ ($\mathrm{LF}=0{,}85$). Para dos circuitos por fase ($n_c=2$), el ancho de zanja se amplía a $w_{\mathrm{zanja},2c} = 2w_{1c} + 0{,}50\;\si{\metre}$ con $+18\pct$ de acoplamiento térmico mutuo; en disposición trifoliada (\texttt{trefoil}), el ancho se reduce a $\max(0{,}65\,w_b,\,0{,}65\;\si{\metre})$, con $-6\pct$ en $R_{20,\mathrm{AC}}$ por menor pérdida en pantalla ($\lambda_1$, IEC~60287-1-1) y $+12\pct$ de acoplamiento interno. En el Caso~(c) (Ley de Kelvin 2D), se minimiza el costo específico $\mathrm{VPN}(\mathbf{u})/S_{\mathrm{MVA}}(I)$, donde $S_{\mathrm{MVA}}(I)=\sqrt{3}\,V_{LL}\,I\,\cos\phi\cdot 10^{-3}$. Las Tablas~\ref{tab:anexo8-parametros}, \ref{tab:anexo8-catalogo-cables} y~\ref{tab:anexo8-rangos-opts} reúnen todos los insumos y opciones configurables.
 
 \begin{table}[htbp]
 \centering
 \scriptsize\setlength{\tabcolsep}{4pt}
-\caption[Parámetros económicos, constructivos y catálogo de conductores (231~kV)]{Supuestos económicos (IEC~60287-3-2), costos unitarios de zanja y catálogo de calibres calibrados a \texttt{problem.json}. Fuente: Elaboración propia.}
+\caption[Insumos económicos, operativos y costos unitarios (231~kV)]{Supuestos económicos (IEC~60287-3-2), costos unitarios de obra civil y parámetros operativos. Fuente: Elaboración propia.}
 \label{tab:anexo8-parametros}
 \begin{tabularx}{\textwidth}{L{5.2cm} r L{6.2cm}}
 \toprule
@@ -14,12 +29,10 @@ Este anexo consolida los parámetros económicos, el catálogo de conductores ca
 \midrule
 Horizonte $N$ y tasa de descuento $r$ & $25$ años / $8\pct$ & Factor de anualidad $F_{\mathrm{VPN}} = 10{,}6748$ \\
 Costo de energía $C_{\mathrm{elec}}$ y factor de carga $\mathrm{LF}$ & $0{,}08$ / $0{,}85$ & $\mathrm{USD/kWh}$; factor de pérdida $\mathrm{LLF} = 0{,}7608$ \\
-Excavación / Backfill / Reposición & $45$ / $120$ / $30$ & $\mathrm{USD/m^3}$ (backfill térmico con $k_{\mathrm{bf}}=1{,}7\text{--}2{,}5\;\si{\watt\per\metre\per\kelvin}$) \\
-Calibre $600\;\si{\milli\metre}^2$ ($168\;\mathrm{kUSD/km\cdot fase}$) & $R_{20,\mathrm{AC}}=5{,}0789\times 10^{-5}$ & $\Omega/\mathrm{m}$; $r_{\mathrm{ext}}=58{,}5\;\si{\milli\metre}$; $1\mathrm{c}$ excede $90\,^\circ\mathrm{C}$ a $1200\;\si{\ampere}$ \\
-Calibre $800\;\si{\milli\metre}^2$ ($202\;\mathrm{kUSD/km\cdot fase}$) & $R_{20,\mathrm{AC}}=3{,}8092\times 10^{-5}$ & $\Omega/\mathrm{m}$; $r_{\mathrm{ext}}=61{,}5\;\si{\milli\metre}$; $1\mathrm{c}$ excede $90\,^\circ\mathrm{C}$ a $1200\;\si{\ampere}$ \\
-Calibre $1000\;\si{\milli\metre}^2$ ($240\;\mathrm{kUSD/km\cdot fase}$) & $R_{20,\mathrm{AC}}=3{,}0474\times 10^{-5}$ & $\Omega/\mathrm{m}$; $r_{\mathrm{ext}}=64{,}5\;\si{\milli\metre}$; factible en $1\mathrm{c}$ y $2\mathrm{c}$ \\
-Calibre $1400\;\si{\milli\metre}^2$ ($312\;\mathrm{kUSD/km\cdot fase}$) & $R_{20,\mathrm{AC}}=2{,}1767\times 10^{-5}$ & $\Omega/\mathrm{m}$; $r_{\mathrm{ext}}=70{,}5\;\si{\milli\metre}$; óptimo global ($1\mathrm{c}$ trifoliado) \\
-Calibre $1600\;\si{\milli\metre}^2$ ($350\;\mathrm{kUSD/km\cdot fase}$) & $R_{20,\mathrm{AC}}=1{,}9046\times 10^{-5}$ & $\Omega/\mathrm{m}$; $r_{\mathrm{ext}}=72{,}75\;\si{\milli\metre}$; referencia CYMCAP \\
+Factor cíclico térmico $f_{\mathrm{cyc}}$ & $0{,}808$ & Norma IEC~60853-2 / CYMCAP \\
+Tensión nominal $V_{LL}$ y factor de potencia $\cos\phi$ & $231\;\si{\kilo\volt}$ / $0{,}95$ & Sistema trifásico de transmisión subterránea \\
+Límite térmico $T_{\lim}$ y ambiente $T_{\mathrm{amb}}$ & $90{,}0\,^\circ\mathrm{C}$ / $20{,}0\,^\circ\mathrm{C}$ & Aislamiento XLPE continuo; $\rho_{\mathrm{soil}} = 1{,}20\;\mathrm{K\cdot m/W}$ \\
+Excavación / Backfill base / Concreto base & $45$ / $75$ / $180$ & $\mathrm{USD/m^3}$ (más prima por conductividad térmica) \\
 \bottomrule
 \end{tabularx}
 \end{table}
@@ -27,20 +40,46 @@ Calibre $1600\;\si{\milli\metre}^2$ ($350\;\mathrm{kUSD/km\cdot fase}$) & $R_{20
 \begin{table}[htbp]
 \centering
 \scriptsize\setlength{\tabcolsep}{4pt}
-\caption[Rangos de búsqueda 9D y configuración de los cinco optimizadores]{Espacio de parámetros del sustituto \texttt{V4\_Warm9D\_Hybrid\_NoIEC} y configuración de \texttt{SLSQP}, \texttt{COBYLA}, \texttt{GA}, \texttt{DE} y \texttt{PSO}. Fuente: Elaboración propia.}
-\label{tab:anexo8-rangos-opts}
-\begin{tabularx}{\textwidth}{L{4.2cm} L{3.8cm} L{5.8cm}}
+\caption[Catálogo de conductores Cu XLPE 231~kV calibrado a problem.json]{Propiedades eléctricas, geométricas y costo de inversión por calibre evaluados en el Caso~(b). Fuente: Elaboración propia.}
+\label{tab:anexo8-catalogo-cables}
+\begin{tabularx}{\textwidth}{r r r r r L{4.2cm}}
 \toprule
-\textbf{Componente} & \textbf{Rango / Hiperparámetros} & \textbf{Rol en la optimización} \\
+\textbf{Calibre [$\si{\milli\metre}^2$]} & \textbf{$R_{20,\mathrm{AC}}$ [$\Omega/\mathrm{m}$]} & \textbf{$r_{\mathrm{cond}}$ [m]} & \textbf{$T_{\mathrm{int}}$ [$\mathrm{K\cdot m/W}$]} & \textbf{CAPEX [USD/km]} & \textbf{Observación operativa ($1200\;\si{\ampere}$)} \\
 \midrule
-Espacio 2D $(x,y)$ & $x\in[-1{,}2;1{,}2]\;\si{\metre}$, $y\in[-2{,}6;0]\;\si{\metre}$ & Evaluación de campo completo $T(x,y;\boldsymbol{\xi})$ \\
-Vector físico 7D $\boldsymbol{\xi}$ & $I\in[700;1650]\;\si{\ampere}$, $S\in[0{,}15;0{,}60]\;\si{\metre}$, $Y_c\in[-2{,}2;-0{,}8]\;\si{\metre}$, $\rho_s\in[0{,}6;2{,}0]$, $k_{\mathrm{bf}}\in[1{,}0;2{,}5]$, $w_b\in[0{,}6;2{,}0]\;\si{\metre}$, $h_b\in[0{,}35;1{,}0]\;\si{\metre}$ & $6\mathrm{D}$ activos en Casos~(a), (b), (d); $7\mathrm{D}$ en Caso~(c) con reparación geométrica $w_b\ge 2S+0{,}30\;\si{\metre}$ \\
-\texttt{SLSQP} y \texttt{COBYLA} & Multi-arranque ($6$ semillas), \texttt{maxiter=200} & Referencia clásica gradiente vs. sin derivadas \\
-\texttt{GA} (\texttt{SBX} + mut. polinomial) & Población $40$, $80$ gen., torneo $k=3$ & Búsqueda global multimodal con reparación exacta \\
-\texttt{DE/rand/1/bin} y \texttt{PSO} & Población $40$, $80$ gen. ($F=0{,}7$, $CR=0{,}9$; $\omega=0{,}6$) & Contraste evolutivo y de enjambre \\
+600 & $4{,}5500\times 10^{-5}$ & 0,0155 & 0,768 & 380\,000 & Infactible en $1\mathrm{c}$ ($159{,}5\,^\circ\mathrm{C}$); factible en $2\mathrm{c}$ \\
+800 & $3{,}4500\times 10^{-5}$ & 0,0178 & 0,740 & 450\,000 & Infactible en $1\mathrm{c}$ ($110{,}8\,^\circ\mathrm{C}$); factible en $2\mathrm{c}$ \\
+1000 & $2{,}8000\times 10^{-5}$ & 0,0195 & 0,718 & 520\,000 & Factible en $1\mathrm{c}$ ($83{,}35\,^\circ\mathrm{C}$) y $2\mathrm{c}$ ($53{,}20\,^\circ\mathrm{C}$) \\
+1400 & $2{,}1200\times 10^{-5}$ & 0,0231 & 0,690 & 680\,000 & \textbf{Óptimo global en $1\mathrm{c}$ trifoliada ($1\,368{,}81\;\mathrm{kUSD/km}$)} \\
+1600 & $1{,}9046\times 10^{-5}$ & 0,0247 & 0,677 & 760\,000 & Referencia CYMCAP calibrada a \texttt{problem.json} \\
 \bottomrule
 \end{tabularx}
 \end{table}
+
+\begin{table}[htbp]
+\centering
+\scriptsize\setlength{\tabcolsep}{4pt}
+\caption[Rangos de búsqueda 9D y opciones configurables del cuaderno de optimización]{Espacio de parámetros del sustituto \texttt{V4\_Warm9D\_Hybrid\_NoIEC}, hiperparámetros de los optimizadores e interruptores de control. Fuente: Elaboración propia.}
+\label{tab:anexo8-rangos-opts}
+\begin{tabularx}{\textwidth}{L{4.2cm} L{4.0cm} L{5.6cm}}
+\toprule
+\textbf{Componente / Interruptor} & \textbf{Rango / Valor por defecto} & \textbf{Rol en la optimización} \\
+\midrule
+Espacio 2D $(x,y)$ & $x\in[-1{,}2;1{,}2]\;\si{\metre}$, $y\in[-2{,}6;0]\;\si{\metre}$ & Evaluación de campo completo $T(x,y;\boldsymbol{\xi})$ \\
+Vector físico 7D $\boldsymbol{\xi}$ & $I\in[700;1650]\;\si{\ampere}$, $S\in[0{,}15;0{,}60]\;\si{\metre}$, $Y_c\in[-2{,}2;-0{,}8]\;\si{\metre}$, $\rho_s\in[0{,}6;2{,}0]$, $k_{\mathrm{bf}}\in[1{,}0;2{,}5]$, $w_b\in[0{,}6;2{,}0]\;\si{\metre}$, $h_b\in[0{,}35;1{,}0]\;\si{\metre}$ & $6\mathrm{D}$ activos en Casos~(a), (b), (d); $7\mathrm{D}$ en Caso~(c) con reparación $w_b\ge 2S+0{,}30\;\si{\metre}$ \\
+\texttt{N\_STARTS} / \texttt{MAXITER\_CLASSIC} & $6$ arranques LHS / $200$ iters & Controla precisión y cobertura en \texttt{SLSQP} y \texttt{COBYLA} \\
+\texttt{POP\_SIZE} / \texttt{N\_GEN} & $40$ individuos / $80$ generaciones & Controla presupuesto de \texttt{GA}, \texttt{DE} y \texttt{PSO} \\
+\texttt{N\_PARETO} / \texttt{N\_MC} & $5\,000$ diseños / $10\,000$ escenarios & Muestreo LHS de Pareto y robustez Monte Carlo ($\rho_s$) \\
+\texttt{LAYOUT} / \texttt{N\_CIRCUITS} & \texttt{"flat"} | \texttt{"trefoil"} / $1$ | $2$ & Selección discreta de disposición y circuitos paralelos \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Los cinco optimizadores se configuran con presupuesto comparable: \texttt{SLSQP} (\texttt{ftol=1e-6}, $6$ arranques LHS; \cite{kraft1988slsqp,nocedal2006numerical}) y \texttt{COBYLA} (\texttt{rhobeg=0.15}, \texttt{tol=1e-4}, $6$ arranques; \cite{powell1994cobyla}) como métodos clásicos; \texttt{GA} (torneo $k=3$, cruce \texttt{SBX} $\eta_c=15$, mutación polinomial $\eta_m=20$, elitismo $2$; \cite{holland1975ga,goldberg1989ga,deb1995sbx}), \texttt{DE/rand/1/bin} ($F=0{,}7$, $CR=0{,}9$; \cite{storn1997de}) y \texttt{PSO} ($\omega=0{,}6$, $c_1=c_2=1{,}5$; \cite{kennedy1995pso}) como métodos poblacionales con reparación geométrica exacta.
+
+\subsection{RESULTADOS DETALLADOS Y EJEMPLOS TRABAJADOS}
+\label{subsec:anexo8-resultados}
+
+En el \textbf{Caso~(a)} ($1200\;\si{\ampere}$, $1600\;\si{\milli\metre}^2$), los cinco optimizadores convergen al mismo óptimo global ($\mathrm{VPN}=1\,522{,}00\;\mathrm{kUSD/km}$, $T_{\max}=70{,}00\,^\circ\mathrm{C}$, $w_b=0{,}68\;\si{\metre}$). En el \textbf{Caso~(b)}, la Tabla~\ref{tab:anexo8-caso-b} detalla las 11 configuraciones evaluadas. En el \textbf{Caso~(c)} (Ley de Kelvin 2D), \texttt{GA}, \texttt{DE} y \texttt{PSO} hallan $I^*=1298{,}0\;\si{\ampere}$ ($3\,904{,}1\;\mathrm{USD/(MVA\cdot km)}$), evitando el mínimo local de \texttt{SLSQP} ($4\,007{,}6\;\mathrm{USD/(MVA\cdot km)}$). En el \textbf{Caso~(d)} ($5\,000$ diseños Pareto \parencite{deb2001moea} y $10\,000$ escenarios Monte Carlo $\rho_s$ \parencite{rubinstein2016mc}), la probabilidad de falla térmica ($T_{\max}>90\,^\circ\mathrm{C}$) se reduce de $7{,}72\pct$ a $5{,}88\pct$ en \SI{0,25}{\second}.
 
 \begin{table}[htbp]
 \centering
@@ -51,9 +90,9 @@ Vector físico 7D $\boldsymbol{\xi}$ & $I\in[700;1650]\;\si{\ampere}$, $S\in[0{,
 \toprule
 \textbf{Configuración} & \textbf{$w_b$ [m]} & \textbf{$T_{\max}$ [$^\circ$C]} & \textbf{CAPEX [kUSD]} & \textbf{OPEX [kUSD]} & \textbf{VPN [kUSD/km]} & \textbf{Estado} \\
 \midrule
-$600\;\si{\milli\metre}^2$ ($1\mathrm{c}$, plana) & 0,81 & 108,39 & 536,1 & 1\,076,7 & 1\,612,8 & Infactible ($>90\,^\circ$C) \\
+$600\;\si{\milli\metre}^2$ ($1\mathrm{c}$, plana) & 0,81 & 159,50 & 536,1 & 1\,076,7 & 1\,612,8 & Infactible ($>90\,^\circ$C) \\
 $600\;\si{\milli\metre}^2$ ($2\mathrm{c}$, plana) & 3,08 & 55,80 & 1\,276,8 & 604,0 & 1\,880,8 & Factible \\
-$800\;\si{\milli\metre}^2$ ($1\mathrm{c}$, plana) & 0,81 & 97,94 & 638,1 & 799,6 & 1\,437,7 & Infactible ($>90\,^\circ$C) \\
+$800\;\si{\milli\metre}^2$ ($1\mathrm{c}$, plana) & 0,81 & 110,80 & 638,1 & 799,6 & 1\,437,7 & Infactible ($>90\,^\circ$C) \\
 $800\;\si{\milli\metre}^2$ ($2\mathrm{c}$, plana) & 3,08 & 58,10 & 1\,424,1 & 417,2 & 1\,841,3 & Factible \\
 $1000\;\si{\milli\metre}^2$ ($1\mathrm{c}$, plana) & 0,68 & 83,35 & 746,2 & 623,2 & 1\,369,4 & Factible \\
 $1400\;\si{\milli\metre}^2$ ($1\mathrm{c}$, plana) & 0,60 & 71,71 & 959,5 & 443,6 & 1\,403,1 & Factible \\
@@ -65,3 +104,27 @@ $1600\;\si{\milli\metre}^2$ ($2\mathrm{c}$, plana) & 3,08 & 48,10 & 2\,244,1 & 2
 \bottomrule
 \end{tabularx}
 \end{table}
+
+\textbf{Ejemplo 1 (comparación numérica paso a paso):} Al comparar la referencia CYMCAP de $1600\;\si{\milli\metre}^2$ plana ($w_b=0{,}68\;\si{\metre}$, $\mathrm{CAPEX}=1\,076{,}6\;\mathrm{kUSD/km}$, $\mathrm{OPEX}=445{,}4\;\mathrm{kUSD/km}$, $\mathrm{VPN}=1\,522{,}0\;\mathrm{kUSD/km}$) frente al óptimo global de $1400\;\si{\milli\metre}^2$ trifoliada ($w_b=0{,}65\;\si{\metre}$, $\mathrm{CAPEX}=962{,}0\;\mathrm{kUSD/km}$, $\mathrm{OPEX}=406{,}8\;\mathrm{kUSD/km}$, $\mathrm{VPN}=1\,368{,}81\;\mathrm{kUSD/km}$), se obtiene un ahorro neto de $153{,}2\;\mathrm{kUSD/km}$ ($10{,}1\pct$) con margen térmico de $21{,}0\,^\circ\mathrm{C}$.
+
+\textbf{Ejemplo 2 (flujo reproducible en Python):}
+
+\begin{lstlisting}[style=pinnpython,caption={Evaluación y optimización CAPEX+OPEX acoplada a V4\_Warm9D\_Hybrid\_NoIEC}]
+import torch
+from pinn_thermal.models.parametric import ParametricDirectPINN
+
+# 1. Evaluar Tmax(u) en lote con la red paramétrica 9D congelada
+model_v4.eval()
+with torch.no_grad():
+    T_cond = model_v4.forward_features_batched(feats_cond, xi_batch, rids_cond)
+T_max = float(T_cond.max().item())
+
+# 2. Calcular CAPEX + OPEX a 25 años (IEC 60287-3-2) y lanzar GA o SLSQP
+vpn_total, capex, opex = eval_capex_opex_vpn(u_design, T_max, caliber_mm2=1400, layout="trefoil")
+best_u, best_vpn, hist = optimize_ga(obj_fn, bounds, pop_size=40, n_gen=80, seed=42)
+\end{lstlisting}
+
+\subsection{DISCUSIÓN NO-«NAIVE» FRENTE A FEM P2 Y CONCLUSIONES DEL EJERCICIO}
+\label{subsec:anexo8-discusion}
+
+Para evitar una comparación ingenua contra FEM, el tiempo equivalente se deriva de la medición directa en esta máquina con \texttt{FEniCSx} FEM~$P_2$ \texttt{L3}: $t_{\mathrm{FEM,1w}} = 8{,}05\;\si{\second/\text{caso}}$ en $1$ hilo y $t_{\mathrm{FEM,6w}} = 8{,}05/3{,}83 = 2{,}10\;\si{\second/\text{caso}}$ en $6$ hilos paralelos. Adicionalmente, se modela un escenario hipotético \textbf{FEM Avanzado $5\times$} ($0{,}42\;\si{\second/\text{caso}}$) con \textit{warm-start} iterativo y \textit{mesh morphing}. Incluso bajo esa cota optimista, las $249\,927$ evaluaciones exigirían \SI{29,19}{\hour} frente a \SI{34,81}{\second} en \texttt{V4\_Warm9D\_Hybrid\_NoIEC} ($3\,019\times$), frente a \SI{145,97}{\hour} en FEM~$6\mathrm{w}$ ($15\,095\times$) y \SI{559,13}{\hour} en FEM~$1\mathrm{w}$, confirmando los cuellos de botella documentados de FEM en optimización masiva \parencites{forrester2008surrogate}{queipo2005surrogate}{benner2015mor}{hesthaven2016rb}{cigre2025}. Se concluye que: (1) los algoritmos clásicos y evolutivos coinciden en paisajes convexos, pero los evolutivos evitan mínimos locales en la Ley de Kelvin 2D; (2) la disposición trifoliada con $1400\;\si{\milli\metre}^2$ maximiza la compacidad y reduce el VPN en $10{,}1\pct$; y (3) el sustituto PINN 9D habilita estudios \textit{many-query} de diseño, Pareto y Monte Carlo en segundos.

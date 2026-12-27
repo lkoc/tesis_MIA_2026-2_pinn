@@ -1,0 +1,48 @@
+\clearpage
+\section{VALIDACIÓN EXTERNA CYMCAP (231~kV) Y ABLACIÓN PARAMÉTRICA 9D CON DESTILACIÓN DE SOBOLEV}
+\label{anx:cymcap-9d-sobolev}
+
+\subsection{INTRODUCCIÓN Y CONJUNTO DE DATOS EXTERNO}
+\label{subsec:anexo10-intro}
+
+Para validar la capacidad de generalización de \texttt{PINN\_V4} fuera de los casos internos del catálogo, se evaluó el conjunto público de 420 configuraciones de cables subterráneos de \SI{231}{\kilo\volt} publicado por \textcite{araujo2026cymcap} (generado originalmente con CYMCAP), dividido en $374$ casos de entrenamiento y $46$ casos no vistos de validación (\texttt{cymcap\_231kv\_pinn\_m0r\_vs\_fem.ipynb} y \texttt{ablation\_cold9d\_vs\_warm\_vs\_noiec.ipynb}).
+
+\subsection{METODOLOGÍA: DESTILACIÓN DE SOBOLEV, ABLACIÓN 9D Y SELECCIÓN ESTADÍSTICA}
+\label{subsec:anexo10-metodologia}
+
+Sobre el tronco regional \texttt{base\_M0R} ($48\times 3\;\tanh$), se construyó el sustituto \texttt{ParametricDirectPINN} ($24\times 2\;\tanh$ por región) parametrizado en 9 dimensiones ($2\mathrm{D}$ espaciales + $7\mathrm{D}$ físicas $\boldsymbol{\xi}$ muestreadas por hipercubo latino, \cite{mckay1979lhs}). Se compararon cuatro variantes de ablación: \textbf{V1} (arranque en frío 9D puro PDE), \textbf{V2} (arranque en caliente mediante destilación funcional de Sobolev $\mathcal{L}_T + 0{,}1\,\mathcal{L}_{\nabla T}$ puro PDE, \cite{hinton2015,czarnecki2017,son2021}), \textbf{V3} (dos etapas desde cero) y \textbf{V4} (\texttt{V4\_Warm9D\_Hybrid\_NoIEC}: destilación de Sobolev + $80$ anclas FEM dispersas por \textit{farthest-point} y LHS, $0$ fórmulas IEC, \cite{willard2022integrating}). La selección del ganador se sustentó en la prueba de \textcite{friedman1937ranks}, comparaciones pareadas \textcite{wilcoxon1945individual}--\textcite{holm1979simple}, intervalos \textit{bootstrap} \parencite{efron1993bootstrap} y ordenamiento multicriterio TOPSIS \parencite{hwang1981madm} con $10\,000$ pesos de Dirichlet.
+
+\subsection{RESULTADOS DETALLADOS Y EJEMPLO EN PYTHON}
+\label{subsec:anexo10-resultados}
+
+\begin{table}[htbp]
+\centering
+\scriptsize\setlength{\tabcolsep}{4pt}
+\caption[Comparativa de ablación 9D y modelos paramétricos sobre 420 casos CYMCAP 231~kV]{Métricas en validación ($46$ casos no vistos), total ($420$ casos), índice TOPSIS $C^*$ y tiempo de entrenamiento/inferencia. Fuente: Elaboración propia.}
+\label{tab:anexo10-ablacion}
+\begin{tabularx}{\textwidth}{L{4.2cm} r r r r L{4.2cm}}
+\toprule
+\textbf{Variante / Modelo} & \textbf{$\mathrm{MAPE}_{\mathrm{val}}$} & \textbf{$R^2_{\mathrm{val}}$} & \textbf{$R^2_{420}$} & \textbf{TOPSIS $C^*$} & \textbf{Observación clave} \\
+\midrule
+\texttt{V1\_Cold9D\_PurePDE} & $11{,}74\pct$ & 0,279 & -0,076 & 0,227 & Sobre-ajuste L-BFGS en 6 geometrías \\
+\texttt{V2\_Warm9D\_PurePDE} & $8{,}68\pct$ & 0,575 & 0,417 & 0,393 & Sobolev mejora sobre V1 sin datos FEM \\
+\texttt{V3\_2Etapas\_DesdeCero} & $10{,}12\pct$ & 0,362 & 0,300 & 0,269 & Doble etapa sin anclas FEM \\
+\textbf{\texttt{V4\_Warm9D\_Hybrid\_NoIEC}} & \textbf{$0{,}95\pct$} & \textbf{0,9936} & \textbf{0,9926} & \textbf{0,7668} & \textbf{420 campos en \SI{86,5}{\milli\second}; Friedman $p=3{,}62\times 10^{-14}$} \\
+\texttt{Param6D-NoIEC} (escalar) & $1{,}35\pct$ & — & 0,9788 & — & Inferencia de 420 casos en \SI{3,5}{\milli\second} \\
+\texttt{M0R-MST} (transferencia) & $5{,}29\pct$ & — & 0,9330 & — & Transferencia secuencial por fronteras MST \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{lstlisting}[style=pinnpython,caption={Entrenamiento paramétrico 9D con checkpoint model\_post\_adam.pt en ParametricPINNTrainer}]
+from pinn_thermal.core.parametric_trainer import ParametricPINNTrainer, ParametricTrainConfig
+
+cfg = ParametricTrainConfig(adam_steps=2500, lbfgs_steps=1500, reset_lbfgs=False, device="cpu")
+trainer = ParametricPINNTrainer(cfg, ckpt_dir="ablation_9d_ckpts/V4_Warm9D_Hybrid_NoIEC")
+hist = trainer.train_or_resume(model_v4, objs_32, objs_64, anchor_fn=anchor_loss_80fem)
+\end{lstlisting}
+
+\subsection{DISCUSIÓN DE LÍMITES DE ESCALA PURA 9D Y CONCLUSIONES}
+\label{subsec:anexo10-discusion}
+
+La ablación confirma que las variantes 9D puramente diferenciales (\texttt{V1}--\texttt{V3}, $w_d=0$) sufren rigidez espectral en 15 subdominios con fronteras móviles \parencites{sun2020surrogate}{wang2021gradient}{krishnapriyan2021failure}. La combinación de destilación funcional de Sobolev desde \texttt{base\_M0R} con $80$ anclas FEM dispersas (\texttt{V4\_Warm9D\_Hybrid\_NoIEC}) supera dicha barrera sin depender de fórmulas analíticas de Kennelly, alcanzando precisión sub-$1\pct$ y habilitando la optimización masiva del \ref{anx:opt-capex-opex}.

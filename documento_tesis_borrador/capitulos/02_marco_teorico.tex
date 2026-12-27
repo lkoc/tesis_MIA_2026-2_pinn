@@ -411,7 +411,7 @@ El registro comprende 18 configuraciones: ocho de referencia, siete adaptadas al
 
 \begin{table}[htbp]
 \centering
-\caption[Configuraciones PINN principales]{Configuraciones PINN principales y su base bibliográfica. Fuente: Elaboración propia.}
+\caption[Configuraciones PINN principales]{Configuraciones PINN principales y su base bibliográfica (el detalle completo figura en el \ref{sec:anexo-arquitecturas}). Fuente: Elaboración propia.}
 \label{tab:arquitecturas-pinn-corto}
 \footnotesize
 \setlength{\tabcolsep}{4pt}
@@ -464,14 +464,14 @@ Campo $T(x,y)$ y diagnóstico de balance energético $\varepsilon_E$; ampacidad 
 \label{fig:taxonomia-arquitecturas-pinn}
 \end{figure}
 
-El núcleo transversal no aumenta el número de configuraciones. Incluye mapeo conforme de la zanja con soporte del operador DtN, cuadratura ponderada por área con atenuación $d_{\mathrm{esquina}}^\beta$ en esquinas con condiciones incompatibles, precondicionamiento ENGD \parencite{mueller2023engd} y multigrid de dos niveles mediante \texttt{ChainedPINN}. El protocolo usa \texttt{float32} con Adam y \texttt{float64} con L-BFGS. 
+El núcleo transversal no aumenta el número de configuraciones (el detalle matemático, los diagramas de bloques y el código de cada arquitectura se documentan en el \ref{sec:anexo-arquitecturas}). Incluye mapeo conforme de la zanja con soporte del operador DtN, cuadratura ponderada por área con atenuación $d_{\mathrm{esquina}}^\beta$ en esquinas con condiciones incompatibles, precondicionamiento ENGD \parencite{mueller2023engd} y multigrid de dos niveles mediante \texttt{ChainedPINN}. El protocolo usa \texttt{float32} con Adam y \texttt{float64} con L-BFGS. 
 
 Las configuraciones \texttt{M1\_EXACT} y \texttt{CUSP\_EXACT} incorporan restricciones analíticas de contorno e interfaz. En todas las familias se auditan por separado el flujo normal de interfaz y el balance energético global.
 
 \subsection{MODELADO PINN PARAMÉTRICO, DESTILACIÓN DE SOBOLEV Y SELECCIÓN MULTICRITERIO}
 \label{subsec:pinn-parametrica-sobolev}
 
-La evaluación reiterada del campo térmico en tareas de diseño, análisis de sensibilidad e incertidumbre motiva parametrizar la solución como $T(\mathbf{x};\boldsymbol{\xi})$, donde $\boldsymbol{\xi}\in[-1,1]^d$ agrupa variables geométricas, materiales y operativas muestreadas mediante hipercubo latino \parencite{mckay1979lhs}. En dominios multiescala con saltos fuertes de conductividad, el entrenamiento paramétrico exclusivamente con residuos diferenciales presenta rigidez espectral y patologías de flujo de gradiente \parencites{sun2020surrogate}{wang2021gradient}{krishnapriyan2021failure}. La formulación híbrida guiada por física \parencite{willard2022integrating} combina la pérdida física multiescala con un conjunto reducido de anclas FEM dispersas, preservando la compatibilidad con condiciones de Dirichlet, Neumann y Robin sin recurrir a soluciones analíticas de medio semi-infinito.
+La evaluación reiterada del campo térmico en tareas de diseño, análisis de sensibilidad e incertidumbre motiva parametrizar la solución como $T(\mathbf{x};\boldsymbol{\xi})$, donde $\boldsymbol{\xi}\in[-1,1]^d$ agrupa variables geométricas, materiales y operativas muestreadas mediante hipercubo latino \parencite{mckay1979lhs} (véase el \ref{anx:cymcap-9d-sobolev} para su validación externa en 420 configuraciones de \SI{231}{\kilo\volt}). En dominios multiescala con saltos fuertes de conductividad, el entrenamiento paramétrico exclusivamente con residuos diferenciales presenta rigidez espectral y patologías de flujo de gradiente \parencites{sun2020surrogate}{wang2021gradient}{krishnapriyan2021failure}. La formulación híbrida guiada por física \parencite{willard2022integrating} combina la pérdida física multiescala con un conjunto reducido de anclas FEM dispersas, preservando la compatibilidad con condiciones de Dirichlet, Neumann y Robin sin recurrir a soluciones analíticas de medio semi-infinito.
 
 Para transferir el conocimiento espacial desde un tronco bidimensional preentrenado (\texttt{M0R}) hacia una arquitectura paramétrica compacta, la destilación funcional de Sobolev \parencites{hinton2015}{czarnecki2017}{son2021} ajusta simultáneamente el campo de temperaturas y sus derivadas espaciales sobre nubes multiescala de interior, interfaces y contornos. Sobre dicho tronco regional, la descomposición afín-aditiva (Fórmula~\ref{for:descomposicion-parametrica}) separa el escalamiento global de la elevación térmica y el corrimiento por subdominio:
 \begin{equation}
@@ -487,7 +487,7 @@ En el plano de aplicación al diseño óptimo de enlaces subterráneos (IEC~6028
 \subsection{OPTIMIZACIÓN TÉCNICO-ECONÓMICA ACOPLADA A SUSTITUTOS PINN}
 \label{subsec:opt-teoria}
 
-El dimensionamiento económico de cables subterráneos bajo la norma IEC~60287-3-2 \parencite{iec60287_3_2} minimiza el Valor Presente Neto ($\mathrm{VPN}$) total a lo largo de la vida útil $N$ del proyecto (25 años), integrando el costo de inversión inicial ($\mathrm{CAPEX}$: conductor, excavación, relleno térmico y reposición) y el valor presente de las pérdidas Joule ($\mathrm{OPEX}_{\mathrm{Joule}}$):
+El dimensionamiento económico de cables subterráneos bajo la norma IEC~60287-3-2 \parencite{iec60287_3_2} minimiza el Valor Presente Neto ($\mathrm{VPN}$) total a lo largo de la vida útil $N$ del proyecto (25 años; véase el \ref{anx:opt-capex-opex}), integrando el costo de inversión inicial ($\mathrm{CAPEX}$: conductor, excavación, relleno térmico y reposición) y el valor presente de las pérdidas Joule ($\mathrm{OPEX}_{\mathrm{Joule}}$):
 \begin{equation}
 \label{for:vpn-iec60287}
 \mathrm{VPN}(\mathbf{u}) = \mathrm{CAPEX}(\mathbf{u}) + F_{\mathrm{VPN}}(r,N)\cdot 8760\cdot 10^{-3}\,C_{\mathrm{elec}}\,\mathrm{LLF}\cdot 3\,n_c\,I^2\,R\bigl(T_{\max}(\mathbf{u})\bigr),

@@ -14,12 +14,12 @@ La solución propuesta consiste en una plataforma computacional modular orientad
 \subsection{ARQUITECTURA MODULAR Y CONTRATO FÍSICO}
 \label{subsec:arquitectura-modular}
 
-Cada problema se define mediante un archivo JSON validado por esquema (\texttt{schema.py}) que especifica el dominio rectangular, las regiones con prioridad de superposición (\texttt{soil}, \texttt{material}, \texttt{conductor}), las conductividades térmicas $k(x,y)$, las fuentes volumétricas $Q(x,y)$ y las condiciones de contorno de Dirichlet, Neumann o Robin. Esta separación garantiza que los 29 casos del catálogo sean procesados de forma uniforme por FEM~$P_2$, por el solucionador analítico \texttt{IEC 60287} y por todas las configuraciones PINN.
+Cada problema se define mediante un archivo JSON validado por esquema (\texttt{schema.py}; véanse la Sección~\ref{sec:anexo-json-problema} y la arquitectura modular en el \ref{sec:anexo-libreria}) que especifica el dominio rectangular, las regiones con prioridad de superposición (\texttt{soil}, \texttt{material}, \texttt{conductor}), las conductividades térmicas $k(x,y)$, las fuentes volumétricas $Q(x,y)$ y las condiciones de contorno de Dirichlet, Neumann o Robin. Esta separación garantiza que los 29 casos del catálogo (\ref{sec:anexo-catalogo-29}) sean procesados de forma uniforme por FEM~$P_2$, por el solucionador analítico \texttt{IEC 60287} y por todas las configuraciones PINN.
 
 \subsection{FORMULACIONES PINN Y MODELOS FÍSICO-HÍBRIDOS ESPECIALIZADOS}
 \label{subsec:implementacion-arquitecturas}
 
-El núcleo experimental implementa diez familias principales (dieciocho variantes registradas), distinguiendo tres niveles de aporte:
+El núcleo experimental implementa diez familias principales (dieciocho variantes registradas, detalladas en el \ref{sec:anexo-arquitecturas}), distinguiendo tres niveles de aporte:
 \begin{enumerate}
   \item \textbf{Arquitecturas fieles a sus artículos fundacionales:} \texttt{M0} \parencite{raissi2019}, \texttt{M1} (subdominios tipo XPINN/cPINN; \cite{jagtap2020xpinn,hu2022dcsnn}), \texttt{DCSNN} (embebido discontinuo por subdominio) y \texttt{CUSP} (rasgos de distancia firmada $|\phi|$; \cite{tseng2023cusp}).
   \item \textbf{Variantes adaptadas al régimen multiescala:} \texttt{M0R} (características de Fourier, bloques residuales y coordenadas polares locales), \texttt{M2} (modelo funcional singular logarítmico y dipolo angular $1/r$) y \texttt{FBPINN} (partición de unidad multiescala log-radial con ventana aditiva \texttt{trench\_zoom}; \cite{moseley2023fbpinn,dolean2024multilevel}).
@@ -44,7 +44,7 @@ El módulo \texttt{parallel.py} (\texttt{ParallelRunner}) ejecuta campañas en C
 \subsection{VERIFICACIÓN DE LA ESPECIFICACIÓN FÍSICA Y COBERTURA REQUISITO--PRUEBA (OE1)}
 \label{subsec:resultados-oe1}
 
-Para satisfacer \textbf{OE1} (\texttt{VD1}), se formalizó el contrato \texttt{pinn-v4-problem-1} y se verificó su cobertura sobre los 29 casos del catálogo y 180 pruebas automatizadas recolectadas en 14 módulos (\texttt{pytest}). La Tabla~\ref{tab:oe1-requisitos} demuestra una cobertura del $100\,\pct{}$ de los requisitos críticos identificados, confirmando la proposición \textbf{HE1}.
+Para satisfacer \textbf{OE1} (\texttt{VD1}), se formalizó el contrato \texttt{pinn-v4-problem-1} (\ref{sec:anexo-json-problema}, \ref{sec:anexo-protocolo}) y se verificó su cobertura sobre los 29 casos del catálogo y 180 pruebas automatizadas recolectadas en 14 módulos (\texttt{pytest}). La Tabla~\ref{tab:oe1-requisitos} demuestra una cobertura del $100\,\pct{}$ de los requisitos críticos identificados, confirmando la proposición \textbf{HE1}.
 
 \input{tablas/pinnv4_oe1_requisitos.tex}
 
@@ -160,7 +160,7 @@ El examen espacial de la Figura~\ref{fig:matriz-5x5-ganadoras} revela cuatro com
 \subsection{EVALUACIÓN DE ESCENARIOS HETEROGÉNEOS Y EFECTO TÉRMICO PAREADO (OE3)}
 \label{subsec:resultados-oe3}
 
-En respuesta a \textbf{OE3} (\texttt{VD3}), la Tabla~\ref{tab:oe3-pareados} cuantifica el efecto térmico físico $\Delta\Tmax^{\mathrm{het-hom}}$ a pérdidas prescritas iguales frente al equivalente homogéneo $k_{eq}$ (\texttt{IEC 60287}). Los resultados confirman \textbf{HE3}: dos escenarios con prácticamente idéntica conductividad media en la zanja ($k_{eq} \approx 0{,}963$) ---\texttt{xlpe\_dry\_near} y \texttt{xlpe\_dry\_far}--- difieren en $+5{,}98\;\si{\kelvin}$ debido a la proximidad de la zona seca al gradiente radial del conductor ($+6{,}02\;\si{\kelvin}$ vs. $+0{,}04\;\si{\kelvin}$ respecto de \texttt{xlpe\_single}). Asimismo, ampliar la zona seca (\texttt{xlpe\_dry\_large}) eleva $\Tmax$ en $+8{,}00\;\si{\kelvin}$, mientras que el relleno térmico (\texttt{xlpe\_backfill}) la reduce en $-3{,}34\;\si{\kelvin}$ y el relleno PAC en la zanja multiconductor (\texttt{kim\_pac}) la reduce en $-1{,}93\;\si{\kelvin}$.
+En respuesta a \textbf{OE3} (\texttt{VD3}), la Tabla~\ref{tab:oe3-pareados} (ampliada en el \ref{anx:ampacidad-heterogenea}) cuantifica el efecto térmico físico $\Delta\Tmax^{\mathrm{het-hom}}$ a pérdidas prescritas iguales frente al equivalente homogéneo $k_{eq}$ (\texttt{IEC 60287}). Los resultados confirman \textbf{HE3}: dos escenarios con prácticamente idéntica conductividad media en la zanja ($k_{eq} \approx 0{,}963$) ---\texttt{xlpe\_dry\_near} y \texttt{xlpe\_dry\_far}--- difieren en $+5{,}98\;\si{\kelvin}$ debido a la proximidad de la zona seca al gradiente radial del conductor ($+6{,}02\;\si{\kelvin}$ vs. $+0{,}04\;\si{\kelvin}$ respecto de \texttt{xlpe\_single}). Asimismo, ampliar la zona seca (\texttt{xlpe\_dry\_large}) eleva $\Tmax$ en $+8{,}00\;\si{\kelvin}$, mientras que el relleno térmico (\texttt{xlpe\_backfill}) la reduce en $-3{,}34\;\si{\kelvin}$ y el relleno PAC en la zanja multiconductor (\texttt{kim\_pac}) la reduce en $-1{,}93\;\si{\kelvin}$.
 
 \input{tablas/pinnv4_oe3_escenarios_pareados.tex}
 
@@ -176,14 +176,14 @@ Complementariamente, en el caso curado de dos estratos discretos (\texttt{xlpe\_
 \subsection{EXPEDIENTE COMPARATIVO DE AMPACIDAD HETEROGÉNEA VS. IEC 60287 (OE4)}
 \label{subsec:resultados-oe4}
 
-Para cumplir \textbf{OE4} (\texttt{VD4}), primero se validaron los tres métodos PINN de ampacidad acoplada a $T_{\lim}=90{,}0\;^\circ\si{\celsius}$ sobre \texttt{xlpe\_discrete\_layers} frente a FEM~$P_2$ \texttt{L3} ($I_{\mathrm{FEM}}^* = 471{,}49\;\si{\ampere}$; Tabla~\ref{tab:nb04a-ampacidad} y Figura~\ref{fig:nb04a-comparativa}). Tanto el \textbf{modo inverso conjunto $(\theta,I)$} ($478{,}87\;\si{\ampere}$, error $+1{,}57\pct$) como la \textbf{PINN paramétrica 3D $T(x,y;I)$} ($479{,}43\;\si{\ampere}$, error $+1{,}69\pct$, consulta en $11{,}09\;\si{\milli\second}$) cumplieron el umbral $<2\pct$, superando al lazo externo Newton-FD desacoplado ($4{,}95\pct$).
+Para cumplir \textbf{OE4} (\texttt{VD4}), primero se validaron los tres métodos PINN de cálculo de ampacidad a $T_{\lim}=90{,}0\;^\circ\si{\celsius}$ sobre \texttt{xlpe\_discrete\_layers} frente a FEM~$P_2$ \texttt{L3} ($I_{\mathrm{FEM}}^* = 471{,}49\;\si{\ampere}$; Tabla~\ref{tab:nb04a-ampacidad} y Figura~\ref{fig:nb04a-comparativa}). Tanto el \textbf{modo inverso conjunto $(\theta,I)$} ($478{,}87\;\si{\ampere}$, error $+1{,}57\pct$) como la \textbf{PINN paramétrica 3D $T(x,y;I)$} ($479{,}43\;\si{\ampere}$, error $+1{,}69\pct$, consulta en $11{,}09\;\si{\milli\second}$) cumplieron el umbral $<2\pct$, superando al lazo externo Newton-FD desacoplado ($4{,}95\pct$).
 
 \input{tablas/pinnv4_ampacidad_comparativa.tex}
 
 \begin{figure}[htbp]
   \centering
   \includegraphics[width=0.95\textwidth]{curados/nb04A_comparativa_ampacidad_xlpe_discrete_layers.png}
-  \caption[Comparativa de métodos de ampacidad acoplada]{Comparativa entre PINN inversa $(\theta, I)$, Newton-FD desacoplado, PINN paramétrica $T(x,y;I)$ y referencia FEM~$P_2$ \texttt{L3}. Fuente: Elaboración propia.}
+  \caption[Comparativa de métodos de cálculo de ampacidad]{Comparativa entre PINN inversa $(\theta, I)$, Newton-FD desacoplado, PINN paramétrica $T(x,y;I)$ y referencia FEM~$P_2$ \texttt{L3}. Fuente: Elaboración propia.}
   \label{fig:nb04a-comparativa}
 \end{figure}
 

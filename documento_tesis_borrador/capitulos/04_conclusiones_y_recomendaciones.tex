@@ -6,10 +6,10 @@ Este capítulo cierra la investigación estableciendo las conclusiones rastreabl
 \section{CONCLUSIONES}
 \label{sec:conclusiones}
 
-En correspondencia directa con el objetivo general y los cuatro objetivos específicos, se formulan las siguientes conclusiones sustentadas en la evidencia numérica del Capítulo~\ref{cap:propuesta}:
+En correspondencia directa con el objetivo general y los cuatro objetivos específicos (resumidos en la matriz de trazabilidad de la Sección~\ref{sec:anexo-trazabilidad}), se formulan las siguientes conclusiones sustentadas en la evidencia numérica del Capítulo~\ref{cap:propuesta}:
 
 \begin{enumerate}
-  \item \textbf{Conclusión general (OG):} Se diseñó, implementó y evaluó la plataforma abierta \texttt{PINN\_V4} (\url{https://github.com/lkoc/tesis_MIA_2026-2_pinn}) bajo el enfoque de la Ciencia del Diseño (DSR), integrando diez familias arquitectónicas PINN, un motor de referencia FEM~$P_2$, el solucionador normativo \texttt{IEC 60287} y un solucionador de ampacidad acoplada sobre 29 casos auditados y 420 configuraciones externas de \SI{231}{\kilo\volt} \parencite{araujo2026cymcap}.
+  \item \textbf{Conclusión general (OG):} Se diseñó, implementó y evaluó la plataforma abierta \texttt{PINN\_V4} (\url{https://github.com/lkoc/tesis_MIA_2026-2_pinn}) bajo el enfoque de la Ciencia del Diseño (DSR), integrando diez familias arquitectónicas PINN, un motor de referencia FEM~$P_2$, el solucionador normativo \texttt{IEC 60287} y un solucionador de ampacidad sobre 29 casos auditados y 420 configuraciones externas de \SI{231}{\kilo\volt} \parencite{araujo2026cymcap}.
 
   \item \textbf{Especificación física y trazabilidad (OE1):} Se formalizó el contrato declarativo \texttt{pinn-v4-problem-1} en formato JSON, alcanzando una cobertura del $100\,\pct{}$ de los ocho requisitos críticos en la matriz requisito--prueba (Tabla~\ref{tab:oe1-requisitos}) y $180$ pruebas automatizadas recolectadas en $14$ módulos (\texttt{pytest}).
 
@@ -28,7 +28,7 @@ En correspondencia directa con el objetivo general y los cuatro objetivos espec�
 
   \item \textbf{Criterio de ingeniería eléctrica en zanjas heterogéneas:} Sustituir el uso exclusivo de conductividades medias aritméticas $k_{eq}$ por el modelado 2D heterogéneo o cotas armónicas conservadoras cuando existan bolsillos secos o rellenos próximos al conductor.
 
-  \item \textbf{Protocolo numérico reproducible en \texttt{pinn\_thermal}:} Mantener activados el balance energético integral (\texttt{focus\_surfaces=False}), \texttt{NAdam} con decaimiento cosenoidal \parencites{dozat2016nadam}{loshchilov2017sgdr}, pulido \texttt{float64} en L-BFGS y el guardado del estado \texttt{model\_post\_adam.pt} en \texttt{ParametricPINNTrainer} para calibrar la longitud de L-BFGS sin repetir la fase de primer orden.
+  \item \textbf{Protocolo numérico reproducible en \texttt{pinn\_thermal}:} Mantener activados el balance energético integral (\texttt{focus\_surfaces=False}), \texttt{NAdam} con decaimiento cosenoidal \parencites{dozat2016nadam}{loshchilov2017sgdr}, pulido \texttt{float64} en L-BFGS y el guardado del estado \texttt{model\_post\_adam.pt} en \texttt{ParametricPINNTrainer} (véanse la Sección~\ref{sec:anexo-protocolo} y el \ref{anx:cymcap-9d-sobolev}) para calibrar la longitud de L-BFGS sin repetir la fase de primer orden.
 
   \item \textbf{Operadores neuronales y adaptadores sobre un tronco compartido:} Para reconstruir campos completos en problemas con conductividad no lineal $k(T)$ o fuentes distribuidas variables, extender el artefacto hacia operadores neuronales (\texttt{PI-DeepONet}, \texttt{FNO} o \texttt{POD-NN}) \parencites{lu2021deeponet}{li2021fno}{hesthaven2018pod}, \texttt{HyperNetworks} \parencite{ha2017hypernetworks} y adaptadores \texttt{LoRA} \parencite{hu2022lora} sobre \texttt{base\_M0R} mediante la conectividad lineal de modos \parencites{frankle2020lmc}{ainsworth2023gitrebasin}, junto con formulaciones variacionales $H^1$ \parencite{e2018deepritz}.
 

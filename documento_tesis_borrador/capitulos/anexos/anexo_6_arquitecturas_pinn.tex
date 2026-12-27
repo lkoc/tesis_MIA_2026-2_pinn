@@ -1,3 +1,13 @@
+\newsavebox{\anexotikzbox}
+\newcommand{\fitanexotikz}[1]{%
+  \sbox{\anexotikzbox}{#1}%
+  \ifdim\wd\anexotikzbox>0.94\textwidth
+    \resizebox{0.94\textwidth}{!}{\usebox{\anexotikzbox}}%
+  \else
+    \usebox{\anexotikzbox}%
+  \fi
+}
+
 \clearpage
 \section{FICHAS TÉCNICAS, DIAGRAMAS Y CÓDIGO DE LAS ARQUITECTURAS PINN}
 \label{sec:anexo-arquitecturas}
@@ -38,7 +48,7 @@ donde $\tilde{\mathbf{x}}$ es la coordenada afín normalizada a $[-1,1]^2$. Su o
 \textbf{Agregados en esta tesis (\texttt{M0GlobalPINN}, \texttt{baseline.py}):} Normalización afín automática al centroide y semiancho de $\Omega$, reescalado de salida con $T_{\mathrm{ref}}$ y escala energética $\Delta T_{\mathrm{car}}$ inferida de $Q/k$, soporte de lote segmentado (\texttt{\_batched\_raw\_by\_slice}) y compatibilidad con envoltorios ADF (\texttt{M0\_EXACT\_BC} / \texttt{M0\_EXACT}).
 
 \begin{center}
-\resizebox{0.92\textwidth}{!}{%
+\fitanexotikz{%
 \begin{tikzpicture}[
   blk/.style={draw=darkblue!70, rounded corners=3pt, fill=lightblue!30, align=center, minimum height=0.85cm, font=\footnotesize, inner sep=4pt},
   arr/.style={-{Stealth[length=2mm]}, thick, color=darkblue}
@@ -83,7 +93,7 @@ class M0GlobalPINN(_OffsetMLPModel):
 \textbf{Agregados en esta tesis (\texttt{RegionScaledGlobalPINN}, \texttt{dcsnn.py}):} Acoplamiento físico de escala $\propto k_r^{-1/2}$ que atenúa gradientes espurios dentro del conductor metálico ($k\approx 385\text{--}400\;\si{\watt\per\metre\per\kelvin}$) y amplifica la sensibilidad en el aislamiento XLPE ($k=0{,}285$) sin dividir la red. En la campaña opera con \texttt{activation="sin"}, \texttt{width=96} y \texttt{depth=4}.
 
 \begin{center}
-\resizebox{0.92\textwidth}{!}{%
+\fitanexotikz{%
 \begin{tikzpicture}[
   blk/.style={draw=darkblue!70, rounded corners=3pt, fill=lightblue!30, align=center, minimum height=0.82cm, font=\footnotesize, inner sep=4pt},
   arr/.style={-{Stealth[length=2mm]}, thick, color=darkblue}
@@ -135,7 +145,7 @@ Su base conceptual proviene de cPINN y XPINN \parencites{jagtap2020cpinn}{jagtap
 \textbf{Agregados en esta tesis (\texttt{M1SubdomainPINN}, \texttt{baseline.py}):} Transformaciones locales $\mathcal{T}_r$ especializadas por geometría: coordenadas polares escaladas en discos conductores, coordenadas log-radiales exactas $\bigl(\frac{2\ln(r/r_{\mathrm{in}})}{\ln(r_{\mathrm{out}}/r_{\mathrm{in}})}-1,\cos\theta,\sin\theta\bigr)$ en coronas dieléctricas y caja normalizada en suelos, con despacho vectorizado por lote regional (\texttt{region\_slices}).
 
 \begin{center}
-\resizebox{0.92\textwidth}{!}{%
+\fitanexotikz{%
 \begin{tikzpicture}[
   blk/.style={draw=darkblue!70, rounded corners=3pt, fill=lightblue!30, align=center, minimum height=0.8cm, font=\footnotesize, inner sep=4pt},
   arr/.style={-{Stealth[length=2mm]}, thick, color=darkblue}
@@ -181,7 +191,7 @@ y dentro de cada cable $c$ propaga de afuera hacia adentro la solución logarít
 \textbf{Agregados en esta tesis (\texttt{ExactInterfaceCablePINN}, \texttt{exact.py}):} Soporte nativo para suelos \textbf{multi-estrato} (\texttt{backgrounds >= 1}), dipolo de imágenes de Kelvin/Carslaw--Jaeger $G_c^{\mathrm{img}}$, cúspides 2D localizadas en interfaces horizontales $y=y_m$ y estabilizador Sobolev $H^{1/2}$ en la cuadratura angular exterior del cable.
 
 \begin{center}
-\resizebox{0.92\textwidth}{!}{%
+\fitanexotikz{%
 \begin{tikzpicture}[
   blk/.style={draw=darkblue!70, rounded corners=3pt, fill=lightblue!30, align=center, minimum height=0.8cm, font=\footnotesize, inner sep=4pt},
   arr/.style={-{Stealth[length=2mm]}, thick, color=darkblue}
@@ -226,7 +236,7 @@ def _soil_T(self, xy: torch.Tensor) -> torch.Tensor:
 capturando de forma exacta el decaimiento hiperbólico del flujo radial en capas dieléctricas delgadas.
 
 \begin{center}
-\resizebox{0.92\textwidth}{!}{%
+\fitanexotikz{%
 \begin{tikzpicture}[
   blk/.style={draw=darkblue!70, rounded corners=3pt, fill=lightblue!30, align=center, minimum height=0.8cm, font=\footnotesize, inner sep=4pt},
   arr/.style={-{Stealth[length=2mm]}, thick, color=darkblue}
@@ -269,7 +279,7 @@ Su origen corresponde a \textcite{hu2022dcsnn} y a la teoría de conjuntos de ni
 \textbf{Agregados en esta tesis (\texttt{DCSNNPINN}, \texttt{dcsnn.py}):} Generación automática de distancias con signo diferenciables $\phi_m(\mathbf{x})$ para cada interfaz geométrica, concatenadas con \textbf{rasgos log-radiales multiescala} $\ln\bigl(\sqrt{r_c^2+r_{0,c}^2}/L_{\mathrm{ref}}\bigr)$ por cada cable $c$, evitando el colapso de gradiente cerca del conductor.
 
 \begin{center}
-\resizebox{0.92\textwidth}{!}{%
+\fitanexotikz{%
 \begin{tikzpicture}[
   blk/.style={draw=darkblue!70, rounded corners=3pt, fill=lightblue!30, align=center, minimum height=0.8cm, font=\footnotesize, inner sep=4pt},
   arr/.style={-{Stealth[length=2mm]}, thick, color=darkblue}
@@ -313,7 +323,7 @@ La función $|\phi_m|$ es continua ($C^0$) pero posee salto de derivada normal $
 \textbf{Agregados en esta tesis (\texttt{CuspPINN}, \texttt{cusp.py}):} Construcción automatizada de los rasgos $|\phi_m(\mathbf{x})|/L_{\mathrm{ref}}$ desde \texttt{problem.interfaces} para topologías concéntricas, zanjas y estratos, sirviendo como línea base pura frente a \texttt{CUSPR} y \texttt{CUSP\_EXACT}.
 
 \begin{center}
-\resizebox{0.92\textwidth}{!}{%
+\fitanexotikz{%
 \begin{tikzpicture}[
   blk/.style={draw=darkblue!70, rounded corners=3pt, fill=lightblue!30, align=center, minimum height=0.8cm, font=\footnotesize, inner sep=4pt},
   arr/.style={-{Stealth[length=2mm]}, thick, color=darkblue}
@@ -354,16 +364,16 @@ def _cusp_features(self, xy: torch.Tensor) -> torch.Tensor:
 \textbf{Agregados en esta tesis (\texttt{CuspRegionScaledPINN}, \texttt{cusp.py}):} (1) Base analítica $\Phi_c(\mathbf{x})$ continua $C^0$ con flujo radial exacto $[k\partial_r\Phi_c]=0$ en todas las coronas del cable y corte quíntico $C^2$ antes de $\partial\Omega_D$; (2) cúspides localizadas $|\phi_m|\exp(-|\phi_m|/\ell_m)$; (3) parche de Coons armónico activado cuando $\geq 3$ bordes son Dirichlet constantes; y (4) escala regional amortiguada $(k_{\mathrm{med}}/k_r)^{1/4}$.
 
 \begin{center}
-\resizebox{0.92\textwidth}{!}{%
+\fitanexotikz{%
 \begin{tikzpicture}[
   blk/.style={draw=darkblue!70, rounded corners=3pt, fill=lightblue!30, align=center, minimum height=0.75cm, font=\footnotesize, inner sep=4pt},
   arr/.style={-{Stealth[length=2mm]}, thick, color=darkblue}
 ]
 \node[blk, fill=gray!12] (in) {$(x,y)$};
-\node[blk, right=0.5cm of in, yshift=0.7cm] (b1) {$g_{\mathrm{Coons}}(\mathbf{x})$};
-\node[blk, right=0.5cm of in] (b2) {$\sum_c \alpha_c\Phi_c(\mathbf{x})$ (base $C^2$)};
-\node[blk, right=0.5cm of in, yshift=-0.7cm] (b3) {$s_r\mathcal{N}_\theta(\tilde{\mathbf{x}},|\boldsymbol{\phi}|_{\mathrm{loc}},\ln r_c)$};
-\node[blk, fill=green!10, right=3.8cm of in] (out) {$\widehat{T} = \text{Suma} \in C^0(\Omega)$};
+\node[blk, right=0.6cm of in] (b2) {$\sum_c \alpha_c\Phi_c(\mathbf{x})$ (base $C^2$)};
+\node[blk, above=0.45cm of b2] (b1) {$g_{\mathrm{Coons}}(\mathbf{x})$};
+\node[blk, below=0.45cm of b2] (b3) {$s_r\mathcal{N}_\theta(\tilde{\mathbf{x}},|\boldsymbol{\phi}|_{\mathrm{loc}},\ln r_c)$};
+\node[blk, fill=green!10, anchor=west] (out) at ([xshift=0.85cm]b3.east |- b2.center) {$\widehat{T} = \text{Suma} \in C^0(\Omega)$};
 \draw[arr] (in) |- (b1); \draw[arr] (in) -- (b2); \draw[arr] (in) |- (b3);
 \draw[arr] (b1) -| (out); \draw[arr] (b2) -- (out); \draw[arr] (b3) -| (out);
 \end{tikzpicture}%
@@ -399,7 +409,7 @@ def field(self, xy: torch.Tensor) -> dict[str, torch.Tensor]:
 \textbf{Agregados en esta tesis (\texttt{ExactCorrectorPINN(CUSPR)}, \texttt{exact.py}):} (1) Partición de unidad inversa regularizada $(\psi + \sum_d p_d \geq 1)$ que elimina la singularidad $0/0$ en zanjas multicable; (2) operador exacto de primer orden \texttt{\_apply\_exact\_natural\_bcs} para bordes Neumann/Robin; y (3) \textbf{guardia híbrida de esquinas mixtas} que mantiene en penalización débil únicamente los segmentos que comparten vértice con Dirichlet.
 
 \begin{center}
-\resizebox{0.92\textwidth}{!}{%
+\fitanexotikz{%
 \begin{tikzpicture}[
   blk/.style={draw=darkblue!70, rounded corners=3pt, fill=lightblue!30, align=center, minimum height=0.8cm, font=\footnotesize, inner sep=4pt},
   arr/.style={-{Stealth[length=2mm]}, thick, color=darkblue}
@@ -444,15 +454,15 @@ Su origen corresponde a \textit{Finite Basis PINNs} \parencite{moseley2023fbpinn
 \textbf{Agregados en esta tesis (\texttt{FBPINNPINN}, \texttt{fbpinn.py}):} (1) Modo \texttt{cable\_centric} con ventanas anulares log-radiales alrededor del conductor \parencite{boyd2001spectral}; y (2) conversión de \texttt{trench\_zoom} en \textbf{corrección aditiva residual} con inicialización a pequeña escala ($10^{-2}$), eliminando el $100\,\pct{}$ de las divergencias por competencia de gradientes.
 
 \begin{center}
-\resizebox{0.92\textwidth}{!}{%
+\fitanexotikz{%
 \begin{tikzpicture}[
   blk/.style={draw=darkblue!70, rounded corners=3pt, fill=lightblue!30, align=center, minimum height=0.78cm, font=\footnotesize, inner sep=4pt},
   arr/.style={-{Stealth[length=2mm]}, thick, color=darkblue}
 ]
 \node[blk, fill=gray!12] (in) {$(x,y)$};
-\node[blk, right=0.5cm of in, yshift=0.45cm] (w1) {Nivel grueso: $\sum_j\hat{\omega}_j\mathcal{N}_{\theta_j}$};
-\node[blk, right=0.5cm of in, yshift=-0.45cm] (w2) {Nivel fino: $\omega_{\mathrm{zanja}}\mathcal{N}_{\theta_{\mathrm{zoom}}}$};
-\node[blk, fill=green!10, right=4.2cm of in] (out) {$\widehat{T} = T_{\mathrm{ref}}+\Delta T_{\mathrm{car}}(\cdot)$};
+\node[blk, right=0.6cm of in, yshift=0.65cm] (w1) {Nivel grueso: $\sum_j\hat{\omega}_j\mathcal{N}_{\theta_j}$};
+\node[blk, right=0.6cm of in, yshift=-0.65cm] (w2) {Nivel fino: $\omega_{\mathrm{zanja}}\mathcal{N}_{\theta_{\mathrm{zoom}}}$};
+\node[blk, fill=green!10, anchor=west] (out) at ([xshift=0.85cm]w2.east |- in.center) {$\widehat{T} = T_{\mathrm{ref}}+\Delta T_{\mathrm{car}}(\cdot)$};
 \draw[arr] (in) |- (w1); \draw[arr] (in) |- (w2); \draw[arr] (w1) -| (out); \draw[arr] (w2) -| (out);
 \end{tikzpicture}%
 }
@@ -476,7 +486,24 @@ T = self.T_ref + self.T_scale * (raw_pou + raw_zoom)
 \label{subsec:anexo-parametric}
 \begin{singlespace}\small
 
-\textbf{Definición y origen:} Extiende el tronco regional \texttt{M0R} al espacio conjunto $(x,y,\boldsymbol{\xi})$ mediante una modulación global $\alpha(\boldsymbol{\xi})$ sobre la elevación térmica y un desplazamiento acotado por región $\Delta c_r(\boldsymbol{\xi})$ (Fórmula~\ref{for:descomposicion-parametrica}), preservando la coherencia térmica entre conductores. Su inicialización emplea transferencia funcional de Sobolev \parencites{czarnecki2017}{son2021}{hinton2015} desde \texttt{base\_M0R} y entrenamiento híbrido guiado por física \parencite{willard2022integrating} en \texttt{ParametricPINNTrainer}.
+\textbf{Definición y origen:} Extiende el tronco regional \texttt{M0R} al espacio conjunto $(x,y,\boldsymbol{\xi})$ mediante una modulación global $\alpha(\boldsymbol{\xi})$ sobre la elevación térmica y un desplazamiento acotado por región $\Delta c_r(\boldsymbol{\xi})$ (Fórmula~\ref{for:descomposicion-parametrica}), preservando la coherencia térmica entre conductores. Su inicialización emplea transferencia funcional de Sobolev \parencites{czarnecki2017}{son2021}{hinton2015} desde \texttt{base\_M0R} y entrenamiento híbrido guiado por física \parencite{willard2022integrating} en \texttt{ParametricPINNTrainer}. Complementariamente, \texttt{HybridNoIECParametricM0R} (\texttt{Param6D-NoIEC}) predice la resistencia térmica equivalente $R_{\mathrm{th},2\mathrm{D}}(\boldsymbol{\xi})$ libre de fórmulas de Kennelly para evaluaciones escalares en milisegundos ($\mathrm{MAPE}=1{,}35\pct$, $R^2=0{,}9788$, \SI{3,5}{\milli\second} por lote de 420 casos).
+
+\begin{center}
+\fitanexotikz{%
+\begin{tikzpicture}[
+  blk/.style={draw=darkblue!70, rounded corners=3pt, fill=lightblue!30, align=center, minimum height=0.80cm, font=\footnotesize, inner sep=4pt},
+  arr/.style={-{Stealth[length=2mm]}, thick, color=darkblue}
+]
+\node[blk, fill=gray!12] (in) {$(x,y),\,\boldsymbol{\xi}\in[-1,1]^d$};
+\node[blk, right=0.6cm of in] (trunk) {Tronco regional \texttt{M0R}\\(destilación Sobolev)};
+\node[blk, above=0.45cm of trunk] (scale) {Cabeza $\alpha(\boldsymbol{\xi})>0$\\(escala global)};
+\node[blk, below=0.45cm of trunk] (off) {Cabeza $\Delta c_r(\boldsymbol{\xi})$\\(sesgo por región)};
+\node[blk, fill=green!10, anchor=west] (out) at ([xshift=0.85cm]trunk.east) {$\widehat{T}_r(x,y,\boldsymbol{\xi})$\\+ 80 anclas FEM};
+\draw[arr] (in) |- (scale); \draw[arr] (in) -- (trunk); \draw[arr] (in) |- (off);
+\draw[arr] (scale) -| (out); \draw[arr] (trunk) -- (out); \draw[arr] (off) -| (out);
+\end{tikzpicture}%
+}
+\end{center}
 
 \textbf{Desempeño en la validación externa (420 casos de \SI{231}{\kilo\volt}):} Seleccionada como arquitectura óptima en la ablación 9D (\texttt{V4\_Warm9D\_Hybrid\_NoIEC}) con $\mathrm{MAPE}_{\mathrm{val}}=0{,}95\pct$, $R^2_{\mathrm{val}}=0{,}9936$, $\mathrm{MAPE}_{420}=0{,}91\pct$, $\mathrm{TOPSIS}\;C^*=0{,}7668$ y latencia de \SI{86,5}{\milli\second} para 420 campos completos.
 
@@ -485,4 +512,34 @@ alpha = self.scale_net(xi)
 dc = self.offset_net(xi).view(-1, self.n_regions, 1)
 T = self.T_ref + alpha * (self.T_scale * c0 + s_r * raw) + self.T_scale * dc
 \end{lstlisting}
+\end{singlespace}
+
+% ===========================================================================
+% 6.12 Envoltorios exactos, encadenamiento residual y adaptadores externos
+% ===========================================================================
+\subsection{ENVOLTORIOS EXACTOS, ENCADENAMIENTO RESIDUAL Y ADAPTADORES EXTERNOS}
+\label{subsec:anexo-exact-chained}
+\begin{singlespace}\small
+
+\textbf{Envoltorios de contorno exacto (\texttt{ExactBoundaryPINN}, \texttt{exact.py}):} Envuelven cualquier arquitectura troncal (\texttt{M0}, \texttt{M1}, \texttt{DCSNN}, \texttt{FBPINN}) generando las variantes \texttt{*\_EXACT\_BC} y \texttt{*\_EXACT} de la Tabla~\ref{tab:anexo-6-mapa} mediante funciones de distancia aproximada (ADF) y levantamiento exacto de Dirichlet, Neumann y Robin \parencite{sukumar2022exact}.
+
+\textbf{Encadenamiento residual (\texttt{ChainedPINN}, \texttt{core/transfer.py}):} Compone una red origen congelada $T_{\mathrm{prev}}(\mathbf{x})$ con una red correctora entrenable $T_{\mathrm{tgt}}(\mathbf{x})$ mediante ganancia aprendible $g$ (o compuerta \texttt{feature}), propagando el flujo $\mathbf{q}_{\mathrm{total}}$ y los gradientes completos por \texttt{autograd} sin olvido catastrófico.
+
+\begin{center}
+\fitanexotikz{%
+\begin{tikzpicture}[
+  blk/.style={draw=darkblue!70, rounded corners=3pt, fill=lightblue!30, align=center, minimum height=0.78cm, font=\footnotesize, inner sep=4pt},
+  arr/.style={-{Stealth[length=2mm]}, thick, color=darkblue}
+]
+\node[blk, fill=gray!12] (in) {$(x,y)$};
+\node[blk, right=0.6cm of in, yshift=0.55cm] (src) {Origen congelado\\$T_{\mathrm{prev}}(\mathbf{x}),\,\mathbf{q}_{\mathrm{prev}}$};
+\node[blk, right=0.6cm of in, yshift=-0.55cm] (tgt) {Corrector entrenable\\$g\,(T_{\mathrm{tgt}}(\mathbf{x})-T_{\mathrm{ref}})$};
+\node[blk, fill=green!10, anchor=west] (out) at ([xshift=0.85cm]tgt.east |- in.center) {$T_{\mathrm{total}},\,\mathbf{q}_{\mathrm{total}}$};
+\draw[arr] (in) |- (src); \draw[arr] (in) |- (tgt);
+\draw[arr] (src) -| (out); \draw[arr] (tgt) -| (out);
+\end{tikzpicture}%
+}
+\end{center}
+
+\textbf{Adaptadores externos (\texttt{deepxde\_adapter.py}):} Registran las líneas base \texttt{DeepXDE\_FNN} y \texttt{DeepXDE\_PFNN} \parencites{lu2021deepxde}{sheng2021pfnn} bajo la misma interfaz \texttt{BasePINNModel} y contrato JSON de \texttt{pinn\_thermal} para garantizar comparabilidad directa en la Etapa~1.
 \end{singlespace}
