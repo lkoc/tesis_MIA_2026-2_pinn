@@ -49,7 +49,7 @@ Las revisiones de Enescu y colaboradores identifican la conductividad del suelo,
 \textcite{delietovollaro2014} midieron experimentalmente el campo térmico alrededor de cables en suelos no homogéneos y evidenciaron anomalías que un modelo uniforme no reproduce. Los trabajos de optimización del lecho de asiento \parencite[1--3]{oclon2015} y del relleno \parencite[1--4]{atoccsa2024} muestran que una región de alta conductividad mejora la disipación, aunque se apoyan en FEM y optimización externa. \textcite[1,6--9]{khumalo2025} aportan evidencia sobre humedad, resistividad, profundidad y temperatura del suelo, y \textcite[1,10,16]{kim2025} cuantifican la reducción de temperatura lograda con un relleno de mayor conductividad.
 
 
-Estos trabajos muestran que $k$ es una variable de diseño e incertidumbre, no una constante secundaria. Sin embargo, todos varían $k$ de forma global o por material completo: ninguno cuantifica sistemáticamente cómo la posición, la extensión y el patrón de una región heterogénea modifican el punto caliente. \textcite[1--3,12]{aldulaimi2024} combinaron FEM con una red neuronal para predecir la temperatura del cable en suelos de composición variable, pero su entrenamiento depende de pares etiquetados generados por FEM y su validez queda acotada al dominio de esos datos.
+Estos trabajos muestran que $k$ es una variable crítica de diseño e incertidumbre. Sin embargo, todos varían $k$ de forma global o por material completo: ninguno cuantifica sistemáticamente cómo la posición, la extensión y el patrón de una región heterogénea modifican el punto caliente. \textcite[1--3,12]{aldulaimi2024} combinaron FEM con una red neuronal para predecir la temperatura del cable en suelos de composición variable, pero su entrenamiento depende de pares etiquetados generados por FEM y su validez queda acotada al dominio de esos datos.
 
 
 \subsection{INTELIGENCIA ARTIFICIAL INFORMADA POR LA FÍSICA}
@@ -61,7 +61,7 @@ Estos trabajos muestran que $k$ es una variable de diseño e incertidumbre, no u
 En la conducción de calor, \textcite[1,3,17]{xing2023} resolvieron un problema anisótropo estacionario 3D, y \textcite[1,3,16]{pan2025} reconstruyeron un campo térmico 2D y sus condiciones de borde con datos limitados.\footnote{\textcite[17]{xing2023} reportan un error relativo de 0,23\,\pct{} en uno de sus ejemplos; \textcite[16]{pan2025}, un error absoluto inferior a \SI{1}{\celsius} en su dominio de validación.} Estos resultados prueban la viabilidad en problemas térmicos controlados, pero no en geometrías con interfaces de alto contraste y fuentes internas.
 
 
-En 2026 aparecen las primeras aplicaciones a cables de potencia: \textcite{he2026layeraware} modelan cables XLPE HVDC multicapa con acoplamiento electrotérmico, y \textcite{musoke2026gridforge} integran un gemelo digital PINN sobre los balances algebraicos de la IEC 60287. Ambos se concentran en la sección de un cable o en el balance normativo, no en el entorno heterogéneo de una zanja multicable. El desafío específico de este estudio es el contraste de conductividades entre el conductor de cobre y el aislamiento XLPE cuya relación es $k_{\mathrm{Cu}}/k_{\mathrm{XLPE}}\approx 1400$, y entre los suelos varía de cerca de \SI{0.2}{\watt\per\metre\per\kelvin} en terreno seco \parencite{ariasVelasquez2023} a \SI{2.1}{\watt\per\metre\per\kelvin} en un relleno de cemento conductivo \parencite{kim2025}. Estos contrastes producen gradientes abruptos en las interfaces, que una red continua única aproxima con dificultad.
+En 2026 aparecen las primeras aplicaciones a cables de potencia: \textcite{he2026layeraware} modelan cables XLPE HVDC multicapa con acoplamiento electrotérmico, y \textcite{musoke2026gridforge} integran un gemelo digital PINN sobre los balances algebraicos de la IEC 60287. Ambos se concentran en la sección de un cable o en el balance normativo, al margen del entorno heterogéneo de una zanja multicable. El desafío específico de este estudio es el contraste de conductividades entre el conductor de cobre y el aislamiento XLPE cuya relación es $k_{\mathrm{Cu}}/k_{\mathrm{XLPE}}\approx 1400$, y entre los suelos varía de cerca de \SI{0.2}{\watt\per\metre\per\kelvin} en terreno seco \parencite{ariasVelasquez2023} a \SI{2.1}{\watt\per\metre\per\kelvin} en un relleno de cemento conductivo \parencite{kim2025}. Estos contrastes producen gradientes abruptos en las interfaces, que una red continua única aproxima con dificultad.
 
 
 \subsection{ANTECEDENTES METODOLÓGICOS DSR}
@@ -73,7 +73,7 @@ En 2026 aparecen las primeras aplicaciones a cables de potencia: \textcite{he202
 \subsection{SÍNTESIS CRÍTICA Y DECISIONES DE DISEÑO}
 
 
-La Tabla~\ref{tab:antecedentes-comparativos} relaciona el límite de cada familia de métodos con una decisión verificable. Las normas y recomendaciones técnicas representan la práctica industrial y sirven como línea base, no como evidencia de investigación. Aunque la intersección entre PINN y cables de potencia ya tiene antecedentes, ninguno resuelve zanjas 2D multicable en suelos heterogéneos y estratificados con contrastes extremos, mediante física pura sin datos etiquetados ($w_d=0$) y con auditoría FEM sistemática.
+La Tabla~\ref{tab:antecedentes-comparativos} relaciona el límite de cada familia de métodos con una decisión verificable. Las normas y recomendaciones técnicas representan la práctica industrial y sirven como línea base de comparación. Aunque la intersección entre PINN y cables de potencia ya tiene antecedentes, ninguno resuelve zanjas 2D multicable en suelos heterogéneos y estratificados con contrastes extremos, mediante física pura sin datos etiquetados ($w_d=0$) y con auditoría FEM sistemática.
 
 
 \begingroup\footnotesize\setlength{\tabcolsep}{3pt}
@@ -163,7 +163,7 @@ En una sección bidimensional y en régimen estacionario, el calor generado por 
 \caption[Conducción estacionaria con conductividad variable]{Conducción estacionaria con conductividad variable. Fuente: Elaboración propia a partir de \textcite{carslaw1959conduction,kakac2018heatConduction,hahn2012heatConduction}.}
 \end{formula}
 
-La formulación transitoria añade el almacenamiento de energía. Aquí $\rho$ es la densidad y $c_p$ el calor específico. El modelo estacionario se obtiene al anular la derivada temporal y adoptar fuentes y condiciones de contorno independientes del tiempo. La formulación estacionaria coincide con la de la Fórmula~\ref{for:calor} de la metodología. La formulación transitoria se presenta para delimitar el alcance: el estudio se concentra en el régimen permanente, no en la ampacidad dinámica ni en la respuesta a ciclos de carga \parencites{iec60853}{enescu2021}{fariz2026}.
+La formulación transitoria añade el almacenamiento de energía. Aquí $\rho$ es la densidad y $c_p$ el calor específico. El modelo estacionario se obtiene al anular la derivada temporal y adoptar fuentes y condiciones de contorno independientes del tiempo. La formulación estacionaria coincide con la de la Fórmula~\ref{for:calor} de la metodología. La formulación transitoria se presenta para delimitar el alcance: el estudio se concentra en el régimen permanente, excluyendo la ampacidad dinámica y la respuesta a ciclos de carga \parencites{iec60853}{enescu2021}{fariz2026}.
 
 \begin{formula}[htbp]
 \centering
@@ -211,7 +211,7 @@ La Figura~\ref{fig:cadena-termica-metodologica} conecta el caso térmico con el 
 \label{fig:cadena-termica-metodologica}
 \end{figure}
 
-La Tabla~\ref{tab:base-teorica-uso} enlaza las magnitudes físicas con su uso metodológico. El campo térmico y sus indicadores aportan evidencia a los productos del estudio, pero no reemplazan esos productos.
+La Tabla~\ref{tab:base-teorica-uso} enlaza las magnitudes físicas con su uso metodológico. El campo térmico y sus indicadores aportan evidencia cuantitativa a los productos del estudio.
 
 \begin{table}[htbp]
 \centering
@@ -238,7 +238,7 @@ Interfaces térmicas & La temperatura y el flujo normal son continuos bajo conta
 \subsection{MÉTODOS DE CÁLCULO TÉRMICO Y REFERENCIAS}
 \label{subsec:metodos-calculo-termico}
 
-En los métodos de solución del problema térmico de cables que se detallan en la Tabla~\ref{tab:metodos-calculo-termico}, se distingue la línea base normativa, las soluciones conocidas, las referencias numéricas y el artefacto PINN. La norma IEC 60287 sirve de línea base en los casos compatibles con sus supuestos. El método de elementos finitos (FEM) aporta una referencia numérica independiente del campo térmico.
+En los métodos de solución del problema térmico de cables que se detallan en la Tabla~\ref{tab:metodos-calculo-termico}, se distingue la línea base normativa, las soluciones conocidas, las referencias numéricas y el artefacto PINN. La norma IEC~60287 sirve de línea base en los casos compatibles con sus supuestos, mientras que la norma IEC~60502-2 \parencite{iec6050222014} fija los límites térmicos admisibles del aislamiento polimérico (XLPE a \SI{90}{\celsius}). El método de elementos finitos (FEM) aporta una referencia numérica independiente del campo térmico.
 
 \begin{table}[htbp]
 \centering
@@ -374,7 +374,7 @@ r_f(x,y)=\nabla\cdot(k(x,y)\nabla\widehat{T}_{\theta}(x,y))+Q(x,y).
 \caption[Residuo físico de una PINN para conducción estacionaria]{Residuo físico de una PINN para conducción estacionaria. Fuente: Elaboración propia.}
 \end{formula}
 
-El campo térmico resultante permite obtener la temperatura máxima y, al aplicar el criterio de la Figura~\ref{fig:cadena-termica-metodologica}, estimar la ampacidad. El residuo de la ecuación es un término de la pérdida, no la pérdida completa, que puede tener otros componentes según la arquitectura; las restricciones de contorno e interfaz se penalizan o se imponen en la propia representación. La función de pérdida de la Fórmula~\ref{for:loss} reúne los términos aplicables a cada configuración. 
+El campo térmico resultante permite obtener la temperatura máxima y, al aplicar el criterio de la Figura~\ref{fig:cadena-termica-metodologica}, estimar la ampacidad. El residuo de la ecuación constituye un término de la función de pérdida junto con las condiciones de contorno e interfaz, que puede tener otros componentes según la arquitectura; las restricciones de contorno e interfaz se penalizan o se imponen en la propia representación. La función de pérdida de la Fórmula~\ref{for:loss} reúne los términos aplicables a cada configuración. 
 
 \begin{figure}[htbp]
 \centering
@@ -404,6 +404,14 @@ El campo térmico resultante permite obtener la temperatura máxima y, al aplica
 \caption[Esquema de una PINN para conducción de calor]{Esquema de una PINN para conducción de calor. Fuente: Elaboración propia a partir de \textcite{raissi2019,lawal2022,pan2025}.}
 \label{fig:esquema-pinn-calor}
 \end{figure}
+
+\subsection{OPTIMIZACIÓN HÍBRIDA, PONDERACIÓN ADAPTATIVA Y TRANSFERENCIA ENTRE ESCENARIOS}
+\label{subsec:opt-hibrida-transfer}
+El entrenamiento de redes PINN en dominios térmicos con múltiples conductores y discontinuidades de conductividad combina optimizadores de primer orden con refinamiento cuasi-Newton de segundo orden. En la primera fase se emplea \texttt{NAdam} \parencite{dozat2016nadam} con decaimiento coseno \parencite{loshchilov2017sgdr}, y en la segunda fase se conmuta a \texttt{L-BFGS} \parencite{liu1989lbfgs} en doble precisión (\texttt{float64}) o precondicionamiento por gradiente natural energético (\texttt{ENGD}) \parencite{mueller2023engd} sobre puntos de colocación fijos para alcanzar convergencia fina sin ruido estocástico.
+
+Para equilibrar automáticamente la magnitud de los residuos locales de la PDE frente a las condiciones de contorno e interfaz, las arquitecturas incorporan ponderación adaptativa basada en residuos (\texttt{RBA}) \parencite{anagnostopoulos2024rba} y pesos autoadaptativos (\texttt{SA}) \parencite{mcclenny2023sapinn}. En las fronteras donde las discontinuidades de material o las esquinas reducen la regularidad de las derivadas automáticas, el cálculo de flujos se estabiliza mediante diferenciación numérica basada en funciones de base radial (\texttt{RBF-FD}) \parencites{flyer2016rbffd}{bayona2017rbffd}.
+
+Cuando se evalúan familias paramétricas de escenarios, la transferencia de conocimiento entre configuraciones cercanas reduce el costo de entrenamiento mediante árboles de expansión mínima (\texttt{MST}) \parencite{kruskal1956mst}, destilación funcional de Sobolev \parencites{czarnecki2017}{son2021} y redes encadenadas que acoplan información física con anclas de referencia \parencite{willard2022integrating}.
 
 \subsection{TAXONOMÍA DE ARQUITECTURAS PINN}
 
@@ -606,7 +614,7 @@ Las definiciones siguientes precisan el sentido técnico u operacional de los t�
 
   \item[Extensión de heterogeneidad.] Tamaño o fracción del dominio afectado por una región con conductividad distinta a la base. Se representa mediante $f_h$ y se evalúa junto con contraste y proximidad \parencites[4--6]{enescu2021}[1,6--9]{khumalo2025}[1,10,16]{kim2025}.
 
-  \item[FEM.] Método de elementos finitos. Discretiza el dominio en elementos para aproximar el campo de temperatura en geometrías y materiales complejos. Funcionará como referencia numérica convergente del campo térmico, no como artefacto principal \parencites[4--6]{enescu2021}{patankar1980numerical}[3--4,93--99]{cigre2025}.
+  \item[FEM.] Método de elementos finitos. Discretiza el dominio en elementos para aproximar el campo de temperatura en geometrías y materiales complejos. Actúa como referencia numérica convergente del campo térmico para la verificación independiente de las arquitecturas PINN \parencites[4--6]{enescu2021}{patankar1980numerical}[3--4,93--99]{cigre2025}.
 
   \item[Función de pérdida.] Función objetivo minimizada durante el entrenamiento de la PINN. Combina los términos aplicables de ecuación, contorno e interfaz y, según la formulación, de balance energético, condición inicial o datos. Los términos se ponderan mediante coeficientes $\lambda_j$ \parencites[686--690]{raissi2019}[16]{pan2025}[1--2,17]{lawal2022}.
 
@@ -651,3 +659,5 @@ Las definiciones siguientes precisan el sentido técnico u operacional de los t�
   \item[Zona seca.] Región de suelo nativo o suelo de relleno con bajo contenido de humedad y mayor resistividad térmica que el material en condición húmeda. Puede aparecer por condiciones ambientales o calentamiento y reducir la disipación de calor del cable \parencites[4--6]{enescu2021}[1,6--9]{khumalo2025}[14851--14852]{fariz2026}.
 \end{description}
 \endgroup
+
+Con los fundamentos físicos, normativos y algorítmicos establecidos, el Capítulo~\ref{cap:propuesta} detalla el diseño del artefacto computacional, su implementación modular y los resultados experimentales de verificación, validación externa y optimización.

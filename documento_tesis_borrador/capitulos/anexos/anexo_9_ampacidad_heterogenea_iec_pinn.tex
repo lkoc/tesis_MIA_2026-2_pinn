@@ -1,18 +1,19 @@
 \clearpage
-\section{AMPACIDAD EN SUELOS HETEROGÉNEOS: CONTRASTE IEC~60287 VS. PINN INVERSA CONJUNTA}
+\section[AMPACIDAD HETEROGÉNEA: IEC~60287 VS. PINN]{AMPACIDAD EN SUELOS HETEROGÉNEOS: CONTRASTE IEC~60287 VS. PINN INVERSA CONJUNTA}
 \label{anx:ampacidad-heterogenea}
 
 \subsection{INTRODUCCIÓN Y BRECHA NORMATIVA}
 \label{subsec:anexo9-intro}
 
-La norma internacional IEC~60287 \parencite{iec60287} modela la disipación térmica externa mediante la fórmula de imágenes de Kennelly sobre un suelo homogéneo equivalente \parencites{neher1957}{anders2005}. Cuando aparecen zonas secas localizadas alrededor del conductor, estratos discretos o rellenos térmicamente mejorados, la conductividad media aritmética $k_{eq}$ oculta la resistencia térmica local del gradiente radial cercano al cable, produciendo sobreestimaciones críticas de ampacidad \parencites{cigre2025}{khumalo2025}{aras2005}. Este anexo consolida la metodología, los resultados pareados y el código reproducible del estudio de ampacidad heterogénea (\texttt{notebooks\_campaign/06\_*}, \texttt{notebooks/04\_*} y \texttt{04A\_*}).
+La norma internacional IEC~60287 \parencite{iec60287} modela la disipación térmica externa mediante la fórmula de imágenes de Kennelly sobre un suelo homogéneo equivalente \parencites{neher1957}{anders2005}. Cuando aparecen zonas secas localizadas alrededor del conductor, estratos discretos o rellenos térmicamente mejorados, la conductividad media aritmética $k_{eq}$ oculta la resistencia térmica local del gradiente radial cercano al cable, produciendo sobreestimaciones críticas de ampacidad \parencites{cigre2025}{khumalo2025}{aras2005}. Este anexo consolida la metodología, los resultados pareados en 11 escenarios heterogéneos y el caso multiconductor de \SI{33}{\kilo\volt} (\texttt{notebooks\_campaign/06\_*}, \texttt{notebooks/04\_*}, \texttt{04A\_*} y \texttt{06\_*}).
 
-\subsection{METODOLOGÍA DE COMPARACIÓN PAREADA Y SOLUCIONADORES DE AMPACIDAD}
+\subsection[COMPARACIÓN PAREADA Y SOLUCIONADORES]{METODOLOGÍA DE COMPARACIÓN PAREADA Y SOLUCIONADORES DE AMPACIDAD}
 \label{subsec:anexo9-metodologia}
 
-El diseño experimental pareado contrasta la representación 2D heterogénea (FEM~$P_2$ y PINN) frente a su equivalente homogéneo por área $k_{eq}$, la cota armónica $k_{\mathrm{harm}}$ y la norma \texttt{IEC 60287} \parencite{iec60287} bajo idéntica geometría, ley de resistencia $R(\bar{T}) = R_{20}[1+\alpha_{20}(\bar{T}-20)]$ y límite térmico $T_{\lim}=90{,}0\,^\circ\mathrm{C}$. Para determinar la ampacidad con PINN se evaluaron tres estrategias: (1) lazo externo Newton-FD (\texttt{solve\_with\_pinn}); (2) \textbf{modo inverso conjunto $(\theta,I)$} (\texttt{solve\_inverse\_pinn}), que optimiza simultáneamente los pesos $\theta$ de la red y la corriente $I$ en una sola corrida sin lazos externos tipo Picard \parencites{he2026layeraware}{musoke2026gridforge}; y (3) sustituto paramétrico 3D $T(x,y;I)$ (complementado en medios estratificados por \texttt{M1\_EXACT} con imágenes de \textcite{carslaw1959conduction}).
+El diseño experimental pareado contrasta la representación 2D heterogénea (FEM~$P_2$ y PINN) frente a su equivalente homogéneo por área $k_{eq}$, la cota armónica $k_{\mathrm{harm}}$, la norma \texttt{IEC 60287} \parencite{iec60287} y los factores de corrección de \texttt{IEC 60502-2} \parencite{iec6050222014} bajo idéntica geometría, ley de resistencia $R(\bar{T}) = R_{20}[1+\alpha_{20}(\bar{T}-20)]$ y límite térmico $T_{\lim}=90{,}0\,^\circ\mathrm{C}$. Para determinar la ampacidad con PINN se evaluaron tres estrategias: (1) lazo externo Newton-FD (\texttt{solve\_with\_pinn}); (2) \textbf{modo inverso conjunto $(\theta,I)$} (\texttt{solve\_inverse\_pinn}), que optimiza simultáneamente los pesos $\theta$ de la red y la corriente $I$ en una sola corrida sin lazos externos tipo Picard \parencites{he2026layeraware}{musoke2026gridforge}; y (3) sustituto paramétrico 3D $T(x,y;I)$ (complementado en medios estratificados por \texttt{M1\_EXACT} con imágenes de \textcite{carslaw1959conduction}), cuyo esquema de optimización simultánea se muestra en la Figura~\ref{fig:anexo9-esquema-inversa}.
 
-\begin{center}
+\begin{figure}[H]
+\centering
 \fitanexotikz{%
 \begin{tikzpicture}[
   blk/.style={draw=darkblue!70, rounded corners=3pt, fill=lightblue!30, align=center, minimum height=0.78cm, font=\footnotesize, inner sep=4pt},
@@ -25,29 +26,77 @@ El diseño experimental pareado contrasta la representación 2D heterogénea (FE
 \draw[arr] (in) -- (pinn); \draw[arr] (pinn) -- (loss); \draw[arr] (loss) -- (out);
 \end{tikzpicture}%
 }
-\end{center}
+\caption[Esquema de optimización conjunta de la PINN inversa]{Esquema de optimización simultánea de pesos y corriente $(\theta,I)$ en una sola corrida. Fuente: Elaboración propia.}
+\label{fig:anexo9-esquema-inversa}
+\end{figure}
 
-\subsection{RESULTADOS CONSOLIDADOS Y EJEMPLO EN PYTHON}
+\subsection[MAPAS DE ERROR, CURVAS Y ESTADÍSTICA]{MAPAS DE ERROR ESPACIAL, CURVAS DE OPERACIÓN Y CONTRASTE ESTADÍSTICO}
 \label{subsec:anexo9-resultados}
+
+Las Figuras~\ref{fig:anexo9-mapas-3x5} y~\ref{fig:anexo9-cortes-2x5} muestran la distribución espacial bidimensional y los perfiles verticales de temperatura $T(0,y)$ en cinco escenarios representativos de la familia XLPE. En \texttt{xlpe\_dry\_near} y \texttt{xlpe\_dry\_large}, el sesgo espacial de \texttt{IEC 60287} ($\Delta T$ de $-5{,}50\;\si{\kelvin}$ a $-6{,}13\;\si{\kelvin}$ en el núcleo del conductor) se concentra exactamente sobre el bolsillo seco próximo al cable, mientras que \texttt{PINN M0R} (promedio de 5 semillas) reproduce el perfil vertical de \texttt{FEM P2}.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.98\textwidth]{anexos/anexo5_xlpe_matriz_3x5_mapas.png}
+  \caption[Matriz 3×5 de campos térmicos y error espacial en familia XLPE]{Comparación espacial 2D en cinco escenarios XLPE: referencia \texttt{FEM P2} (fila superior), error $\Delta T = \mathrm{PINN\;M0R} - \mathrm{FEM}$ (fila media) y error $\Delta T = \mathrm{IEC\;60287} - \mathrm{FEM}$ (fila inferior). Fuente: Elaboración propia.}
+  \label{fig:anexo9-mapas-3x5}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.98\textwidth]{anexos/anexo5_xlpe_cortes_verticales_2x5.png}
+  \caption[Perfiles verticales de temperatura y error en cinco escenarios XLPE]{Perfiles verticales $T(0,y)$ (fila superior) y error $\Delta T(0,y)$ respecto de \texttt{FEM P2} (fila inferior) para \texttt{M0R}, \texttt{M1} e \texttt{IEC 60287}. Fuente: Elaboración propia.}
+  \label{fig:anexo9-cortes-2x5}
+\end{figure}
+
+La Figura~\ref{fig:anexo9-curvas-operacion} ilustra las curvas de operación acopladas $T_{\max}(I)$ hasta el límite térmico de $90\,^\circ\mathrm{C}$ en cuatro escenarios de contraste, evidenciando la divergencia progresiva de los métodos normativos frente a la solución 2D heterogénea. La Tabla~\ref{tab:anexo9-contraste-11casos} y la Figura~\ref{fig:anexo9-forest-wilcoxon} consolidan el contraste estadístico pareado sobre los 11 escenarios evaluados con 5 semillas independientes: \texttt{M0R} supera significativamente a \texttt{IEC 60287} ($k_{eq}$) en $9/11$ casos (ventaja media $+4{,}72\pct$) y a \texttt{IEC 60502-2} en $11/11$ casos (ventaja media $+5{,}53\pct$).
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.95\textwidth]{anexos/anexo5_curvas_operacion_2x2.png}
+  \caption[Curvas de operación acopladas Tmax(I) en cuatro escenarios XLPE]{Evolución de $T_{\max}(I)$ hasta $90\,^\circ\mathrm{C}$ para \texttt{FEM P2}, \texttt{M0R}, \texttt{M1}, \texttt{IEC 60287} ($k_{eq}$, $k_{\mathrm{harm}}$) e \texttt{IEC 60502-2}. Fuente: Elaboración propia.}
+  \label{fig:anexo9-curvas-operacion}
+\end{figure}
 
 \begin{table}[htbp]
 \centering
-\scriptsize\setlength{\tabcolsep}{4pt}
-\caption[Resumen de efectos térmicos pareados y precisión de ampacidad (OE3 y OE4)]{Efecto térmico de la heterogeneidad ($\Delta T_{\max}$), sobreestimación de \texttt{IEC 60287} ($k_{eq}$) y desempeño de los solucionadores PINN de ampacidad. Fuente: Elaboración propia.}
-\label{tab:anexo9-resumen}
-\begin{tabularx}{\textwidth}{L{4.2cm} L{3.2cm} L{6.4cm}}
+\scriptsize\setlength{\tabcolsep}{3.0pt}
+\caption[Contraste estadístico pareado de ampacidad en 11 escenarios (5 semillas)]{Ampacidad $I^*$ [\si{\ampere}] frente a \texttt{FEM P2}, \texttt{IEC 60287} ($k_{eq}$) e \texttt{IEC 60502-2} (FC), con ventaja porcentual de \texttt{M0R} e IC~95\pct{} ($t_4$ y Wilcoxon). Fuente: Elaboración propia.}
+\label{tab:anexo9-contraste-11casos}
+\begin{tabularx}{\textwidth}{L{2.8cm} r r r r r r L{2.8cm}}
 \toprule
-\textbf{Escenario / Método} & \textbf{Métrica principal} & \textbf{Hallazgo cuantitativo} \\
+\textbf{Caso} & \textbf{$I_{\mathrm{FEM}}^*$ [A]} & \textbf{M0R [A]} & \textbf{M1 [A]} & \textbf{IEC 60287} & \textbf{IEC 60502} & \textbf{Ventaja M0R} & \textbf{Veredicto ($p<0{,}05$)} \\
 \midrule
-\texttt{xlpe\_dry\_near} vs. \texttt{far} & $\Delta T_{\max} = +5{,}98\;\si{\kelvin}$ & Idéntico $k_{eq}\approx 0{,}963$; la proximidad al cable domina \\
-\texttt{xlpe\_dry\_large} / \texttt{backfill} & $+8{,}00\;\si{\kelvin}$ / $-3{,}34\;\si{\kelvin}$ & Efecto de extensión y relleno térmico sobre $T_{\max}$ \\
-\texttt{IEC 60287} ($k_{eq}$ por área) & $+12{,}77\pct$ a $+15{,}24\pct$ & Sobreestimación crítica de ampacidad en zonas secas \\
-\texttt{M1\_EXACT} (\texttt{xlpe\_discrete\_layers}) & Balance $0{,}006\pct$ & $\mathrm{NRMSE}=0{,}986\pct$, salto $0{,}0\;\si{\kelvin}$ en 5 interfaces \\
-PINN inversa conjunta $(\theta,I)$ & $478{,}87\;\si{\ampere}$ ($+1{,}57\pct$) & Supera al lazo Newton-FD ($+4{,}95\pct$) en 1 sola corrida \\
-PINN paramétrica 3D $T(x,y;I)$ & $479{,}43\;\si{\ampere}$ ($+1{,}69\pct$) & Consulta de ampacidad en \SI{11,09}{\milli\second} frente a FEM ($471{,}49\;\si{\ampere}$) \\
+\texttt{xlpe\_single} & 487,29 & 482,06$\pm$0,43 & 479,50$\pm$1,44 & 485,47 & 502,60 & $-0{,}70\pct$ & IEC mejor \\
+\texttt{xlpe\_dry\_near} & 418,31 & 422,90$\pm$7,63 & 418,93$\pm$4,23 & 480,03 & 496,77 & $+12{,}98\pct$ & \textbf{PINN mejor} \\
+\texttt{xlpe\_dry\_large} & 401,26 & 420,16$\pm$12,79 & 415,77$\pm$14,27 & 462,24 & 476,19 & $+10{,}49\pct$ & \textbf{PINN mejor} \\
+\texttt{xlpe\_dry\_far} & 486,77 & 487,34$\pm$5,37 & 482,12$\pm$7,81 & 482,77 & 499,73 & $+0{,}15\pct$ & Empate est. \\
+\texttt{xlpe\_backfill} & 544,21 & 550,11$\pm$16,69 & 521,10$\pm$16,23 & 495,71 & 514,24 & $+6{,}05\pct$ & \textbf{PINN mejor} \\
+\texttt{xlpe\_discrete\_layers} & 479,96 & 478,68$\pm$1,54 & 477,15$\pm$2,14 & 451,81 & 462,99 & $+5{,}53\pct$ & \textbf{PINN mejor} \\
+\texttt{aras\_single} & 1\,870,45 & 1\,869,67$\pm$0,60 & 1\,869,19$\pm$0,88 & 1\,848,17 & 1\,940,50 & $+1{,}15\pct$ & \textbf{PINN mejor} \\
+\texttt{aras\_flat} & 1\,510,60 & 1\,506,58$\pm$0,91 & 1\,506,10$\pm$2,10 & 1\,462,86 & 1\,489,98 & $+2{,}89\pct$ & \textbf{PINN mejor} \\
+\texttt{symmetric\_full} & 470,89 & 469,30$\pm$9,37 & 468,37$\pm$4,35 & 431,93 & 440,84 & $+6{,}68\pct$ & \textbf{PINN mejor} \\
+\texttt{kim\_sand} & 1\,404,50 & 1\,408,06$\pm$1,10 & 1\,406,82$\pm$0,65 & 1\,334,34 & 1\,504,16 & $+4{,}75\pct$ & \textbf{PINN mejor} \\
+\texttt{kim\_pac} & 1\,450,20 & 1\,501,22$\pm$10,82 & 1\,478,89$\pm$11,11 & 1\,370,75 & 1\,552,35 & $+1{,}96\pct$ & \textbf{PINN mejor} \\
 \bottomrule
 \end{tabularx}
 \end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.96\textwidth]{anexos/anexo5_forest_ventaja_estadistica.png}
+  \caption[Forest plot de ventaja estadística PINN vs. IEC 60287 e IEC 60502-2]{Ventaja porcentual de precisión ($|\mathrm{Err}_{\mathrm{IEC}}| - |\mathrm{Err}_{\mathrm{PINN}}|$) con intervalos de confianza al $95\pct$ sobre 5 semillas en los 11 escenarios. Fuente: Elaboración propia.}
+  \label{fig:anexo9-forest-wilcoxon}
+\end{figure}
+
+Complementariamente, en el arreglo multiconductor de 6 cables en doble trifolio de \SI{33}{\kilo\volt} (\texttt{doble\_trifolio\_al150\_33kv}, 27 regiones, Al $150\;\si{\milli\metre}^2$; Figura~\ref{fig:anexo9-doble-trifolio}), \texttt{FEM P2 L3} determina $I^*=291{,}10\;\si{\ampere}$. El modo inverso conjunto $(\theta,I)$ converge a $294{,}50\;\si{\ampere}$ ($+1{,}17\pct$) con \texttt{M0R} en $110$ pasos L-BFGS y a $295{,}09\;\si{\ampere}$ ($+1{,}37\pct$) con \texttt{M1} en $60$ pasos, mientras la PINN paramétrica 3D $T(x,y;I)$ obtiene $294{,}27\;\si{\ampere}$ ($+1{,}09\pct$); en contraste, \texttt{IEC 60287} ($k_{eq}$) subestima a $250{,}87\;\si{\ampere}$ ($-13{,}82\pct$) e \texttt{IEC 60502-2} a $254{,}33\;\si{\ampere}$ ($-12{,}63\pct$).
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.98\textwidth]{anexos/anexo5_doble_trifolio_33kv_inversa.png}
+  \caption[Trayectoria inversa y ampacidad en doble trifolio de 33 kV (27 regiones)]{Convergencia de $I^*$ y $T_{\max}\to 90\,^\circ\mathrm{C}$ del modo inverso conjunto $(\theta,I)$ y comparación de ampacidad en \texttt{doble\_trifolio\_al150\_33kv}. Fuente: Elaboración propia.}
+  \label{fig:anexo9-doble-trifolio}
+\end{figure}
 
 \begin{lstlisting}[style=pinnpython,caption={Cálculo directo de ampacidad mediante PINN inversa conjunta en pinn\_thermal}]
 from pinn_thermal.core.ampacity import solve_inverse_pinn
@@ -59,7 +108,7 @@ res_inv = solve_inverse_pinn(
 print(f"I_max inversa = {res_inv['I_max']:.2f} A | T_max = {res_inv['T_max']:.2f} C")
 \end{lstlisting}
 
-\subsection{DISCUSIÓN E IMPLICANCIAS PARA EL DISEÑO DE ZANJAS}
+\subsection[DISCUSIÓN E IMPLICANCIAS DE DISEÑO]{DISCUSIÓN E IMPLICANCIAS PARA EL DISEÑO DE ZANJAS}
 \label{subsec:anexo9-discusion}
 
 Los resultados demuestran que sustituir un entorno heterogéneo por $k_{eq}$ aritmético subestima el riesgo térmico cuando el secado del suelo ocurre en la vecindad del conductor. En consecuencia, los diseños con bolsillos secos o rellenos locales deben auditarse mediante modelado 2D heterogéneo o cotas armónicas conservadoras, habilitando la determinación directa de ampacidad en una sola optimización mediante el modo inverso conjunto $(\theta,I)$.

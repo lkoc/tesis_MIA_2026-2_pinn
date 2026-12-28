@@ -244,7 +244,7 @@ Los cuatro casos difieren en tensión, sección, disposición y método, por lo 
 La dificultad metodológica, por tanto, consiste en elegir una representación adecuada del entorno. El modelo homogéneo sustituye la distribución espacial por una conductividad única o promedio, $k_{eq}$ \parencite[3--4]{cigre2025}; es útil como referencia, pero oculta zonas locales de baja disipación cercanas al conductor, donde se forma el punto caliente. Los métodos FEM representan la geometría y las propiedades espaciales, pero requieren construir, mallar y verificar cada escenario \parencites[93--99]{cigre2025}[1--3]{aldulaimi2024}, lo que encarece la exploración sistemática de muchas configuraciones heterogéneas.
 
 
-La Figura~\ref{fig:brecha} ordena la cadena que conecta la presión del crecimiento de la demanda y de la generación sobre la red con el riesgo de tomar decisiones de diseño inseguras o no óptimas. La incertidumbre no proviene solo del terreno \parencite[4--6]{enescu2021}, sino también de cómo se lo representa en el cálculo. Por ello, el estudio separa el efecto físico de la heterogeneidad, que se evalúa mediante escenarios controlados, del error numérico del artefacto, que se evalúa mediante referencias analíticas, manufacturadas, FEM y casos publicados \parencite[93--99]{cigre2025}.
+La Figura~\ref{fig:brecha} ordena la cadena que conecta la presión del crecimiento de la demanda y de la generación sobre la red con el riesgo de tomar decisiones de diseño inseguras o no óptimas. La incertidumbre proviene tanto del terreno \parencite[4--6]{enescu2021} como de su representación en el cálculo. Por ello, el estudio separa el efecto físico de la heterogeneidad, que se evalúa mediante escenarios controlados, del error numérico del artefacto, que se evalúa mediante referencias analíticas, manufacturadas, FEM y casos publicados \parencite[93--99]{cigre2025}.
 
 
 Si el modelo subestima la temperatura, admite una corriente excesiva y acelera el envejecimiento del aislamiento \parencite[1--2,9]{khumalo2025}. Si la sobreestima, restringe capacidad disponible y favorece el sobredimensionamiento \parencite[4--6]{enescu2021}.
@@ -296,7 +296,7 @@ El problema subyacente es un vacío de conocimiento: no se ha establecido de for
 El problema técnico consiste en diseñar y evaluar una formulación computacional integrada, reproducible y verificada que represente explícitamente $\kx$, aproxime $T(x,y)$ y cuantifique su efecto sobre $\Tmax$ e $\Imax$. La formulación parte del enfoque PINN \parencite[686--690]{raissi2019} y de la línea base normativa \parencites{iec60287}{iec60853}, y debe documentar exactitud, consistencia física y robustez mediante referencias analíticas, soluciones manufacturadas, soluciones FEM y casos publicados \parencite[3--4,93--99]{cigre2025}.
 
 
-El objeto de estudio es el arreglo de cables--entorno térmico en instalaciones subterráneas: un objeto físico formado por los cables multicapa y su disposición, el lecho de asiento, el suelo de relleno y el suelo nativo \parencites[3--6]{enescu2021}{ieee442}[1,10]{kim2025}. La unidad de análisis es una sección transversal 2D de este objeto, con cables XLPE, suelo nativo, suelo de relleno y, cuando corresponde, relleno con propiedades térmicas mejoradas, en una disposición plana o en trébol. El artefacto PINN 2D es el producto tecnológico diseñado para representarlo computacionalmente y no se confunde con el objeto físico de estudio.
+El objeto de estudio es el arreglo de cables--entorno térmico en instalaciones subterráneas: un objeto físico formado por los cables multicapa y su disposición, el lecho de asiento, el suelo de relleno y el suelo nativo \parencites[3--6]{enescu2021}{ieee442}[1,10]{kim2025}. La unidad de análisis es una sección transversal 2D de este objeto, con cables XLPE, suelo nativo, suelo de relleno y, cuando corresponde, relleno con propiedades térmicas mejoradas, en una disposición plana o en trébol. El artefacto PINN 2D es el producto tecnológico diseñado para representarlo computacionalmente, distinto del objeto físico de estudio.
 
 \subsection{UBICACIÓN DEL PROYECTO}
 
@@ -349,14 +349,14 @@ En el arreglo de cables--entorno térmico, la heterogeneidad espacial del suelo 
 \subsection{PROBLEMAS ESPECÍFICOS}
 
 
-Los problemas específicos descomponen la brecha general en cuatro necesidades encadenadas (Figura~\ref{fig:articulacion-problemas-especificos}). La sistematización de la evidencia y los principios de diseño no constituyen un problema adicional; corresponden a la evaluación y comunicación de DSR descritas en el Sección~\ref{sec:metodologia}.
+Los problemas específicos descomponen la brecha general en cuatro necesidades encadenadas (Figura~\ref{fig:articulacion-problemas-especificos}). La sistematización de la evidencia y los principios de diseño Las etapas de diseño, validación empírica y comunicación DSR se describen en la Sección~\ref{sec:metodologia}.
 
 
 \begin{enumerate}[label=PE\arabic*.]
 \item La representación física del artefacto no está formalizada en entradas, requisitos y criterios de calidad que ordenen el cable multicapa, las interfaces, las fuentes, los contornos y $\kx$.
 \item No se dispone de un paquete reproducible de soluciones analíticas y manufacturadas, referencias FEM convergentes y casos publicados para verificar el artefacto en el dominio delimitado.
 \item No se ha cuantificado de forma trazable cómo el contraste, el patrón, la extensión y la proximidad de las heterogeneidades modifican $T(x,y)$, $\Tmax$ y la localización del punto caliente.
-\item No se han identificado las condiciones que producen discrepancia relevante de ampacidad entre una representación 2D heterogénea verificada y una homogénea equivalente.
+\item No se han cuantificado las condiciones que producen discrepancia relevante de ampacidad entre una representación 2D heterogénea verificada y una homogénea equivalente, ni el desempeño de su generalización paramétrica frente a solucionadores FEM en validación externa y optimización tecnoeconómica masiva.
 \end{enumerate}
 
 
@@ -399,7 +399,7 @@ Los problemas específicos descomponen la brecha general en cuatro necesidades e
 \subsection{OBJETIVO GENERAL}
 
 
-Diseñar y evaluar un artefacto computacional basado en una red neuronal informada por física (PINN) que represente el arreglo de cables--entorno térmico, estime el campo de temperatura $T(x,y)$, la temeperatura máxima $\Tmax$ y la ampacidad $\Imax$, que cuantifique el efecto de la heterogeneidad térmica espacial y documente su exactitud, su consistencia física y su robustez. La reproducibilidad se sustenta en un repositorio público con el código fuente, los datos empleados y sus fuentes, de modo que cada resultado pueda reconstruirse.
+Diseñar y evaluar un artefacto computacional basado en una red neuronal informada por física (PINN) que represente el arreglo de cables--entorno térmico, estime el campo de temperatura $T(x,y)$, la temperatura máxima $\Tmax$ y la ampacidad $\Imax$, cuantifique el efecto de la heterogeneidad térmica espacial, valide su generalización paramétrica externa y su desempeño en optimización tecnoeconómica masiva, y documente su exactitud, su consistencia física y su robustez. La reproducibilidad se sustenta en un repositorio público con el código fuente, los datos empleados y sus fuentes, de modo que cada resultado pueda reconstruirse.
 
 
 \subsection{OBJETIVOS ESPECÍFICOS}
@@ -419,9 +419,9 @@ Los objetivos específicos siguen una secuencia de construcción y evaluación: 
 
 \textbf{Indicador:} requisito mínimo de aceptación $E_T<\SI{0.25}{\kelvin}$, NRMSE menor que 1,5\,\pct{} y desequilibrio $\leq 1{,}0\,\pct{}$ por semilla, asegurando detectabilidad frente a $\delta_T=\SI{1}{\kelvin}$.
 
-\item Usar el expediente de evidencia térmica y un catálogo de representaciones pareadas para elaborar un expediente comparativo de ampacidad entre la representación 2D heterogénea y las representaciones homogéneas, e identificar las condiciones que generan mayor discrepancia.
+\item Usar el expediente de evidencia térmica y un catálogo de representaciones pareadas para elaborar un expediente comparativo de ampacidad entre la representación 2D heterogénea y las representaciones homogéneas, validar la generalización paramétrica de campo completo sobre configuraciones externas de \SI{231}{\kilo\volt} y evaluar su eficiencia en optimización tecnoeconómica CAPEX+OPEX a \num{25} años frente a solucionadores FEM.
 
-\textbf{Indicador:} error relativo de $I_{\max}$ menor que 1\,\pct{} por semilla, $\Delta I$ y efecto mínimo de 2\,\pct{}.
+\textbf{Indicador:} error relativo de $I_{\max}$ menor que 1\,\pct{} por semilla, $\Delta I$, efecto mínimo de 2\,\pct{}, coeficiente $R^2$ sobre el conjunto externo y aceleración computacional ($\times$) en optimización.
 \end{enumerate}
 
 
@@ -483,10 +483,7 @@ $\delta_T=\SI{1}{\kelvin}$, con un error numérico
 $E_T<\SI{0.25}{\kelvin}$; se admiten resultados sin efecto relevante o inconclusos.
 
 
-\item El promedio aritmético por área de la región 2D de zanja con una
-zona localizada de baja $k$, como comparador principal (Sección~\ref{subsec:homogenizacion}), sobreestima $I_{\max}$ respecto del
-comparador heterogéneo. El estudio compara la discrepancia
-mediante el umbral $\delta_I=2\,\pct{}$. 
+\item El promedio aritmético por área de la región 2D de zanja con una zona localizada de baja $k$, como comparador principal (Sección~\ref{subsec:homogenizacion}), sobreestima $I_{\max}$ respecto del comparador heterogéneo por encima del umbral $\delta_I=2\,\pct{}$; asimismo, una PINN paramétrica entrenada con anclas dispersas generaliza en campo completo sobre configuraciones externas con menor latencia de inferencia que el cálculo FEM repetitivo en optimización tecnoeconómica. 
 \end{enumerate}
 
 
@@ -751,7 +748,7 @@ El artefacto propuesto es una biblioteca Python orientada a objetos basada en Py
 \subsubsection{MODELO FÍSICO}
 
 
-En régimen estacionario, la Fórmula~\ref{for:calor} expresa el balance de energía usado para construir el prototipo. En ella, $Q$ representa las pérdidas eleçtricos volumétricas, que son no nulas solo dentro de los conductores y que en el contexto de este análisis son fuentes de calor, y $\kx$ representa la variación la conductividad térmica del material dentro dominio de análsis.
+En régimen estacionario, la Fórmula~\ref{for:calor} expresa el balance de energía usado para construir el prototipo. En ella, $Q$ representa las pérdidas eléctricas volumétricas, que son activas únicamente dentro de los conductores como fuentes de calor, y $\kx$ representa la variación de la conductividad térmica del material dentro del dominio de análisis.
 
 
 \begin{formula}[!htbp]
@@ -851,7 +848,7 @@ El Procedimiento~\ref{proc:ampacidad-acoplada} resuelve esa condición. Primero 
 \label{subsec:protocolo-pinn}
 
 
-La Tabla~\ref{tab:protocolo-corto} fija los elementos reproducibles del piloto. El piloto compara, bajo el mismo contrato de residuo fuerte, arquitecturas fieles a los artículos fundacionales (M0, M1, M2 base, CUSP, DCSNN y FBPINN base), variantes afinadas al dominio (M0R y extensiones log-radiales) y las propuestas de arquitecturas físico-híbridas mejoradas (\textbf{CUSPR/CUSP\_EXACT} y \textbf{M1\_EXACT}), sobre casos manufacturados y cables de alto contraste. Se conservan las tres semillas de desarrollo y el mismo presupuesto por candidato. El estado de cada candidata se selecciona por controles físicos, no por el error frente al método FEM.
+La Tabla~\ref{tab:protocolo-corto} fija los elementos reproducibles del piloto. El piloto compara, bajo el mismo contrato de residuo fuerte, arquitecturas fieles a los artículos fundacionales (M0, M1, M2 base, CUSP, DCSNN y FBPINN base), variantes afinadas al dominio (M0R y extensiones log-radiales) y las propuestas de arquitecturas físico-híbridas mejoradas (\textbf{CUSPR/CUSP\_EXACT} y \textbf{M1\_EXACT}), sobre casos manufacturados y cables de alto contraste. Se conservan las tres semillas de desarrollo y el mismo presupuesto por candidato. El estado de cada candidata se selecciona exclusivamente mediante controles físicos independientes de la referencia FEM.
 
 
 \begingroup\footnotesize\setlength{\tabcolsep}{3pt}
@@ -879,7 +876,7 @@ Congelamiento & Arquitectura, pesos, escalas, muestreo y presupuestos antes de F
 \endgroup
 
 
-El Procedimiento~\ref{proc:entrenamiento-seleccion-pinn} detalla la secuencia de entrenamiento puro y selección física sistemática, sin fuga de datos FEM, aplicada a las arquitecturas candidatas: M0/M0R \parencite{raissi2019}, M1 \parencites{jagtap2020cpinn}{jagtap2020xpinn}, M2 \parencite{gladstone2022fopinn}, CUSP/CUSPR \parencite{tseng2023cusp}, DCSNN \parencite{hu2022dcsnn}, FBPINN \parencite{moseley2023fbpinn} y las variantes de contorno exacto M1\_EXACT/CUSP\_EXACT \parencite{sukumar2022exact}. Si ninguna cumple los controles físicos, se rediseña y repite el piloto antes de confirmar.
+El Procedimiento~\ref{proc:entrenamiento-seleccion-pinn} detalla la secuencia de entrenamiento puro y selección física sistemática, sin fuga de datos FEM, aplicada a las arquitecturas candidatas: M0/M0R \parencite{raissi2019}, M1 \parencites{jagtap2020cpinn}{jagtap2020xpinn}, M2 \parencite{gladstone2022fopinn}, CUSP/CUSPR \parencite{tseng2023cusp}, DCSNN \parencite{hu2022dcsnn}, FBPINN \parencite{moseley2023fbpinn} y las variantes de contorno exacto M1\_EXACT/CUSP\_EXACT \parencite{sukumar2022exact}. Antes de la campaña multi-etapa, un protocolo secuencial de sensibilidad de siete pasos (arquitectura, densidad de puntos de colocación, ponderación RBA/SA, esquema adaptativo de muestreo, tasa de aprendizaje con coseno, gradiente de frontera y refinamiento L-BFGS) fija los hiperparámetros base sobre casos de calibración. Si ninguna candidata cumple los controles físicos, se rediseña y repite el piloto antes de confirmar.
 
 
 \begin{procedure}[!htbp]
@@ -900,10 +897,10 @@ El Procedimiento~\ref{proc:entrenamiento-seleccion-pinn} detalla la secuencia de
 \subsubsection{POBLACIÓN, MUESTRA Y CASOS}
 
 
-La población es el conjunto de configuraciones 2D de cables y entornos heterogéneos dentro del dominio definido. La muestra es intencional y determinista, integrada por los 29 casos de verificación, los 24 escenarios pareados descritos a continuación y el conjunto externo de 420 configuraciones públicadas por CYMCAP de cables de \SI{231}{\kilo\volt} \parencite{araujo2026cymcap}.
+La población es el conjunto de configuraciones 2D de cables y entornos heterogéneos dentro del dominio definido. La muestra es intencional y determinista, integrada por los 29 casos de verificación, los 24 escenarios pareados descritos a continuación y el conjunto externo de 420 configuraciones publicadas por CYMCAP de cables de \SI{231}{\kilo\volt} \parencite{araujo2026cymcap}.
 
 
-La Tabla~\ref{tab:catalogo-corto} resume las seis familias del catálogo de 29 casos auditados en la Etapa 0 (cuya trazabilidad bibliográfica completa figura en el \ref{sec:anexo-catalogo-29}). Los casos analíticos y manufacturados verifican el solucionador con problemas de solución simple; los casos de cables y casos tomadas de la literatura especializada comprueban su comportamiento en geometrías reales de mayor complejidad. Los escenarios de heterogeneidad se construyen sobre dos disposiciones trifásicas de cables XLPE: C0, en una disposición plana, adaptada de \textcite{aras2005}, y C1, en trébol, con los mismos materiales, pérdidas y contornos. La Tabla~\ref{tab:diseno-heterogeneidades-corto} fija sus niveles: se varía un parámetro a la vez desde un caso base, lo que da 12 controles y escenarios por disposición, 24 en total, cada uno con su comparador homogéneo por área y cinco semillas de confirmación.
+La Tabla~\ref{tab:catalogo-corto} resume las seis familias del catálogo de 29 casos auditados en la Etapa 0 (cuya trazabilidad bibliográfica completa figura en el \ref{sec:anexo-catalogo-29}). Los casos analíticos y manufacturados verifican el solucionador con problemas de solución simple; los casos de cables y configuraciones tomadas de la literatura especializada comprueban su comportamiento en geometrías reales de mayor complejidad. Los escenarios de heterogeneidad se construyen sobre dos disposiciones trifásicas de cables XLPE: C0, en una disposición plana, adaptada de \textcite{aras2005}, y C1, en trébol, con los mismos materiales, pérdidas y contornos. La Tabla~\ref{tab:diseno-heterogeneidades-corto} fija sus niveles: se varía un parámetro a la vez desde un caso base, lo que da 12 controles y escenarios por disposición, 24 en total, cada uno con su comparador homogéneo por área y cinco semillas de confirmación.
 
 \begingroup\footnotesize\setlength{\tabcolsep}{3pt}
 \begin{longtable}{L{3.3cm}C{1.0cm}L{\dimexpr\linewidth-8.3cm-8\tabcolsep\relax}L{4.0cm}}
@@ -998,7 +995,7 @@ La evidencia proviene de la revisión documental, de las soluciones analíticas 
 
 \subsection{TÉCNICAS DE ANÁLISIS Y MÉTRICAS}
 
-La Fórmula~\ref{for:metricas-evaluacion} define el conjunto básico de métricas. $E_T$ y NRMSE miden el error numérico de la red PINN frente a la referencia; $\Delta I$, el efecto físico de la heterogeneidad sobre la ampacidad; y $\varepsilon_E$, el desequilibrio entre la potencia generada y la que sale del dominio a través de las fronteras. El error numérico $E_T$ de la red PINN no se confunde con el efecto físico $\Delta T_{\max}=T_{\max}^{het}-T_{\max}^{hom}$ de la comparación con el caso pareado con heterogeneidad simplificada (caso homogéneo).
+La Fórmula~\ref{for:metricas-evaluacion} define el conjunto básico de métricas. $E_T$ y NRMSE miden el error numérico de la red PINN frente a la referencia; $\Delta I$, el efecto físico de la heterogeneidad sobre la ampacidad; y $\varepsilon_E$, el desequilibrio entre la potencia generada y la que sale del dominio a través de las fronteras. El error numérico $E_T$ de la red PINN y el efecto físico $\Delta T_{\max}=T_{\max}^{het}-T_{\max}^{hom}$ se reportan por separado de la comparación con el caso pareado con heterogeneidad simplificada (caso homogéneo).
 
 
 
@@ -1017,7 +1014,29 @@ E_T&=|T_{\max}^{PINN}-T_{\max}^{ref}|,&\qquad
 \end{formula}
 
 
-Los pesos $a_i$ representan el área de cuadratura y suman uno. $P_{gen}=\int_\Omega Q\,\mathrm{d}A$ es la potencia generada y $P_{sal}$, el flujo que sale por las fronteras del dominio. Un valor negativo de $\Delta I$ indica reducción de ampacidad. La exactitud de ampacidad de F4 se mide aparte, como error relativo de $I_{\max}^{PINN}$ frente a $I_{\max}^{FEM}$. También se reportan MAE, error máximo, residuos y margen térmico $T_{\lim}-T_{\max}$. Para la selección estadística y multicriterio de arquitecturas paramétricas sobre el conjunto de validación externa, se aplican la prueba no paramétrica de Friedman \parencite{friedman1937ranks}, contrastes pareados post-hoc de Wilcoxon \parencite{wilcoxon1945individual} con corrección secuencial de Holm \parencite{holm1979simple}, intervalos de confianza Bootstrap al $95\,\pct{}$ \parencite{efron1993bootstrap} y el índice TOPSIS \parencite{hwang1981madm} con sensibilidad Monte Carlo Dirichlet.
+Los pesos $a_i$ representan el área de cuadratura y suman uno. $P_{gen}=\int_\Omega Q\,\mathrm{d}A$ es la potencia generada y $P_{sal}$, el flujo que sale por las fronteras del dominio. Un valor negativo de $\Delta I$ indica reducción de ampacidad. La exactitud de ampacidad de F4 se mide aparte, como error relativo de $I_{\max}^{PINN}$ frente a $I_{\max}^{FEM}$. También se reportan MAE, error máximo, residuos y margen térmico $T_{\lim}-T_{\max}$.
+
+Para ordenar las arquitecturas candidatas sin sesgo hacia un único criterio, el protocolo de selección calcula el puntaje por corrida $\mathrm{Score}_{\mathrm{run}}$ y el puntaje agregado por arquitectura $\mathrm{Score}_{\mathrm{total}}$ sobre $N_p$ escenarios físicos y $N_m$ escenarios manufacturados (Fórmula~\ref{for:score-ranking}):
+
+\begin{formula}[!htbp]
+\centering
+\begin{equation}
+\label{for:score-ranking}
+\begin{aligned}
+\mathrm{Score}_{\mathrm{run}} &= 0{,}35\,\mathrm{err}_{T} + 0{,}25\,\mathrm{NRMSE} + 0{,}25\,\varepsilon_E + 0{,}15\,\left(\frac{t_{\mathrm{fit}}}{t_{\mathrm{ref}}}\right),\\
+\mathrm{Score}_{\mathrm{total}} &= \frac{3\sum_{p=1}^{N_p}\mathrm{Score}_{\mathrm{run},p} + \sum_{m=1}^{N_m}\mathrm{Score}_{\mathrm{run},m}}{3 N_p + N_m}, \qquad
+S_{\mathrm{acum}} = \sum_{\text{etapas}} \mathrm{Score}_{\mathrm{total}}.
+\end{aligned}
+\end{equation}
+\caption[Puntaje multicriterio de selección]{Puntaje compuesto por corrida, puntaje ponderado por arquitectura (peso $3\times$ en casos físicos) y puntaje acumulado entre etapas. Fuente: Elaboración propia.}
+\end{formula}
+
+Para la selección estadística y multicriterio de arquitecturas paramétricas sobre el conjunto de validación externa, se aplican la prueba no paramétrica de Friedman \parencite{friedman1937ranks}, contrastes pareados post-hoc de Wilcoxon \parencite{wilcoxon1945individual} con corrección secuencial de Holm \parencite{holm1979simple}, intervalos de confianza Bootstrap al $95\,\pct{}$ \parencite{efron1993bootstrap} y el índice TOPSIS \parencite{hwang1981madm} con sensibilidad Monte Carlo Dirichlet.
+
+
+\subsubsection{PROTOCOLO DE VALIDACIÓN PARAMÉTRICA EXTERNA Y OPTIMIZACIÓN CAPEX+OPEX}
+\label{subsubsec:protocolo-validacion-opt}
+La generalización paramétrica se evalúa sobre \num{420} configuraciones externas de cables de \SI{231}{\kilo\volt} publicadas en la documentación de CYMCAP (partición estricta de entrenamiento y validación externa sin fuga de datos). Se comparan cuatro estrategias paramétricas en un espacio de nueve dimensiones ($\text{V1}$ PurePDE frío, $\text{V2}$ PurePDE con transferencia Sobolev, $\text{V3}$ en dos etapas y $\text{V4}$ híbrido con \num{80} anclas FEM) y se contrastan mediante el flujo estadístico Friedman--Wilcoxon--Holm--TOPSIS. El modelo ganador ($\text{V4}$) actúa como motor térmico en una optimización tecnoeconómica a \num{25} años del valor presente neto $\mathrm{CAPEX}+\mathrm{OPEX}$ (pérdidas Joule), ejecutada con algoritmos clásicos (SLSQP y Nelder--Mead) y evolutivos (algoritmo genético GA y evolución diferencial DE) para dimensionamiento de relleno térmico, selección de calibre (\SIrange{600}{1400}{\milli\metre\squared} en simple y doble terna, disposición plana y trifoliada) y carga óptima, contrastando la latencia total frente al costo equivalente de un solucionador FEM.
 
 
 \subsection{VERIFICACIÓN Y CRITERIOS DSR}
@@ -1027,7 +1046,7 @@ Los pesos $a_i$ representan el área de cuadratura y suman uno. $P_{gen}=\int_\O
 \label{subsec:independencia-malla-fem}
 
 
-Las referencias FEM se resuelven en el ecosistema abierto FEniCSx: mallado no estructurado conforme con Gmsh \parencite{geuzaine2009gmsh} ajustado a interfaces y conductores (al menos ocho elementos por diámetro de conductor y dos en la capa más delgada), formulación débil en UFL \parencite{alnas2014ufl}, espacios de Lagrange continuos de segundo orden $P_2$ mediante Basix \parencite{scroggs2022basix} sobre DOLFINx \parencite{baratta2023dolfinx}, y factorización LU directa multifrontal con MUMPS \parencite{amestoy2001mumps} para eliminar el error de convergencia iterativa. La ley de pérdidas, el acoplamiento y los contornos son idénticos a los de la PINN, es decir usan el mismo input que define cada caso que es un archivo "json", pero no se comparten entrenamientos ni campos.
+Las referencias FEM se resuelven en el ecosistema abierto FEniCSx: mallado no estructurado conforme con Gmsh \parencite{geuzaine2009gmsh} ajustado a interfaces y conductores (al menos ocho elementos por diámetro de conductor y dos en la capa más delgada), formulación débil en UFL \parencite{alnas2014ufl}, espacios de Lagrange continuos de segundo orden $P_2$ mediante Basix \parencite{scroggs2022basix} sobre DOLFINx \parencite{baratta2023dolfinx}, y factorización LU directa multifrontal con MUMPS \parencite{amestoy2001mumps} para eliminar el error de convergencia iterativa. La ley de pérdidas, el acoplamiento y los contornos son idénticos a los de la PINN, es decir usan el mismo archivo JSON de entrada que define cada caso, manteniendo entrenamientos y campos completamente independientes.
 
 
 Cada caso se somete a refinamiento geométrico progresivo $L_1 \to L_6$ con razón nominal $r_{\mathrm{nom}}=h_k/h_{k+1}=1{,}65>1{,}3$ ($\approx 2{,}72\times$ grados de libertad por nivel en 2D, acotado en $2\times 10^6$ DOFs), siguiendo las prácticas de \textcite{roache1994gci}, \textcite{celik2008gci} y \textcite{asme2009vv20}. La referencia debe ser al menos cuatro veces ($4\times$) más precisa que la meta estricta aplicada a las redes PINN (\texttt{STRICT}: $E_T<\SI{0.05}{\kelvin}$, $\mathrm{NRMSE}<0{,}25\,\pct{}$). Por ello, las puertas de malla se fijan en $|\Delta T_{\max}|_{\mathrm{par}}<\SI{0.0125}{\kelvin}$, $\mathrm{NRMSE}_{\mathrm{par}}<0{,}0625\,\pct{}$ y $\varepsilon_E<0{,}5\,\pct{}$, además de un cambio relativo $<0{,}1\,\pct{}$ en ampacidad; en la temperatura y el NRMSE, estas puertas son ocho veces ($8\times$) más estrictas que F2 (\texttt{RELAXED}). Aquí $|\Delta T_{\max}|_{\mathrm{par}}$ denota la diferencia entre dos mallas consecutivas, no el efecto físico de la heterogeneidad.
@@ -1170,7 +1189,7 @@ En VD4 hay ausencia de discrepancia relevante si $J_I\subseteq[-2\,\pct,2\,\pct]
 Las seis etapas de intervención del Procedimiento~\ref{proc:dsr-corto} (especificación, diseño y prototipo, verificación piloto, evaluación térmica, comparación de ampacidad y síntesis DSR) avanzan mediante productos verificables y puertas de decisión explícitas; el paso entre etapas depende del cumplimiento verificable de cada puerta de decisión. La Etapa 0 de auditoría FEM forma parte de la verificación piloto (A3).
 
 
-Algunas mejoras transversales compatibles con el residuo fuerte ya operan en el entrenador común, sin aumentar el catálogo de 18 arquitecturas: mapeos conformes de zanja y fronteras DtN, cuadratura ponderada por área con atenuación $d_{\mathrm{esquina}}^\beta$, precondicionamiento ENGD/Multigrid de dos niveles y precisión mixta \texttt{float32} $\to$ \texttt{float64}. En cambio, las alternativas estructurales inspiradas en FEM (formulación variacional débil $H^1$, condensación analítica de capas delgadas y refinamiento adaptativo con capacidad local) se documentarán en la síntesis DSR como opciones futuras, junto con ablaciones opcionales mediante inicializadores híbridos discretos, desactivados por defecto en la campaña principal.
+Algunas mejoras transversales compatibles con el residuo fuerte ya operan en el entrenador común, sin aumentar el catálogo de 18 arquitecturas: mapeos conformes de zanja y fronteras DtN, cuadratura ponderada por área con atenuación $d_{\mathrm{esquina}}^\beta$, precondicionamiento ENGD/Multigrid de dos niveles y precisión mixta \texttt{float32} $\to$ \texttt{float64}. En cambio, las alternativas estructurales inspiradas en FEM (formulación variacional débil $H^1$, condensación analítica de capas delgadas y refinamiento adaptativo con capacidad local) se documentan en la síntesis DSR como líneas de trabajo futuro, junto con ablaciones opcionales mediante inicializadores híbridos discretos, desactivados por defecto en la campaña principal.
 
 
 \subsection{ASPECTOS ÉTICOS, INTEGRIDAD CIENTÍFICA Y REPRODUCIBILIDAD}
@@ -1178,3 +1197,5 @@ Algunas mejoras transversales compatibles con el residuo fuerte ya operan en el 
 
 
 El estudio es de riesgo mínimo y naturaleza puramente computacional: no involucra sujetos humanos, muestras biológicas ni datos personales sensibles comprendidos en la Ley N.° 29733. La investigación se rige por el Código de Ética del Investigador de la UNI (R.R. 1200-2016) y las disposiciones de originalidad y control antiplagio (R.R. 1829-2018). El uso de herramientas de inteligencia artificial generativa como asistencia de código o redacción se restringe a tareas instrumentales bajo diseño, verificación numérica independiente y responsabilidad íntegra de los tesistas. El repositorio abierto (\url{https://github.com/lkoc/tesis_MIA_2026-2_pinn}) emplea bibliotecas con licencias permisivas (PyTorch BSD, FEniCSx LGPL, Gmsh GPL) y publica únicamente scripts, configuraciones JSON y parámetros derivados, sin redistribuir texto protegido de normas IEC o CIGRÉ.
+
+Con el problema, las hipótesis y el protocolo metodológico establecidos, el Capítulo~\ref{cap:marco-teorico} presenta los fundamentos físicos, normativos y algorítmicos que sustentan el artefacto desarrollado.

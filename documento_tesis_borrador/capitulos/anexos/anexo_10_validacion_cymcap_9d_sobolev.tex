@@ -1,35 +1,113 @@
 \clearpage
-\section{VALIDACIÓN EXTERNA CYMCAP (231~kV) Y ABLACIÓN PARAMÉTRICA 9D CON DESTILACIÓN DE SOBOLEV}
+\section[VALIDACIÓN CYMCAP (231~kV) Y ABLACIÓN 9D]{VALIDACIÓN EXTERNA CYMCAP (231~kV) Y ABLACIÓN PARAMÉTRICA 9D CON DESTILACIÓN DE SOBOLEV}
 \label{anx:cymcap-9d-sobolev}
 
-\subsection{INTRODUCCIÓN Y CONJUNTO DE DATOS EXTERNO}
+\subsection[GEOMETRÍA E INDEPENDENCIA DE MALLA]{INTRODUCCIÓN, GEOMETRÍA MULTIESCALA E INDEPENDENCIA DE MALLA}
 \label{subsec:anexo10-intro}
 
-Para validar la capacidad de generalización de \texttt{PINN\_V4} fuera de los casos internos del catálogo, se evaluó el conjunto público de 420 configuraciones de cables subterráneos de \SI{231}{\kilo\volt} publicado por \textcite{araujo2026cymcap} (generado originalmente con CYMCAP), dividido en $374$ casos de entrenamiento y $46$ casos no vistos de validación (\texttt{cymcap\_231kv\_pinn\_m0r\_vs\_fem.ipynb} y \texttt{ablation\_cold9d\_vs\_warm\_vs\_noiec.ipynb}).
+Para validar la capacidad de generalización de \texttt{PINN\_V4} fuera de los casos internos del catálogo, se evaluó el conjunto público de 420 configuraciones de cables subterráneos de \SI{231}{\kilo\volt} (Cu \SI{1600}{\milli\metre\squared}) publicado por \textcite{araujo2026cymcap}, dividido en $374$ casos de entrenamiento y $46$ casos no vistos de validación (\texttt{cymcap\_231kv\_pinn\_m0r\_vs\_fem.ipynb} y \texttt{ablation\_cold9d\_vs\_warm\_vs\_noiec.ipynb}). La Figura~\ref{fig:anexo10-geometria-231kv} muestra el acercamiento multiescala del dominio $32\times 16\;\si{\metre}$, el banco de concreto/relleno térmico ($k_{\mathrm{duct,eq}}=0{,}5305\;\mathrm{W/(m\cdot K)}$, $T_{\mathrm{int}}=0{,}6769\;\mathrm{K\cdot m/W}$) y los tres conductores.
 
-\subsection{METODOLOGÍA: DESTILACIÓN DE SOBOLEV, ABLACIÓN 9D Y SELECCIÓN ESTADÍSTICA}
-\label{subsec:anexo10-metodologia}
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.98\textwidth]{anexos/anexo6_cymcap_geometria_zoom_1x3.png}
+  \caption[Geometría multiescala 1×3 del caso CYMCAP 231 kV]{Acercamiento geométrico en tres escalas: dominio completo $32\times 16\;\si{\metre}$, banco de concreto/relleno y terna de conductores $\text{Cu }1600\;\si{\milli\metre}^2$. Fuente: Elaboración propia.}
+  \label{fig:anexo10-geometria-231kv}
+\end{figure}
 
-Sobre el tronco regional \texttt{base\_M0R} ($48\times 3\;\tanh$), se construyó el sustituto \texttt{ParametricDirectPINN} ($24\times 2\;\tanh$ por región) parametrizado en 9 dimensiones ($2\mathrm{D}$ espaciales + $7\mathrm{D}$ físicas $\boldsymbol{\xi}$ muestreadas por hipercubo latino, \cite{mckay1979lhs}). Se compararon cuatro variantes de ablación: \textbf{V1} (arranque en frío 9D puro PDE), \textbf{V2} (arranque en caliente mediante destilación funcional de Sobolev $\mathcal{L}_T + 0{,}1\,\mathcal{L}_{\nabla T}$ puro PDE, \cite{hinton2015,czarnecki2017,son2021}), \textbf{V3} (dos etapas desde cero) y \textbf{V4} (\texttt{V4\_Warm9D\_Hybrid\_NoIEC}: destilación de Sobolev + $80$ anclas FEM dispersas por \textit{farthest-point} y LHS, $0$ fórmulas IEC, \cite{willard2022integrating}). La selección del ganador se sustentó en la prueba de \textcite{friedman1937ranks}, comparaciones pareadas \textcite{wilcoxon1945individual}--\textcite{holm1979simple}, intervalos \textit{bootstrap} \parencite{efron1993bootstrap} y ordenamiento multicriterio TOPSIS \parencite{hwang1981madm} con $10\,000$ pesos de Dirichlet.
-
-\subsection{RESULTADOS DETALLADOS Y EJEMPLO EN PYTHON}
-\label{subsec:anexo10-resultados}
+Antes de generar las 420 referencias reales y las 80 anclas de entrenamiento, se ejecutó un estudio de independencia de malla FEM~$P_2$ entre los niveles \texttt{L1} y \texttt{L5} (Tabla~\ref{tab:anexo10-malla-richardson} y Figura~\ref{fig:anexo10-malla-fem-231kv}). La extrapolación de Richardson arroja un orden observado $p_{\mathrm{obs}}=2{,}81$ y $T_{\max,\infty}=79{,}2166\,^\circ\mathrm{C}$, confirmando que el nivel \texttt{L3} ($316\,083$ DOFs, \SI{10,50}{\second/caso}) presenta un error de discretización de apenas $0{,}0088\;\si{\kelvin}$ ($\approx 0{,}006\pct$ en $I^*$).
 
 \begin{table}[htbp]
 \centering
 \scriptsize\setlength{\tabcolsep}{4pt}
-\caption[Comparativa de ablación 9D y modelos paramétricos sobre 420 casos CYMCAP 231~kV]{Métricas en validación ($46$ casos no vistos), total ($420$ casos), índice TOPSIS $C^*$ y tiempo de entrenamiento/inferencia. Fuente: Elaboración propia.}
-\label{tab:anexo10-ablacion}
-\begin{tabularx}{\textwidth}{L{4.2cm} r r r r L{4.2cm}}
+\caption[Independencia de malla FEM P2 (L1--L5) en el caso base de 231 kV]{Convergencia de malla FEM~$P_2$ y extrapolación de Richardson ($p_{\mathrm{obs}}=2{,}81$, $T_{\max,\infty}=79{,}2166\,^\circ\mathrm{C}$). Fuente: Elaboración propia.}
+\label{tab:anexo10-malla-richardson}
+\begin{tabularx}{\textwidth}{c r r r r r r}
 \toprule
-\textbf{Variante / Modelo} & \textbf{$\mathrm{MAPE}_{\mathrm{val}}$} & \textbf{$R^2_{\mathrm{val}}$} & \textbf{$R^2_{420}$} & \textbf{TOPSIS $C^*$} & \textbf{Observación clave} \\
+\textbf{Nivel} & \textbf{Celdas} & \textbf{DOFs} & \textbf{$T_{\max}$ [$^\circ$C]} & \textbf{Balance [\pct{}]} & \textbf{NRMSE par [\pct{}]} & \textbf{Tiempo [s]} \\
 \midrule
-\texttt{V1\_Cold9D\_PurePDE} & $11{,}74\pct$ & 0,279 & -0,076 & 0,227 & Sobre-ajuste L-BFGS en 6 geometrías \\
-\texttt{V2\_Warm9D\_PurePDE} & $8{,}68\pct$ & 0,575 & 0,417 & 0,393 & Sobolev mejora sobre V1 sin datos FEM \\
-\texttt{V3\_2Etapas\_DesdeCero} & $10{,}12\pct$ & 0,362 & 0,300 & 0,269 & Doble etapa sin anclas FEM \\
-\textbf{\texttt{V4\_Warm9D\_Hybrid\_NoIEC}} & \textbf{$0{,}95\pct$} & \textbf{0,9936} & \textbf{0,9926} & \textbf{0,7668} & \textbf{420 campos en \SI{86,5}{\milli\second}; Friedman $p=3{,}62\times 10^{-14}$} \\
-\texttt{Param6D-NoIEC} (escalar) & $1{,}35\pct$ & — & 0,9788 & — & Inferencia de 420 casos en \SI{3,5}{\milli\second} \\
-\texttt{M0R-MST} (transferencia) & $5{,}29\pct$ & — & 0,9330 & — & Transferencia secuencial por fronteras MST \\
+\texttt{L1} & 22\,310 & 44\,725 & 78,9753 & 0,1123 & — & 3,02 \\
+\texttt{L2} & 58\,914 & 118\,001 & 79,1310 & 0,0483 & 0,2263 & 4,92 \\
+\textbf{\texttt{L3} (retenido)} & \textbf{157\,900} & \textbf{316\,083} & \textbf{79,1867} & \textbf{0,0174} & \textbf{0,0810} & \textbf{10,50} \\
+\texttt{L4} & 425\,234 & 850\,929 & 79,2077 & 0,0064 & 0,0306 & 30,53 \\
+\texttt{L5} & 885\,181 & 1\,771\,122 & 79,2140 & 0,0023 & 0,0091 & 75,17 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.92\textwidth]{anexos/anexo6_cymcap_independencia_malla_fem.png}
+  \caption[Convergencia log-log FEM P2 (L1--L5) en 231 kV]{Convergencia de \texttt{NRMSE}, $|\Delta T_{\max}|$, balance energético y costo computacional frente al número de grados de libertad (DOFs). Fuente: Elaboración propia.}
+  \label{fig:anexo10-malla-fem-231kv}
+\end{figure}
+
+\subsection[METODOLOGÍA MST, SOBOLEV Y ABLACIÓN 9D]{METODOLOGÍA: TRANSFERENCIA MST, DESTILACIÓN DE SOBOLEV Y ABLACIÓN 9D}
+\label{subsec:anexo10-metodologia}
+
+Para acelerar el reentrenamiento caso a caso de \texttt{M0R} sobre las 420 configuraciones, se construyó un Árbol de Expansión Mínima (\texttt{MST}; \cite{kruskal1956mst}) en el espacio normalizado de parámetros partiendo de \texttt{base\_M0R} (Figura~\ref{fig:anexo10-mst-420}), logrando una aceleración de $1{,}52\times$ frente al arranque en frío con $\mathrm{MAPE}_{\mathrm{val}}=3{,}12\pct$.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.96\textwidth]{anexos/anexo6_cymcap_mst_420_pca.png}
+  \caption[Árbol de Expansión Mínima (MST) y paridad de M0R-MST en 420 casos]{Topología del árbol \texttt{MST} en PCA 2D, paridad $45^\circ$ (\texttt{Train 374} vs. \texttt{Val 46}), error relativo y tiempo medio por caso. Fuente: Elaboración propia.}
+  \label{fig:anexo10-mst-420}
+\end{figure}
+
+Sobre el mismo tronco regional \texttt{base\_M0R} ($48\times 3\;\tanh$), se construyó el sustituto \texttt{ParametricDirectPINN} ($24\times 2\;\tanh$ por región) parametrizado en 9 dimensiones ($2\mathrm{D}$ espaciales + $7\mathrm{D}$ físicas $\boldsymbol{\xi}$ muestreadas por hipercubo latino, \cite{mckay1979lhs}). Se compararon cuatro variantes de ablación: \textbf{V1} (arranque en frío 9D puro PDE), \textbf{V2} (arranque en caliente mediante destilación funcional de Sobolev $\mathcal{L}_T + 0{,}1\,\mathcal{L}_{\nabla T}$ puro PDE, \cite{hinton2015,czarnecki2017,son2021}), \textbf{V3} (dos etapas desde cero) y \textbf{V4} (\texttt{V4\_Warm9D\_Hybrid\_NoIEC}: destilación de Sobolev + $80$ anclas FEM dispersas por \textit{farthest-point} y LHS, $0$ fórmulas IEC, \cite{willard2022integrating}).
+
+\subsection[RESULTADOS, SENSIBILIDADES Y ESTADÍSTICA]{RESULTADOS POR PARTICIÓN, SENSIBILIDADES 1D E INFERENCIA ESTADÍSTICA}
+\label{subsec:anexo10-resultados}
+
+La Tabla~\ref{tab:anexo10-particion-train-val} y la Figura~\ref{fig:anexo10-paridad-6modos} desglosan el desempeño separado entre entrenamiento ($374$) y validación externa no vista ($46$) para los modos paramétricos, \texttt{M0R-MST}, \texttt{IEC 60287} y \texttt{CYMCAP}. La Figura~\ref{fig:anexo10-sensibilidad-1d} confirma que los sustitutos híbridos sin fórmulas IEC (\texttt{Param6D-NoIEC} y \texttt{Param6D-IEC}) reproducen con fidelidad las tendencias físicas *ceteris paribus* de \texttt{FEM P2 L3} frente a las seis variables del banco de ductos.
+
+\begin{table}[htbp]
+\centering
+\scriptsize\setlength{\tabcolsep}{3.5pt}
+\caption[Desempeño por partición (Train 374 vs. Val 46) frente a FEM P2 L3]{Métricas separadas en entrenamiento ($374$) y validación externa ($46$) sobre los 420 casos de \SI{231}{\kilo\volt}. Fuente: Elaboración propia.}
+\label{tab:anexo10-particion-train-val}
+\begin{tabularx}{\textwidth}{L{4.4cm} r r r r r r}
+\toprule
+\textbf{Modelo vs. FEM P2 L3} & \textbf{$\mathrm{MAPE}_{\mathrm{tr}}$} & \textbf{$R^2_{\mathrm{tr}}$} & \textbf{$\mathrm{MAPE}_{\mathrm{val}}$} & \textbf{$R^2_{\mathrm{val}}$} & \textbf{$\mathrm{MAE}_{\mathrm{val}}$ [A]} & \textbf{Inf. 420 [ms]} \\
+\midrule
+\texttt{Param9D-PurePDE} (\texttt{V2 Warm}, 0 FEM) & 9,10\,\pct & 0,3887 & 8,68\,\pct & 0,5750 & 95,08 & 15,1 \\
+\textbf{\texttt{Param6D-NoIEC} (80 FEM, 0 IEC)} & \textbf{0,81\,\pct} & \textbf{0,9915} & \textbf{0,88\,\pct} & \textbf{0,9922} & \textbf{10,72} & \textbf{3,1} \\
+\texttt{Param6D-IEC} (80 FEM + IEC) & 1,03\,\pct & 0,9855 & 1,26\,\pct & 0,9844 & 14,62 & 3,0 \\
+\texttt{M0R-MST} (PINN pura, 420 casos) & 2,81\,\pct & 0,9299 & 3,12\,\pct & 0,9397 & 32,13 & — \\
+\texttt{IEC 60287} ($\mathrm{LF}=0{,}85$) & 3,66\,\pct & 0,7756 & 3,58\,\pct & 0,8686 & 41,68 & 1,0 \\
+\texttt{CYMCAP} (referencia externa) & 0,73\,\pct & 0,9944 & 0,89\,\pct & 0,9942 & 8,74 & — \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.98\textwidth]{anexos/anexo6_cymcap_paridad_6modos.png}
+  \caption[Paridad 45° consolidada 2×3 y error relativo frente a FEM P2 L3]{Comparación de paridad y densidad de error relativo para los tres modos paramétricos, \texttt{CYMCAP} e \texttt{IEC 60287}. Fuente: Elaboración propia.}
+  \label{fig:anexo10-paridad-6modos}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.96\textwidth]{anexos/anexo6_cymcap_sensibilidad_1d.png}
+  \caption[Sensibilidades físicas 1D ceteris paribus frente a FEM P2 L3]{Respuesta de $I^*$ frente a variaciones individuales de $\rho_{\mathrm{soil}}$, $\rho_{\mathrm{bf}}$, $\rho_{\mathrm{conc}}$, espaciamiento $S$, profundidad $Y_c$ y ancho $w_b$. Fuente: Elaboración propia.}
+  \label{fig:anexo10-sensibilidad-1d}
+\end{figure}
+
+En la ablación 9D de campo completo, la Tabla~\ref{tab:anexo10-wilcoxon-bootstrap} reporta los intervalos de confianza *bootstrap* al $95\pct$ \parencite{efron1993bootstrap} y los contrastes pareados post-hoc de \textcite{wilcoxon1945individual}--\textcite{holm1979simple} tras la prueba global de \textcite{friedman1937ranks} ($\chi^2=65{,}66$, $p=3{,}62\times 10^{-14}$), confirmando la superioridad estadísticamente significativa de \texttt{V4\_Warm9D\_Hybrid\_NoIEC}.
+
+\begin{table}[htbp]
+\centering
+\scriptsize\setlength{\tabcolsep}{3.5pt}
+\caption[Intervalos bootstrap (95\%) y contrastes Wilcoxon--Holm en validación (n=46)]{Incertidumbre *bootstrap* en validación externa y significancia pareada respecto de \texttt{V4\_Warm9D\_Hybrid\_NoIEC}. Fuente: Elaboración propia.}
+\label{tab:anexo10-wilcoxon-bootstrap}
+\begin{tabularx}{\textwidth}{L{3.8cm} c c r r r}
+\toprule
+\textbf{Variante 9D} & \textbf{IC 95\pct{} $\mathrm{MAPE}_{\mathrm{val}}$} & \textbf{IC 95\pct{} $R^2_{\mathrm{val}}$} & \textbf{$W$ Wilcoxon} & \textbf{$p_{\mathrm{Holm}}$ vs. V4} & \textbf{$\Delta\mathrm{Med}|\mathrm{err}|$ [A]} \\
+\midrule
+\texttt{V1\_Cold9D\_PurePDE} & $[9{,}79;\; 13{,}71]\pct$ & $[-0{,}2673;\; 0{,}5431]$ & 3,0 & $4{,}26\times 10^{-13}$ & 121,00 \\
+\texttt{V2\_Warm9D\_PurePDE} & $[6{,}96;\; 10{,}42]\pct$ & $[0{,}2279;\; 0{,}7292]$ & 29,0 & $4{,}94\times 10^{-11}$ & 92,76 \\
+\texttt{V3\_TwoStage\_FromScratch} & $[8{,}41;\; 11{,}94]\pct$ & $[-0{,}1498;\; 0{,}5936]$ & 7,0 & $1{,}08\times 10^{-12}$ & 107,96 \\
+\textbf{\texttt{V4\_Warm9D\_Hybrid\_NoIEC}} & \textbf{$[0{,}75;\; 1{,}16]\pct$} & \textbf{$[0{,}9877;\; 0{,}9962]$} & \textbf{---} & \textbf{Referencia} & \textbf{0,00} \\
 \bottomrule
 \end{tabularx}
 \end{table}
@@ -42,7 +120,7 @@ trainer = ParametricPINNTrainer(cfg, ckpt_dir="ablation_9d_ckpts/V4_Warm9D_Hybri
 hist = trainer.train_or_resume(model_v4, objs_32, objs_64, anchor_fn=anchor_loss_80fem)
 \end{lstlisting}
 
-\subsection{DISCUSIÓN DE LÍMITES DE ESCALA PURA 9D Y CONCLUSIONES}
+\subsection[LÍMITES DE ESCALA PURA 9D Y CONCLUSIONES]{DISCUSIÓN DE LÍMITES DE ESCALA PURA 9D Y CONCLUSIONES}
 \label{subsec:anexo10-discusion}
 
 La ablación confirma que las variantes 9D puramente diferenciales (\texttt{V1}--\texttt{V3}, $w_d=0$) sufren rigidez espectral en 15 subdominios con fronteras móviles \parencites{sun2020surrogate}{wang2021gradient}{krishnapriyan2021failure}. La combinación de destilación funcional de Sobolev desde \texttt{base\_M0R} con $80$ anclas FEM dispersas (\texttt{V4\_Warm9D\_Hybrid\_NoIEC}) supera dicha barrera sin depender de fórmulas analíticas de Kennelly, alcanzando precisión sub-$1\pct$ y habilitando la optimización masiva del \ref{anx:opt-capex-opex}.

@@ -1,10 +1,10 @@
 \clearpage
-\section{LIBRERÍA \texttt{pinn\_thermal}: ARQUITECTURA, CONTRATO JSON Y PROTOCOLO REPRODUCIBLE}
+\section[LIBRERÍA \texttt{pinn\_thermal} Y CONTRATO JSON]{LIBRERÍA \texttt{pinn\_thermal}: ARQUITECTURA, CONTRATO JSON Y PROTOCOLO REPRODUCIBLE}
 \label{sec:anexo-libreria}
 
 El artefacto computacional de esta tesis se materializa en el paquete Python modular \texttt{pinn\_thermal} (\texttt{src/pinn\_thermal/}, disponible en \url{https://github.com/lkoc/tesis_MIA_2026-2_pinn}), diseñado bajo principios de programación orientada a objetos con separación estricta entre la definición matemática del dominio, los modelos neuronales PINN, el motor externo de referencia FEM~$P_2$, los comparadores normativos IEC y las capas de visualización e interfaz.
 
-\subsection{ARQUITECTURA POR CAPAS Y FLUJO DE EJECUCIÓN}
+\subsection[ARQUITECTURA POR CAPAS Y FLUJO]{ARQUITECTURA POR CAPAS Y FLUJO DE EJECUCIÓN}
 \label{subsec:anexo-lib-capas}
 
 La Figura~\ref{fig:anexo5-arquitectura-capas} presenta la arquitectura modular por capas de \texttt{pinn\_thermal}. La \textbf{Capa~1A} (geometría, campos y contratos JSON) permanece $100\,\pct{}$ libre de dependencias de \texttt{PyTorch}, garantizando que las redes PINN, el subproceso \texttt{FEniCSx}/\texttt{Gmsh} \parencites{baratta2023dolfinx}{geuzaine2009gmsh} y los módulos normativos \texttt{IEC 60287}/\texttt{IEC 60502-2} \parencites{iec60287}{iec6050222014} consulten exactamente las mismas funciones $k(x,y)$, $Q(x,y)$ y reglas de contorno.
@@ -84,7 +84,7 @@ El ciclo completo de ejecución ---desde la validación del archivo JSON hasta e
 \label{fig:anexo5-uml-secuencia}
 \end{figure}
 
-\subsection{CLASES PRINCIPALES, RELACIONES, ENTRADAS Y SALIDAS}
+\subsection[CLASES PRINCIPALES, ENTRADAS Y SALIDAS]{CLASES PRINCIPALES, RELACIONES, ENTRADAS Y SALIDAS}
 \label{subsec:anexo-lib-clases}
 
 La Figura~\ref{fig:anexo5-uml-clases} muestra el diagrama UML de clases principales de \texttt{pinn\_thermal} y sus relaciones de composición, herencia y dependencia, mientras que la Tabla~\ref{tab:anexo-lib-clases} detalla sus módulos reales, entradas (\textit{inputs}) y salidas (\textit{outputs}).
@@ -202,7 +202,7 @@ summary = ParallelRunner(max_workers=3).run(tasks)
 \end{lstlisting}
 
 
-\subsection{CONTRATO DECLARATIVO JSON (\texttt{pinn-v4-problem-1})}
+\subsection[CONTRATO JSON (\texttt{pinn-v4-problem-1})]{CONTRATO DECLARATIVO JSON (\texttt{pinn-v4-problem-1})}
 \label{sec:anexo-json-problema}
 
 Todo escenario térmico 2D en \texttt{pinn\_thermal} se define mediante un único archivo JSON declarativo validado por \texttt{ProblemValidator.validate()} (\texttt{core/schema.py}), que comprueba la unicidad de \texttt{priority}, la positividad de $k(x,y)>0$ y la cobertura del $100\,\pct{}$ del dominio sobre una rejilla de $201\times 201$ puntos. La Tabla~\ref{tab:anexo-json-schema} resume las claves del esquema.
@@ -234,7 +234,32 @@ prob = load_problem("problem.json")  # Ejecuta ProblemValidator.validate()
 art = solve_pinn(prob, architecture="M0R", config=TrainConfig(adam_steps=800, lbfgs_steps=150, lbfgs_dtype="float64"))
 \end{lstlisting}
 
-\subsection{PROTOCOLO REPRODUCIBLE, PRUEBAS Y CONFIGURACIONES ÓPTIMAS}
+\subsection[PROTOCOLO REPRODUCIBLE Y PRUEBAS]{PROTOCOLO REPRODUCIBLE, PRUEBAS Y CONFIGURACIONES ÓPTIMAS}
 \label{sec:anexo-protocolo}
 
 El paquete \texttt{src/pinn\_thermal/} incluye $180$ pruebas automatizadas en $14$ módulos (\texttt{pytest}, incluyendo \texttt{test\_iec60287.py} y \texttt{test\_training\_and\_audit.py}) y tres juegos de cuadernos reproducibles: (1) \textbf{Campaña experimental} (\texttt{notebooks\_campaign/00\_--06\_}); (2) \textbf{Tutoriales y casos curados} (\texttt{notebooks/01\_--06\_}); y (3) \textbf{Validación externa CYMCAP \SI{231}{\kilo\volt} y optimización} (\texttt{notebooks\_CYME/Dataset\_Ampacity\_Prediction\_Underground\_Cable\_CYMCAP/}) sobre los 420 casos de \textcite{araujo2026cymcap}. Para garantizar una convergencia estable, se emplea \texttt{device="cpu"}, \texttt{dtype="float32"} en la exploración con \texttt{NAdam} y decaimiento cosenoidal \parencites{dozat2016nadam}{loshchilov2017sgdr}, \texttt{lbfgs\_dtype="float64"} en el pulido L-BFGS Strong Wolfe, \texttt{focus\_surfaces=False}, \texttt{ENGD} amortiguado \parencite{mueller2023engd}, y \texttt{ParametricPINNTrainer} (\texttt{core/parametric\_trainer.py}) con destilación de Sobolev \parencites{czarnecki2017}{son2021} y guardado atómico \texttt{model\_post\_adam.pt}.
+
+La Figura~\ref{fig:anexo5-colocacion-multiescala} ilustra las cuatro políticas de muestreo de puntos de colocación sobre las isolíneas de conductividad del caso multiconductor estratificado \texttt{kim\_layered}, mientras que la Tabla~\ref{tab:anexo5-paralelismo-intracaso} resume los registros cronometrados de aceleración intra-caso en tres niveles sin pérdida de paridad numérica ($<10^{-10}$ en \texttt{float64}).
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.92\textwidth]{benchmarks/kim_layered_collocation.png}
+  \caption[Políticas de colocación multiescala en kim\_layered]{Distribución de puntos de colocación (fijo geométrico, renovación aleatoria, residuo adaptativo y gradiente adaptativo) sobre las isolíneas de conductividad de \texttt{kim\_layered}. Fuente: Elaboración propia.}
+  \label{fig:anexo5-colocacion-multiescala}
+\end{figure}
+
+\begin{table}[htbp]
+\centering
+\scriptsize\setlength{\tabcolsep}{4pt}
+\caption[Aceleración intra-caso en tres niveles de pinn\_thermal]{Registros cronometrados de tiempo de entrenamiento y paridad numérica frente a la referencia OpenMP de 7 hilos. Fuente: Elaboración propia a partir de \texttt{docs/estrategia\_paralelizacion.md}.}
+\label{tab:anexo5-paralelismo-intracaso}
+\begin{tabularx}{\textwidth}{L{4.0cm} L{2.4cm} r r r r}
+\toprule
+\textbf{Caso y modelo} & \textbf{Presupuesto} & \textbf{Ref. 7 hilos} & \textbf{1 hilo + Nivel 2} & \textbf{3 Niveles AUTO} & \textbf{Aceleración} \\
+\midrule
+\texttt{kim\_2024\_thermal\_original} (55 reg., \texttt{M1}) & 15 Adam + 3 L-BFGS & 36,94 s & 16,75 s & \textbf{10,57 s} & \textbf{3,50$\times$} (4,46$\times$ L-BFGS) \\
+\texttt{aras\_flat} (13 reg., \texttt{FBPINN}) & 20 Adam + 3 L-BFGS & 15,00 s & 13,17 s & \textbf{7,82 s} & \textbf{1,92$\times$} \\
+\texttt{cable\_disk} (2 reg., \texttt{CUSPR}) & 20 Adam + 3 L-BFGS & 2,56 s & 2,39 s & \textbf{1,54 s} & \textbf{1,67$\times$} \\
+\bottomrule
+\end{tabularx}
+\end{table}
