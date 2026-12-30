@@ -44,8 +44,9 @@ Este repositorio integra el desarrollo completo del proyecto de tesis de la **Un
    - **Caso único / intra-caso (`USE_PARALLEL = False` o `PINNTrainer.train`)**: combina **Nivel 1** (calibración `torch.set_num_threads(1)` en CPU + `ThreadPoolExecutor` en Adam, L-BFGS `closure()` y remuestreo focalizado), **Nivel 2** (`_surf_slices` preordenado y evaluación por lotes `torch.bmm` en `FBPINN`/`M1`/`M2` preservando `state_dict` — activo también en `ParallelRunner`) y **Nivel 3** (flujos duales `torch.cuda.Stream` y `torch.compile` selectivo sobre `_bmm_mlp_core`), junto con `DivergenceGuard` (`patience=3`, cadencia adaptativa `50` en CPU / `None` en GPU) y transición condicional **Adam → L-BFGS** ante estancamiento (`AdamStagnationSwitch`, `patience=5` sin condicionamientos cruzados con `RELAXED`).
 6. **Visualización desacoplada, editor interactivo, Streamlit, Jupyter y CLI**:
    - Visor interactivo Plotly (zoom, lupa, inspección de propiedades y anotaciones editables), láminas estáticas Matplotlib, `CaseEditorHelper`, aplicación Streamlit (`frontend/`) y 5 cuadernos Jupyter (`notebooks/`) intercambiando artefactos a través del mismo espacio de trabajo (`frontend/workspace/`).
-7. **Integración FEniCSx P2**:
-   - Funciona directamente con el entorno `fenicsx` existente en WSL2 (`Ubuntu`) en Windows, o de forma nativa en Linux/macOS/Docker.
+7. **Integración FEniCSx P2 y Solver FEM Alternativo en Puro Python**:
+   - `FEniCSxAdapter` (`detect_runtime_environment()`) detecta automáticamente **Windows (WSL2)**, **Linux nativo**, **WSL**, **macOS** o **Docker** y localiza el entorno `fenicsx` disponible.
+   - Si FEniCSx no está instalado, realiza *fallback* automático (o explícito vía `mode="python"`) al solucionador propio orientado a objetos **`PythonP2FEMSolver`** (elementos Lagrange $P_2$, cuadratura de Dunavant, triangulación Delaunay/Qhull, refinamiento adaptativo Kelly–Dörfler y SuperLU sobre `numpy` + `scipy`; Zienkiewicz et al., 2013; Dunavant, 1985; Barber et al., 1996; Kelly et al., 1983; Dörfler, 1996; Li, 2005; Virtanen et al., 2020; Harris et al., 2020), validado sobre los 29 casos en [`notebooks_campaign/00B_FEM_interno.ipynb`](notebooks_campaign/00B_FEM_interno.ipynb) con mediana $|\Delta T_{\max}| = 0{,}0192\;\mathrm{K}$, mediana $\mathrm{NRMSE} = 0{,}0794\,\%$ y mediana de balance energético $0{,}0132\,\%$.
 
 ---
 

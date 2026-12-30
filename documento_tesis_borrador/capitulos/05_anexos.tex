@@ -62,7 +62,7 @@ L{5.0cm}}
 \endlastfoot
 
 \textbf{F0. Definición del objeto de estudio, caso de uso y alcance del artefacto} &
-\textbf{PG.} En el arreglo de cables--entorno térmico, la heterogeneidad espacial del suelo nativo, el lecho de asiento y el suelo de relleno modifica $T(x,y)$, $\Tmax$ e $\Imax$ respecto de una representación homogénea equivalente \parencites[4--6]{enescu2021}[3--4,93--99]{cigre2025}. Sin embargo, resulta difícil cuantificar esas diferencias de forma reproducible y establecer cuándo son relevantes para las decisiones de diseño y operación. Las representaciones homogéneas equivalentes son rápidas, aunque no describen de forma explícita la conductividad variable $\kx$; los modelos FEM sí pueden representarla, pero exigen construir, mallar y verificar cada escenario. En consecuencia, persiste la necesidad de una formulación computacional verificada y trazable que represente $\kx$, estime el campo térmico y documente la exactitud, la consistencia física y la robustez del análisis. &
+\textbf{PG.} En el arreglo de cables--entorno térmico, la heterogeneidad espacial del suelo nativo, el lecho de asiento y el suelo de relleno modifica $T(x,y)$, $\Tmax$ e $\Imax$ respecto de una representación homogénea equivalente \parencites[4--6]{enescu2021}[3--4,93--99]{cigre2025}. Sin embargo, resulta difícil cuantificar esas diferencias de forma reproducible y establecer cuándo son relevantes para las decisiones de diseño y operación. Las representaciones homogéneas equivalentes son rápidas, aunque no describen de forma explícita la conductividad variable $\kx$; los modelos FEM sí pueden representarla, pero exigen construir, mallar y verificar cada escenario. En consecuencia, persiste la necesidad de una formulación computacional verificada y trazable que represente $\kx$, estime el campo térmico, valide su generalización paramétrica y eficiencia frente a FEM en optimización \textit{many-query}, y documente la exactitud, la consistencia física y la robustez del análisis. &
 \textbf{OG.} Diseñar y evaluar un artefacto computacional basado en una red neuronal informada por física (PINN) que represente el arreglo de cables--entorno térmico, estime $T(x,y)$, $\Tmax$ e $\Imax$, cuantifique el efecto de la heterogeneidad térmica espacial y documente su exactitud, consistencia física, robustez y reproducibilidad. &
 Protocolo general del artefacto; dominio de validez; criterios de aceptación; repositorio de escenarios y resultados. \\
 
@@ -90,9 +90,15 @@ Protocolo general del artefacto; dominio de validez; criterios de aceptación; r
 \textbf{OE4.} Usar el expediente de evidencia térmica y un catálogo de representaciones pareadas para elaborar un expediente comparativo de ampacidad entre la representación 2D heterogénea y las representaciones homogéneas, e identificar las condiciones que generan mayor discrepancia. &
 \textbf{VD4.} Expediente comparativo de ampacidad: rutina de búsqueda de $\Imax$; tabla de reducción o aumento; clasificación de escenarios críticos; y estado sin discrepancia relevante, reducción, aumento o inconcluso/fuera del dominio. \\
 
+\midrule
+\textbf{F5. Generalización paramétrica 9D y optimización \textit{many-query}} &
+\textbf{PE5.} No se ha determinado en qué régimen multiparamétrico de consultas masivas (\textit{many-query}) un sustituto PINN paramétrico de campo completo alcanza precisión de ingeniería en validación externa y supera en desempeño computacional a los solucionadores FEM repetitivos en optimización tecnoeconómica. &
+\textbf{OE5.} Desarrollar y validar un sustituto PINN paramétrico de campo completo sobre configuraciones externas de alta tensión (\SI{231}{\kilo\volt}) y evaluar su desempeño computacional frente a solucionadores FEM repetitivos en optimización tecnoeconómica CAPEX+OPEX a 25 años (algoritmos clásicos y evolutivos, fronteras de Pareto y análisis Monte Carlo). &
+\textbf{VD5.} Expediente de generalización paramétrica y optimización \textit{many-query}: ablación 9D, paridad externa 420 casos, tiempos comparados frente a FEM, fronteras de Pareto y estado no generaliza, generaliza sin ventaja o validado \textit{many-query}. \\
+
 \end{longtable}
 
-La matriz de consistencia concluye en PE4--OE4 porque la síntesis y la comunicación no expresan una brecha específica adicional. El repositorio depurado, la guía de reproducción, el procedimiento y los principios de diseño se obtendrán en la actividad metodológica descrita en la Sección~\ref{subsec:sintesis-dsr}, a partir de la evidencia producida por las cuatro correspondencias problema--objetivo.
+La matriz de consistencia concluye en PE5--OE5 porque la síntesis y la comunicación no expresan una brecha específica adicional. El repositorio depurado, la guía de reproducción, el procedimiento y los principios de diseño se obtendrán en la actividad metodológica descrita en la Sección~\ref{subsec:sintesis-dsr}, a partir de la evidencia producida por las cuatro correspondencias problema--objetivo.
 
 \vspace{0.6cm}
 
@@ -206,6 +212,15 @@ VD3 con estado documentado más $C_4$: heterogénea 2D frente a comparadores hom
 \textbf{margen respecto de la temperatura límite (K).} &
 Parámetros físicos heredados mediante VD3. Controles: $k_{eq}$ aritmético, armónico e IEC 60287 sobre $\Omega_{\mathrm{zanja}}$ (Sección~\ref{subsec:homogenizacion}), $T_{\mathrm{lim}}$, misma ley $R(T)$, geometría y contornos; bisección, modo inverso conjunto $(\theta,I)$ o sustituto paramétrico $T(x,y;I)$ (Sección~\ref{subsec:busqueda-ampacidad}). \\
 
+\midrule
+\textbf{F5 / OE5. Generalización paramétrica 9D y optimización \textit{many-query}} &
+\textbf{VI5=$\{\mathrm{VD2},\mathrm{VD4},D_5\}$. Expediente multiparamétrico externo.} Hereda tronco VD2, VD4 y catálogo $D_5$. &
+Tronco verificado \texttt{M0R} + 420 configuraciones CYMCAP \SI{231}{\kilo\volt} ($D_5$) + parámetros CAPEX+OPEX IEC 60287-3-2. &
+\textbf{VD5. Expediente de generalización paramétrica y optimización \textit{many-query}:} estados no generaliza; generaliza sin ventaja; validado con ventaja \textit{many-query}. &
+\textbf{HE5.} Un sustituto PINN paramétrico entrenado por transferencia de Sobolev y anclas FEM dispersas alcanza $R^2\ge 0{,}98$ y $\mathrm{MAPE}<2\,\pct{}$ en casos externos y supera en órdenes de magnitud a FEM en optimización \textit{many-query}. &
+$\mathrm{MAPE}<2\,\pct{}$, $R^2\ge 0{,}98$ en validación externa; selección Friedman--Wilcoxon--Holm--TOPSIS; latencia y aceleración ($\times$) frente a FEM equivalente. &
+Muestreo LHS 9D, 80 anclas FEM, destilación Sobolev; algoritmos clásicos (\texttt{SLSQP}, \texttt{COBYLA}) vs. evolutivos (\texttt{GA}, \texttt{DE}, \texttt{PSO}), Pareto 5k y Monte Carlo 10k. \\
+
 \end{longtable}
 
 \end{landscape}
@@ -276,7 +291,8 @@ La Tabla~\ref{tab:anexo-trazabilidad} sintetiza la trazabilidad integral de la i
 OE1 & Contrato \texttt{pinn-v4-problem-1} y matriz req.--prueba & Procedimientos 1 y 2 & $100\,\pct{}$ de cobertura ($8/8$ req.) y $180$ pruebas \texttt{pytest} & Conclusión 2 \\
 OE2 & Etapa~0 FEM~$P_2$ ($4\times$) + embudo Etapas 1--4B & Procedimientos 2 y 3 & $29/29$ FEM convergidas; $1\,014$ corridas PINN con $0$ divergencias & Conclusión 3 \\
 OE3 & Pares controlados heterogéneo vs. $k_{eq}$ a potencia fija & Procedimiento 3 + \texttt{iec60287.py} & $\Delta\Tmax=+5{,}98\;\si{\kelvin}$ (cercana vs. lejana); $+8{,}00\;\si{\kelvin}$ extensa & Conclusión 4 \\
-OE4 & Cálculo de ampacidad PINN vs. \texttt{IEC 60287} ($k_{eq}$, $k_{\mathrm{harm}}$), CYMCAP~231~kV y CAPEX+OPEX & Procedimiento 4 + \texttt{iec60287.py} & Sobreestimación $k_{eq}$ de $12{,}77\text{--}15{,}24\,\pct{}$; PINN inversa $+1{,}57\,\pct{}$; \texttt{V4} 9D $0{,}95\,\pct{}$ val ($0{,}91\,\pct{}$ en 420); $249\,927$ evals en \SI{34,81}{\second} ($15\,095\times$) & Conclusión 5 \\
+OE4 & Cálculo de ampacidad PINN vs. \texttt{IEC 60287} ($k_{eq}$, $k_{\mathrm{harm}}$) & Procedimiento 4 + \texttt{iec60287.py} & Sobreestimación $k_{eq}$ de $12{,}77\text{--}15{,}24\,\pct{}$; PINN inversa $+1{,}57\,\pct{}$ y $T(x,y;I)$ $+1{,}69\,\pct{}$ & Conclusión 5 \\
+OE5 & Validación externa CYMCAP~231~kV y optimización CAPEX+OPEX & Subsección~\ref{subsubsec:protocolo-validacion-opt} & \texttt{V4} 9D $0{,}95\,\pct{}$ val ($0{,}91\,\pct{}$ en 420, $R^2=0{,}9926$); $249\,927$ evals en \SI{34,81}{\second} ($15\,095\times$ vs. FEM) & Conclusión 6 \\
 \bottomrule
 \end{tabularx}
 \end{table}

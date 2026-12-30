@@ -152,7 +152,7 @@ La Figura~\ref{fig:anexo5-uml-clases} muestra el diagrama UML de clases principa
 \midrule
 \texttt{IEC60287Solver} e \texttt{IEC60502...Solver} & \texttt{core/iec60287.py} & \texttt{ThermalProblem2D} (o geometría de cable) y regla de homogeneización (\texttt{arithmetic\_trench}, \texttt{harmonic\_trench}, \texttt{native\_soil}). & \texttt{IEC60287Result} ($T_1\text{--}T_4$, $\Tmax$, $\Imax$), \texttt{IEC60502FactorResult} ($k_{\mathrm{temp}},k_{\mathrm{depth}},k_{\mathrm{res}},k_{\mathrm{group}}$) y tabla \texttt{compare\_iec\_formulations}. \\
 \midrule
-\texttt{ParallelRunner} y \texttt{FEniCSxAdapter} & \texttt{core/parallel.py}, \texttt{fem/runner.py} & Lista de \texttt{RunTask} (aislamiento multiproceso \texttt{spawn} e hilos BLAS) y problema 2D para mallado \texttt{Gmsh} + \texttt{DOLFINx}~$P_2$. & Resumen por lote de corridas PINN y archivo de referencia convergente \texttt{fem\_p2\_Lk.npz}. \\
+\texttt{ParallelRunner}, \texttt{FEniCSxAdapter} y \texttt{PythonP2FEMSolver} & \texttt{core/parallel.py}, \texttt{fem/runner.py}, \texttt{fem/python\_solver.py} & Lista de \texttt{RunTask} (aislamiento \texttt{spawn}) y problema JSON 2D para \texttt{Gmsh}+\texttt{DOLFINx}~$P_2$ o solver alternativo \texttt{NumPy}+\texttt{SciPy}~$P_2$ (\texttt{detect\_runtime\_environment}). & Resumen por lote de corridas PINN y artefacto convergente \texttt{fem\_l\{k\}.json/.npz} con tiempos separados de malla y resolución. \\
 \midrule
 \texttt{ParametricDirectPINN} y \texttt{ParametricPINNTrainer} & \texttt{models/parametric.py}, \texttt{core/parametric\_trainer.py} & Lote de problemas LHS, tronco base \texttt{M0R}, \texttt{ParametricTrainConfig} (\texttt{reset\_lbfgs}) y anclas FEM opcionales. & Campo paramétrico $T(x,y;\boldsymbol{\xi})$, paralelismo intra-caso (6 hilos) y \textit{snapshot} \texttt{model\_post\_adam.pt}. \\
 \midrule
@@ -239,7 +239,21 @@ art = solve_pinn(prob, architecture="M0R", config=TrainConfig(adam_steps=800, lb
 
 El paquete \texttt{src/pinn\_thermal/} incluye $180$ pruebas automatizadas en $14$ módulos (\texttt{pytest}, incluyendo \texttt{test\_iec60287.py} y \texttt{test\_training\_and\_audit.py}) y tres juegos de cuadernos reproducibles: (1) \textbf{Campaña experimental} (\texttt{notebooks\_campaign/00\_--06\_}); (2) \textbf{Tutoriales y casos curados} (\texttt{notebooks/01\_--06\_}); y (3) \textbf{Validación externa CYMCAP \SI{231}{\kilo\volt} y optimización} (\texttt{notebooks\_CYME/Dataset\_Ampacity\_Prediction\_Underground\_Cable\_CYMCAP/}) sobre los 420 casos de \textcite{araujo2026cymcap}. Para garantizar una convergencia estable, se emplea \texttt{device="cpu"}, \texttt{dtype="float32"} en la exploración con \texttt{NAdam} y decaimiento cosenoidal \parencites{dozat2016nadam}{loshchilov2017sgdr}, \texttt{lbfgs\_dtype="float64"} en el pulido L-BFGS Strong Wolfe, \texttt{focus\_surfaces=False}, \texttt{ENGD} amortiguado \parencite{mueller2023engd}, y \texttt{ParametricPINNTrainer} (\texttt{core/parametric\_trainer.py}) con destilación de Sobolev \parencites{czarnecki2017}{son2021} y guardado atómico \texttt{model\_post\_adam.pt}.
 
-La Figura~\ref{fig:anexo5-colocacion-multiescala} ilustra las cuatro políticas de muestreo de puntos de colocación sobre las isolíneas de conductividad del caso multiconductor estratificado \texttt{kim\_layered}, mientras que la Tabla~\ref{tab:anexo5-paralelismo-intracaso} resume los registros cronometrados de aceleración intra-caso en tres niveles sin pérdida de paridad numérica ($<10^{-10}$ en \texttt{float64}).
+La Figura~\ref{fig:anexo5-colocacion-multiescala} ilustra las cuatro políticas de muestreo de puntos de colocación sobre las isolíneas de conductividad del caso multiconductor estratificado \texttt{kim\_layered}, mientras que la Tabla~\ref{tab:anexo5-paralelismo-intracaso} resume los registros cronometrados de aceleración intra-caso en tres niveles sin pérdida de paridad numérica ($<10^{-10}$ en \texttt{float64}). Adicionalmente, el cuaderno \texttt{00B\_FEM\_interno.ipynb} valida la implementación propia orientada a objetos \texttt{PythonP2FEMSolver} ---formulada con elementos cuadráticos Lagrange $P_2$ \parencite{zienkiewicz2013fem}, cuadratura simétrica de Dunavant de 6 puntos \parencite{dunavant1985quadrature}, triangulación de Delaunay vía Qhull/SciPy \parencites{barber1996qhull}{virtanen2020scipy}, refinamiento adaptativo *a posteriori* \parencites{kelly1983aposteriori}{dorfler1996adaptive}, ensamblado vectorizado en NumPy \parencite{harris2020numpy} y resolución dispersa SuperLU \parencite{li2005superlu}--- frente a las referencias \texttt{FEniCSx}/\texttt{Gmsh} \parencites{baratta2023dolfinx}{geuzaine2009gmsh} cacheadas de los 29 casos (mediana $|\Delta T_{\max}|=0{,}0192\;\si{\kelvin}$, $\mathrm{NRMSE}=0{,}0794\pct$, balance $0{,}0132\pct$; Figura~\ref{fig:anexo5-fem-interno-validacion}), contrasta sus tiempos de enmallamiento y resolución en \texttt{L2} y \texttt{L3}, e ilustra las mallas graduadas, el refinamiento adaptativo \textit{a posteriori} y la densidad nodal frente a \texttt{Gmsh OCC} (Figura~\ref{fig:anexo5-fem-interno-mallas}).
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.96\textwidth]{anexos/anexo3_fem_interno_vs_fenicsx.png}
+  \caption[Validación de PythonP2FEMSolver frente a FEniCSx en 29 casos]{Error en $T_{\max}$, $\mathrm{NRMSE}$ 2D y paridad $45^\circ$ de \texttt{PythonP2FEMSolver} frente a las referencias \texttt{FEniCSx} de alta resolución en los 29 casos del catálogo. Fuente: Elaboración propia.}
+  \label{fig:anexo5-fem-interno-validacion}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.94\textwidth]{anexos/anexo5_fem_interno_mallas.png}
+  \caption[Mallas graduadas, refinamiento adaptativo y comparación con Gmsh OCC]{Mallas triangulares iniciales, refinamiento adaptativo \textit{a posteriori} y detalle en la zona de conductores de \texttt{PythonP2FEMSolver} frente a los nodos \texttt{Gmsh OCC} (\texttt{L1}). Fuente: Elaboración propia.}
+  \label{fig:anexo5-fem-interno-mallas}
+\end{figure}
 
 \begin{figure}[htbp]
   \centering

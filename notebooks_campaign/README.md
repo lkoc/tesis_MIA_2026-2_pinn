@@ -3,6 +3,8 @@
 Esta carpeta separada contiene los **6 cuadernos Jupyter** necesarios para reproducir, auditar y repetir íntegramente el flujo de campañas, *smoke tests*, cribado (*screening*) y clasificación aplicado en la versión `pinnV3`, pero ejecutado sobre el núcleo orientado a objetos de **`PINN_V4`** (`pinn_thermal`) con caché **FEniCSx P2 vía WSL2**.
 
 > **Sustento metodológico para la tesis:** consulta [enfoque_metodologico_campana.md](./enfoque_metodologico_campana.md) para el documento metodológico completo de las Etapas `00`–`05` (diseño en embudo multifidelidad, auditoría MMS, independencia de malla FEM P2 con GCI, cribado dual, control multi-semilla, bloques adaptativos y citas académicas).
+>
+> **Validación del solver FEM interno (`00B_FEM_interno.ipynb`):** complementa la Etapa 0 comparando la implementación propia `PythonP2FEMSolver` (Lagrange $P_2$, cuadratura de Dunavant, Delaunay/Qhull, refinamiento adaptativo Kelly–Dörfler y SuperLU sobre `numpy`+`scipy`; Zienkiewicz et al., 2013; Dunavant, 1985; Barber et al., 1996; Kelly et al., 1983; Dörfler, 1996; Li, 2005; Virtanen et al., 2020) contra las referencias FEniCSx/Gmsh (Baratta et al., 2023; Geuzaine & Remacle, 2009) cacheadas en `fem_references/` (29 casos: mediana $|\Delta T_{\max}|=0{,}0192\;\mathrm{K}$, $\mathrm{NRMSE}=0{,}0794\,\%$, balance $0{,}0132\,\%$), midiendo por separado `mesh_time_s` y `solve_time_s` en `L2` y `L3`, e incluyendo un visualizador de mallas graduadas, refinamiento adaptativo y comparación espacial frente a `Gmsh OCC`.
 
 ## Flujo en Embudo (Reducción Progresiva de Modelos)
 

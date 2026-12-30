@@ -1,12 +1,12 @@
 \chapter{PROPUESTA Y DESARROLLO DE LA SOLUCIÓN}
 \label{cap:propuesta}
 
-El presente capítulo desarrolla el artefacto computacional \texttt{PINN\_V4} (\texttt{pinn\_thermal}) desde su diseño modular hasta su evaluación experimental trazable, organizada estrictamente en correspondencia con los cuatro objetivos específicos (\textbf{OE1} a \textbf{OE4}), seguida de la discusión crítica frente a la literatura y el análisis de impacto.
+El presente capítulo desarrolla el artefacto computacional \texttt{PINN\_V4} (\texttt{pinn\_thermal}) desde su diseño modular hasta su evaluación experimental trazable, organizada estrictamente en correspondencia con los cinco objetivos específicos (\textbf{OE1} a \textbf{OE5}), seguida de la discusión crítica frente a la literatura y el análisis de impacto.
 
 \section{PRESENTACIÓN DE LA PROPUESTA DE SOLUCIÓN}
 \label{sec:presentacion-propuesta}
 
-La solución propuesta consiste en una plataforma computacional modular orientada a objetos en Python/PyTorch denominada \texttt{PINN\_V4} (disponible en \url{https://github.com/lkoc/tesis_MIA_2026-2_pinn}), diseñada bajo el paradigma de la Ciencia del Diseño (DSR) para resolver la conducción de calor estacionaria bidimensional en cables eléctricos enterrados con entorno térmico heterogéneo y determinar su corriente máxima admisible (ampacidad). El artefacto separa explícitamente el contrato físico declarativo (\texttt{pinn-v4-problem-1} en JSON) del motor de referencia FEM~$P_2$ (\texttt{FEniCSx}/\texttt{Gmsh}), del comparador normativo \texttt{IEC 60287}, del objetivo físico (\texttt{PhysicsObjective}), del catálogo de diez familias arquitectónicas PINN (\texttt{models/}), del entrenador híbrido (\texttt{trainer.py}) y del solucionador electrotérmico de ampacidad (\texttt{ampacity.py}).
+La solución propuesta consiste en una plataforma computacional modular orientada a objetos en Python/PyTorch denominada \texttt{PINN\_V4} (disponible en \url{https://github.com/lkoc/tesis_MIA_2026-2_pinn}), diseñada bajo el paradigma de la Ciencia del Diseño (DSR) para resolver la conducción de calor estacionaria bidimensional en cables eléctricos enterrados con entorno térmico heterogéneo y determinar su corriente máxima admisible (ampacidad). El artefacto separa explícitamente el contrato físico declarativo (\texttt{pinn-v4-problem-1} en JSON) del motor de referencia FEM~$P_2$ (\texttt{FEniCSx}/\texttt{Gmsh}, con autodetección multiplataforma y un solucionador alternativo orientado a objetos en puro Python \texttt{PythonP2FEMSolver} \parencites{zienkiewicz2013fem}{virtanen2020scipy}{li2005superlu}), del comparador normativo \texttt{IEC 60287}, del objetivo físico (\texttt{PhysicsObjective}), del catálogo de diez familias arquitectónicas PINN (\texttt{models/}), del entrenador híbrido (\texttt{trainer.py}) y del solucionador electrotérmico de ampacidad (\texttt{ampacity.py}).
 
 \section{DESARROLLO DE LA PROPUESTA DE SOLUCIÓN}
 \label{sec:desarrollo-propuesta}
@@ -200,10 +200,10 @@ Seguidamente, la Tabla~\ref{tab:oe4-ampacidad-pareada} y la Figura~\ref{fig:oe4-
   \label{fig:oe4-pareada}
 \end{figure}
 
-\subsection{VALIDACIÓN EXTERNA MULTIPARAMÉTRICA EN 231~kV (CYMCAP) Y ABLACIÓN 9D}
+\subsection{VALIDACIÓN EXTERNA MULTIPARAMÉTRICA EN 231~kV (CYMCAP) Y ABLACIÓN 9D (OE5)}
 \label{subsec:resultados-cymcap}
 
-Para evaluar la generalización externa de \textbf{OE4}, se auditó el conjunto público de 420 configuraciones de cables subterráneos de \SI{231}{\kilo\volt} embebidos en banco de concreto y relleno térmico \parencite{araujo2026cymcap} con factor de carga diario $\mathrm{LF}=0{,}85$. Todas las variantes se compararon contra la referencia real FEM~$P_2$ \texttt{L3} sobre un equipo \texttt{WPW0KEDMC} (\texttt{Intel Core Ultra 7 165U}, 12 núcleos físicos / 14 hilos lógicos, \SI{31,5}{\giga\byte} RAM), donde las 420 simulaciones FEM consumieron \SI{78,1}{\minute} en ejecución secuencial (1 trabajador) y \SI{20,4}{\minute} en paralelo (6 trabajadores). La Tabla~\ref{tab:cymcap-420-resultados} resume el desempeño alcanzado.
+Para cumplir \textbf{OE5} (\texttt{VD5}), primero se auditó el conjunto público de 420 configuraciones de cables subterráneos de \SI{231}{\kilo\volt} embebidos en banco de concreto y relleno térmico \parencite{araujo2026cymcap} con factor de carga diario $\mathrm{LF}=0{,}85$. Todas las variantes se compararon contra la referencia real FEM~$P_2$ \texttt{L3} sobre un equipo \texttt{WPW0KEDMC} (\texttt{Intel Core Ultra 7 165U}, 12 núcleos físicos / 14 hilos lógicos, \SI{31,5}{\giga\byte} RAM), donde las 420 simulaciones FEM consumieron \SI{78,1}{\minute} en ejecución secuencial (1 trabajador) y \SI{20,4}{\minute} en paralelo (6 trabajadores). La Tabla~\ref{tab:cymcap-420-resultados} resume el desempeño alcanzado.
 
 \begin{table}[htbp]
 \centering

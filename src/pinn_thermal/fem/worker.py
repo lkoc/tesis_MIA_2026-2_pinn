@@ -249,6 +249,7 @@ def solve_fem_problem(
     write_json_atomic(out / "problem.json", problem.doc)
 
     plan = build_mesh_plan(problem, level=level)
+    t_mesh_0 = time.perf_counter()
     gmsh, side_to_tag = _build_gmsh_model(problem, plan)
     try:
         mesh_data = gmshio.model_to_mesh(gmsh.model, MPI.COMM_WORLD, rank=0, gdim=2)
@@ -260,6 +261,8 @@ def solve_fem_problem(
             domain, cell_tags, facet_tags = mesh_data
     finally:
         gmsh.finalize()
+    mesh_time_s = time.perf_counter() - t_mesh_0
+    t_solve_0 = time.perf_counter()
 
     if facet_tags is None:
         raise RuntimeError(
@@ -381,6 +384,7 @@ def solve_fem_problem(
 
     num_cells = domain.topology.index_map(domain.topology.dim).size_local
     num_dofs = len(dof_t)
+    solve_time_s = time.perf_counter() - t_solve_0
     elapsed_s = time.perf_counter() - started
 
     npz_path = out / f"fem_l{plan.level}.npz"
@@ -391,6 +395,9 @@ def solve_fem_problem(
 
     record = {
         "kind": "fem",
+        "backend": "fenicsx",
+        "mesher": "Gmsh (OCC)",
+        "solver": "DolfinX + PETSc MUMPS P2",
         "method": f"FEniCSx-Gmsh-P2-L{plan.level}",
         "case": problem.id,
         "level": plan.level,
@@ -402,6 +409,8 @@ def solve_fem_problem(
         "boundary_flux_W": float(boundary_flux_W),
         "balance_pct": float(balance_pct),
         "physics_sha256": problem.physics_sha256,
+        "mesh_time_s": float(mesh_time_s),
+        "solve_time_s": float(solve_time_s),
         "elapsed_s": float(elapsed_s),
         "hardware": host_hardware(
             cores_used=int(os.environ.get("OMP_NUM_THREADS", "1")),

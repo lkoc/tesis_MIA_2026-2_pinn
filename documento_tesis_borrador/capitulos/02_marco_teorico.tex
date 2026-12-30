@@ -30,6 +30,7 @@ Los antecedentes se agrupan en cuatro líneas: modelos térmicos y normativos de
 2024 & \textcite{aldulaimi2024}; \textcite{atoccsa2024} & Modelo híbrido y relleno térmico. & FEM solo como referencia. \\
 2025 & \textcite{khumalo2025}; \textcite{kim2025}; \textcite{pan2025}; \textcite{cigre2025} & Resistividad, relleno, campo térmico y verificación. & Casos, comparadores y convergencia FEM. \\
 2026 & \textcite{fariz2026}; \textcite{he2026layeraware}; \textcite{musoke2026gridforge} & Rating dinámico, PINN multicapa HVDC y gemelo IEC 60287. & Acotar el vacío a zanjas 2D de alto contraste. \\
+2020--2026 & \textcite{sun2020surrogate}; \textcite{willard2022integrating}; \textcite{araujo2026cymcap} & Sustitutos paramétricos, híbridos con anclas y conjunto \SI{231}{\kilo\volt}. & Validar PINN 9D y optimización \textit{many-query} CAPEX+OPEX \parencite{iec60287_3_2}. \\
 \bottomrule
 \end{longtable}\endgroup
 
@@ -63,6 +64,8 @@ En la conducción de calor, \textcite[1,3,17]{xing2023} resolvieron un problema 
 
 En 2026 aparecen las primeras aplicaciones a cables de potencia: \textcite{he2026layeraware} modelan cables XLPE HVDC multicapa con acoplamiento electrotérmico, y \textcite{musoke2026gridforge} integran un gemelo digital PINN sobre los balances algebraicos de la IEC 60287. Ambos se concentran en la sección de un cable o en el balance normativo, al margen del entorno heterogéneo de una zanja multicable. El desafío específico de este estudio es el contraste de conductividades entre el conductor de cobre y el aislamiento XLPE cuya relación es $k_{\mathrm{Cu}}/k_{\mathrm{XLPE}}\approx 1400$, y entre los suelos varía de cerca de \SI{0.2}{\watt\per\metre\per\kelvin} en terreno seco \parencite{ariasVelasquez2023} a \SI{2.1}{\watt\per\metre\per\kelvin} en un relleno de cemento conductivo \parencite{kim2025}. Estos contrastes producen gradientes abruptos en las interfaces, que una red continua única aproxima con dificultad.
 
+En el plano multiparamétrico, \textcite{sun2020surrogate} y \textcite{wang2021gradient} documentan que las PINNs puramente físicas ($w_d=0$) sufren rigidez espectral y degradación al variar simultáneamente múltiples parámetros geométricos y materiales, mientras \textcite{willard2022integrating} muestran que combinar la pérdida física con anclas numéricas dispersas estabiliza el sustituto. Esta capacidad resulta decisiva en optimización técnico-económica bajo la norma \textcite{iec60287_3_2}, donde estudios previos sobre lecho y relleno \parencites{oclon2015}{atoccsa2024} dependen de llamadas repetitivas a FEM y donde conjuntos públicos externos como el de \textcite{araujo2026cymcap} (\SI{231}{\kilo\volt}) permiten auditar la generalización sin fuga de datos.
+
 
 \subsection{ANTECEDENTES METODOLÓGICOS DSR}
 
@@ -89,10 +92,11 @@ La Tabla~\ref{tab:antecedentes-comparativos} relaciona el límite de cada famili
 \bottomrule\endfoot
 Circuitos térmicos e IEC \parencites{neher1957}{iec60287} & Pérdidas y resistencias equivalentes. & Un promedio no identifica el efecto de una inclusión localizada. & Usar IEC solo si coinciden los supuestos; declarar el comparador homogéneo. \\
 FEM para cables \parencites{aras2005}{oclon2015}{kim2025} & Secciones multicapa con geometría explícita. & El resultado depende de dominio, contornos y pérdidas. & Referencias independientes con convergencia de malla. \\
-Red supervisada con FEM \parencite{aldulaimi2024} & Temperaturas generadas numéricamente. & Depende de etiquetas y del dominio de entrenamiento. & Mantener $w_d=0$; FEM solo para evaluar. \\
+Red supervisada con FEM \parencite{aldulaimi2024} & Temperaturas generadas numéricamente. & Depende de etiquetas y del dominio de entrenamiento. & Mantener $w_d=0$ en F2--F4; emplear anclas FEM dispersas solo en el sustituto paramétrico 9D (F5). \\
 PINN térmicas \parencites{xing2023}{pan2025} & Conducción con datos limitados o analíticos. & Sin verificación en cables multicapa con interfaces de alto contraste. & Comparar arquitecturas; verificar interfaces y energía. \\
 PINN en cables de potencia \parencites{he2026layeraware}{musoke2026gridforge} & Sección de un cable XLPE o balances IEC 60287. & No cubren zanjas 2D multicable estratificadas con salto $1400\times$ y $w_d=0$. & Modelos físico-híbridos exactos; 18 arquitecturas en 29 casos. \\
 Revisiones PINN y DSR \parencites{lawal2022}{ren2025}{gregor2013} & Síntesis de entrenamiento y evaluación de artefactos. & La viabilidad conceptual no demuestra convergencia. & Congelar el piloto y confirmar con semillas nuevas. \\
+Sustitutos paramétricos y optimización \parencites{sun2020surrogate}{willard2022integrating}{araujo2026cymcap} & Espacios 9D (\SI{231}{\kilo\volt}) y diseño CAPEX+OPEX \parencite{iec60287_3_2}. & Rigidez de PINN pura en alta dimensión y costo \textit{many-query} de FEM. & Transferencia Sobolev + 80 anclas FEM y contraste de latencia frente a FEM. \\
 \end{longtable}
 \endgroup
 
@@ -518,16 +522,17 @@ El objeto físico es el arreglo cable--entorno térmico; el artefacto situado es
 
 La cadena física vincula conductividad, campo de temperatura y ampacidad. La cadena DSR, en cambio, vincula paquetes de entrada, objetivos y productos verificables. 
 
-En cada etapa, el objetivo específico guía la actividad que produce la VD. Salvo VD4, el producto se incorpora al paquete de entrada de la etapa siguiente:
+En cada etapa, el objetivo específico guía la actividad que produce la VD. Salvo VD5, el producto se incorpora al paquete de entrada de la etapa siguiente:
 \begin{equation*}
 \begin{aligned}
 \mathrm{VI1} &\xrightarrow{\mathrm{OE1}} \mathrm{VD1}, &
-\{\mathrm{VD1},R_2\} &\xrightarrow{\mathrm{OE2}} \mathrm{VD2},\\
-\{\mathrm{VD2},E_3\} &\xrightarrow{\mathrm{OE3}} \mathrm{VD3}, &
-\{\mathrm{VD3},C_4\} &\xrightarrow{\mathrm{OE4}} \mathrm{VD4}.
+\{\mathrm{VD1},R_2\} &\xrightarrow{\mathrm{OE2}} \mathrm{VD2}, &
+\{\mathrm{VD2},E_3\} &\xrightarrow{\mathrm{OE3}} \mathrm{VD3},\\
+\{\mathrm{VD3},C_4\} &\xrightarrow{\mathrm{OE4}} \mathrm{VD4}, &
+\{\mathrm{VD2},\mathrm{VD4},D_5\} &\xrightarrow{\mathrm{OE5}} \mathrm{VD5}.
 \end{aligned}
 \end{equation*}
-Los paquetes $R_2$, $E_3$ y $C_4$ se definen en la Sección~\ref{sec:dimensiones-operativas}. Los principios de diseño se formulan como proposiciones sujetas a evaluación: conservar la física, representar las interfaces explícitamente, separar verificación y validación, mantener el error numérico por debajo del efecto analizado y preservar la trazabilidad de cada ejecución.
+Los paquetes $R_2$, $E_3$, $C_4$ y $D_5$ se definen en la Sección~\ref{sec:dimensiones-operativas}. Los principios de diseño se formulan como proposiciones sujetas a evaluación: conservar la física, representar las interfaces explícitamente, separar verificación y validación, mantener el error numérico por debajo del efecto analizado y preservar la trazabilidad de cada ejecución.
 
 La Figura~\ref{fig:flujo-metodologico-integral} sintetiza el flujo metodológico completo de la tesis, articulando las cuatro etapas experimentales desde la verificación de base hasta la optimización técnico-económica.
 

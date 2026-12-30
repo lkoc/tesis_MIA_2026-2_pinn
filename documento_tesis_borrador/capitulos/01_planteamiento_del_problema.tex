@@ -304,7 +304,7 @@ El objeto de estudio es el arreglo de cables--entorno térmico en instalaciones 
 El proyecto se ubica en la intersección de tres líneas: el cálculo térmico y la ampacidad de cables enterrados, las redes neuronales informadas por la física y la ciencia del diseño. Se desarrolla como tesis profesionalizante de la Maestría en Inteligencia Artificial de la Unidad de Posgrado de la Facultad de Ingeniería Industrial y de Sistemas de la Universidad Nacional de Ingeniería.
 
 
-Respecto de la primera línea, usa la IEC 60287 como línea base cuando el caso es comparable \parencite{iec60287} y soluciones FEM como referencia independiente. Respecto de la segunda, aporta una comparación trazable de arquitecturas PINN con continuidad de temperatura y flujo en las interfaces. Respecto de la tercera, entrega un artefacto situado, evidencia y principios de diseño \parencites{peffers2007}{gregor2013}. El contexto de aplicación proviene de los proyectos citados en la problemática: Punta Lomitas \parencites{coes2021puntaLomitasEO}{coes2022puntaLomitasExpansion}{engie2023puntaLomitas}{osinergmin2024puntaLomitas}, Palián \parencite{proinversion2026palian}, los planes de transmisión \parencite{coes2022planTransmision20232032}{proinversion2024planTransmision}{coes2023diagnostico20252034} y las centrales renovables descritas por el MINEM \parencites{minem2024nuevasRER}{minem2025nuevasCentrales} y la OLADE \parencite{olade2025generacionALC2024}.
+Respecto de la primera línea, usa la IEC 60287 como línea base cuando el caso es comparable \parencite{iec60287} y soluciones FEM como referencia independiente. Respecto de la segunda, aporta una comparación trazable de arquitecturas PINN con continuidad de temperatura y flujo en las interfaces. Respecto de la tercera, entrega un artefacto situado, evidencia y principios de diseño \parencites{peffers2007}{gregor2013}. El contexto de aplicación proviene de los proyectos citados en la problemática: Punta Lomitas \parencites{coes2021puntaLomitasEO}{coes2022puntaLomitasExpansion}{engie2023puntaLomitas}{osinergmin2024puntaLomitas}, Palián \parencite{proinversion2026palian}, los planes de transmisión \parencite{coes2022planTransmision20232032}{coes2024planTransmision20252034}{coes2023diagnostico20252034} y las centrales renovables descritas por el MINEM \parencites{minem2024nuevasRER}{minem2025nuevasCentrales} y la OLADE \parencite{olade2025generacionALC2024}.
 
 \subsection{JUSTIFICACIÓN}
 
@@ -343,20 +343,21 @@ La matriz de consistencia del \ref{anx:matriz-consistencia} relaciona la formula
 \subsection{PROBLEMA GENERAL}
 
 
-En el arreglo de cables--entorno térmico, la heterogeneidad espacial del suelo nativo, el lecho de asiento y el relleno produce campos de temperatura $T(x,y)$, temperaturas máximas $\Tmax$ y ampacidades $\Imax$ distintos de los de una representación homogénea equivalente \parencite[4--6]{enescu2021}. Esas diferencias son difíciles de cuantificar de forma reproducible y de clasificar según su relevancia para el diseño y la operación. Las representaciones homogéneas son rápidas, pero no describen el campo de conductividad térmica espacialmente variable $\kx$; los modelos FEM la representan, pero exigen construir, mallar y verificar cada escenario \parencite[93--99]{cigre2025}. Se necesita, por tanto, una formulación computacional verificada y trazable que represente $\kx$, estime el campo térmico y documente la exactitud, la consistencia física y la robustez del análisis.
+En el arreglo de cables--entorno térmico, la heterogeneidad espacial del suelo nativo, el lecho de asiento y el relleno produce campos de temperatura $T(x,y)$, temperaturas máximas $\Tmax$ y ampacidades $\Imax$ distintos de los de una representación homogénea equivalente \parencite[4--6]{enescu2021}. Esas diferencias son difíciles de cuantificar de forma reproducible y de clasificar según su relevancia para el diseño y la operación. Las representaciones homogéneas son rápidas, pero no describen el campo de conductividad térmica espacialmente variable $\kx$; los modelos FEM la representan, pero exigen construir, mallar y verificar cada escenario \parencite[93--99]{cigre2025}. Se necesita, por tanto, una formulación computacional verificada y trazable que represente $\kx$, estime el campo térmico, valide su generalización paramétrica externa y su eficiencia frente a FEM en optimización de consultas masivas (\textit{many-query}), y documente la exactitud, la consistencia física y la robustez del análisis.
 
 
 \subsection{PROBLEMAS ESPECÍFICOS}
 
 
-Los problemas específicos descomponen la brecha general en cuatro necesidades encadenadas (Figura~\ref{fig:articulacion-problemas-especificos}). La sistematización de la evidencia y los principios de diseño Las etapas de diseño, validación empírica y comunicación DSR se describen en la Sección~\ref{sec:metodologia}.
+Los problemas específicos descomponen la brecha general en cinco necesidades encadenadas (Figura~\ref{fig:articulacion-problemas-especificos}). Las etapas de diseño, validación empírica y comunicación DSR se describen en la Sección~\ref{sec:metodologia}.
 
 
 \begin{enumerate}[label=PE\arabic*.]
 \item La representación física del artefacto no está formalizada en entradas, requisitos y criterios de calidad que ordenen el cable multicapa, las interfaces, las fuentes, los contornos y $\kx$.
 \item No se dispone de un paquete reproducible de soluciones analíticas y manufacturadas, referencias FEM convergentes y casos publicados para verificar el artefacto en el dominio delimitado.
 \item No se ha cuantificado de forma trazable cómo el contraste, el patrón, la extensión y la proximidad de las heterogeneidades modifican $T(x,y)$, $\Tmax$ y la localización del punto caliente.
-\item No se han cuantificado las condiciones que producen discrepancia relevante de ampacidad entre una representación 2D heterogénea verificada y una homogénea equivalente, ni el desempeño de su generalización paramétrica frente a solucionadores FEM en validación externa y optimización tecnoeconómica masiva.
+\item No se han identificado las condiciones que producen discrepancia relevante de ampacidad entre una representación 2D heterogénea verificada y una homogénea equivalente.
+\item No se ha determinado en qué régimen multiparamétrico de consultas masivas (\textit{many-query}) un sustituto PINN paramétrico de campo completo alcanza precisión de ingeniería en validación externa y supera en desempeño computacional a los solucionadores FEM repetitivos en optimización tecnoeconómica.
 \end{enumerate}
 
 
@@ -372,17 +373,20 @@ Los problemas específicos descomponen la brecha general en cuatro necesidades e
 \node[problema,fill=lightblue,right=0.9cm of pe1] (pe2) {\textbf{PE2}\\Referencias de verificación no integradas};
 \node[problema,fill=green!10,right=0.9cm of pe2] (pe3) {\textbf{PE3}\\Escenarios no trazables};
 \node[problema,fill=yellow!15,right=0.9cm of pe3] (pe4) {\textbf{PE4}\\Discrepancia de ampacidad no identificada};
+\node[problema,fill=orange!12,right=0.9cm of pe4] (pe5) {\textbf{PE5}\\Escalamiento \textit{many-query} no determinado};
 \node[insumo,above=0.45cm of pe1] (i1) {Cable multicapa, interfaces, fuentes, contornos y $\kx$};
 \node[insumo,above=0.45cm of pe2] (i2) {Analíticas, manufacturadas, FEM y casos publicados};
 \node[insumo,above=0.45cm of pe3] (i3) {Contraste, patrón, extensión y proximidad};
 \node[insumo,above=0.45cm of pe4] (i4) {Representaciones homogénea y heterogénea 2D};
-\foreach \i in {1,2,3,4} {\draw[flujo] (i\i) -- (pe\i);}
+\node[insumo,above=0.45cm of pe5] (i5) {Catálogo 9D (\SI{231}{\kilo\volt}) y optimización CAPEX+OPEX};
+\foreach \i in {1,2,3,4,5} {\draw[flujo] (i\i) -- (pe\i);}
 \draw[flujo] (pe1) -- node[dato] {D1} (pe2);
 \draw[flujo] (pe2) -- node[dato] {D2} (pe3);
 \draw[flujo] (pe3) -- node[dato] {D3} (pe4);
+\draw[flujo] (pe4) -- node[dato] {D4} (pe5);
 \end{tikzpicture}%
 }
-\caption[Articulación secuencial de los problemas específicos]{Articulación secuencial de los problemas específicos. Cada problema recibe los insumos indicados y produce una definición o evidencia (D1--D3) necesaria para el siguiente. Fuente: Elaboración propia.}
+\caption[Articulación secuencial de los problemas específicos]{Articulación secuencial de los problemas específicos. Cada problema recibe los insumos indicados y produce una definición o evidencia (D1--D4) necesaria para el siguiente. Fuente: Elaboración propia.}
 \label{fig:articulacion-problemas-especificos}
 \end{figure}
 
@@ -391,7 +395,7 @@ Los problemas específicos descomponen la brecha general en cuatro necesidades e
 \label{subsec:pregunta-investigacion}
 
 
-¿En qué condiciones el contraste, el patrón, la extensión y la proximidad de las heterogeneidades térmicas modifican $T(x,y)$, $\Tmax$ e $\Imax$ respecto de una representación homogénea equivalente y superan los umbrales de relevancia definidos?
+¿En qué condiciones el contraste, el patrón, la extensión y la proximidad de las heterogeneidades térmicas modifican $T(x,y)$, $\Tmax$ e $\Imax$ respecto de una representación homogénea equivalente y superan los umbrales de relevancia definidos, y en qué régimen \textit{many-query} un sustituto PINN paramétrico generaliza con precisión de ingeniería y supera en velocidad a FEM?
 
 \section{OBJETIVOS}
 \label{sec:objetivos}
@@ -419,27 +423,35 @@ Los objetivos específicos siguen una secuencia de construcción y evaluación: 
 
 \textbf{Indicador:} requisito mínimo de aceptación $E_T<\SI{0.25}{\kelvin}$, NRMSE menor que 1,5\,\pct{} y desequilibrio $\leq 1{,}0\,\pct{}$ por semilla, asegurando detectabilidad frente a $\delta_T=\SI{1}{\kelvin}$.
 
-\item Usar el expediente de evidencia térmica y un catálogo de representaciones pareadas para elaborar un expediente comparativo de ampacidad entre la representación 2D heterogénea y las representaciones homogéneas, validar la generalización paramétrica de campo completo sobre configuraciones externas de \SI{231}{\kilo\volt} y evaluar su eficiencia en optimización tecnoeconómica CAPEX+OPEX a \num{25} años frente a solucionadores FEM.
+\item Usar el expediente de evidencia térmica y un catálogo de representaciones pareadas para elaborar un expediente comparativo de ampacidad entre la representación 2D heterogénea y las representaciones homogéneas, e identificar las condiciones que generan mayor discrepancia.
 
-\textbf{Indicador:} error relativo de $I_{\max}$ menor que 1\,\pct{} por semilla, $\Delta I$, efecto mínimo de 2\,\pct{}, coeficiente $R^2$ sobre el conjunto externo y aceleración computacional ($\times$) en optimización.
+\textbf{Indicador:} error relativo de $I_{\max}$ menor que 1\,\pct{} por semilla, $\Delta I$ y efecto mínimo de 2\,\pct{}.
+
+\item Desarrollar y validar un sustituto PINN paramétrico de campo completo sobre configuraciones externas de alta tensión (\SI{231}{\kilo\volt}) y evaluar su desempeño computacional frente a solucionadores FEM repetitivos en optimización tecnoeconómica CAPEX+OPEX a 25 años (algoritmos clásicos y evolutivos, fronteras de Pareto y análisis Monte Carlo).
+
+\textbf{Indicador:} $\mathrm{MAPE}<2\,\pct{}$, $R^2\ge 0{,}98$ en validación externa sin fuga de datos, selección estadística Friedman--Wilcoxon--Holm--TOPSIS y aceleración computacional ($\times$) frente a FEM equivalente.
 \end{enumerate}
 
 
 \begin{figure}[htbp]
 \centering
+\resizebox{\textwidth}{!}{%
 \begin{tikzpicture}[
- objetivo/.style={draw,rounded corners=3pt,minimum height=1.7cm,text width=2.95cm,align=center,font=\small},
+ objetivo/.style={draw,rounded corners=3pt,minimum height=1.7cm,text width=2.85cm,align=center,font=\small},
  flujo/.style={-{Stealth[length=3mm]},thick}]
 \node[objetivo,fill=lightgray] (oe1) {\textbf{OE1}\\Especificar entradas y criterios};
 \node[objetivo,fill=lightblue,right=0.45cm of oe1] (oe2) {\textbf{OE2}\\Construir y verificar};
 \node[objetivo,fill=green!10,right=0.45cm of oe2] (oe3) {\textbf{OE3}\\Evaluar escenarios};
 \node[objetivo,fill=yellow!15,right=0.45cm of oe3] (oe4) {\textbf{OE4}\\Comparar ampacidad};
+\node[objetivo,fill=orange!12,right=0.45cm of oe4] (oe5) {\textbf{OE5}\\Validar 9D y optimizar};
 \draw[flujo] (oe1) -- node[font=\footnotesize,fill=white] {VD1} (oe2);
 \draw[flujo] (oe2) -- node[font=\footnotesize,fill=white] {VD2} (oe3);
 \draw[flujo] (oe3) -- node[font=\footnotesize,fill=white] {VD3} (oe4);
-\node[objetivo,fill=red!8,below=0.8cm of oe4] (vd4) {\textbf{VD4}\\Expediente comparativo};
-\draw[flujo] (oe4) -- (vd4);
-\end{tikzpicture}
+\draw[flujo] (oe4) -- node[font=\footnotesize,fill=white] {VD4} (oe5);
+\node[objetivo,fill=red!8,below=0.8cm of oe5] (vd5) {\textbf{VD5}\\Escalamiento \textit{many-query}};
+\draw[flujo] (oe5) -- (vd5);
+\end{tikzpicture}%
+}
 \caption[Articulación secuencial de los objetivos específicos]{Articulación secuencial de los objetivos específicos. Fuente: Elaboración propia.}
 \label{fig:articulacion-objetivos-especificos}
 \end{figure}
@@ -451,7 +463,7 @@ Los objetivos específicos siguen una secuencia de construcción y evaluación: 
 \subsubsection{PROPOSICIÓN GENERAL}
 
 
-La incorporación explícita de la conductividad térmica espacialmente variable $\kx$ en un artefacto PINN 2D permite reproducir referencias verificadas con exactitud, consistencia física y estabilidad entre ejecuciones. Además, muestra diferencias de temperatura máxima y ampacidad frente a un entorno homogéneo equivalente cuando existen regiones de baja o alta conductividad próximas al cable. El proceso reporta, además, su trazabilidad y reproducibilidad.
+La incorporación explícita de la conductividad térmica espacialmente variable $\kx$ en un artefacto PINN 2D permite reproducir referencias verificadas con exactitud, consistencia física y estabilidad entre ejecuciones. Además, muestra diferencias de temperatura máxima y ampacidad frente a un entorno homogéneo equivalente cuando existen regiones de baja o alta conductividad próximas al cable, y su extensión paramétrica con anclas FEM dispersas generaliza en configuraciones externas superando en velocidad a FEM en optimización \textit{many-query}. El proceso reporta, además, su trazabilidad y reproducibilidad.
 
 
 \subsubsection{PROPOSICIONES ESPECÍFICAS}
@@ -483,28 +495,34 @@ $\delta_T=\SI{1}{\kelvin}$, con un error numérico
 $E_T<\SI{0.25}{\kelvin}$; se admiten resultados sin efecto relevante o inconclusos.
 
 
-\item El promedio aritmético por área de la región 2D de zanja con una zona localizada de baja $k$, como comparador principal (Sección~\ref{subsec:homogenizacion}), sobreestima $I_{\max}$ respecto del comparador heterogéneo por encima del umbral $\delta_I=2\,\pct{}$; asimismo, una PINN paramétrica entrenada con anclas dispersas generaliza en campo completo sobre configuraciones externas con menor latencia de inferencia que el cálculo FEM repetitivo en optimización tecnoeconómica. 
+\item El promedio aritmético por área de la región 2D de zanja con una zona localizada de baja $k$, como comparador principal (Sección~\ref{subsec:homogenizacion}), sobreestima $I_{\max}$ respecto del comparador heterogéneo por encima del umbral $\delta_I=2\,\pct{}$.
+\item Un sustituto PINN paramétrico entrenado mediante transferencia funcional de Sobolev desde el tronco verificado y guiado por física con anclas FEM dispersas alcanza precisión de ingeniería ($R^2\ge 0{,}98$, $\mathrm{MAPE}<2\,\pct{}$) sobre configuraciones externas no vistas y supera en varios órdenes de magnitud la velocidad de los solucionadores FEM repetitivos en optimización tecnoeconómica \textit{many-query}. 
 \end{enumerate}
 
 
 \begin{figure}[htbp]
 \centering
+\resizebox{\textwidth}{!}{%
 \begin{tikzpicture}[
- hip/.style={draw,rounded corners=3pt,minimum height=1.55cm,text width=3.15cm,align=center,font=\small},
- indic/.style={align=center,font=\footnotesize,text width=3.15cm},
+ hip/.style={draw,rounded corners=3pt,minimum height=1.55cm,text width=2.85cm,align=center,font=\small},
+ indic/.style={align=center,font=\footnotesize,text width=2.85cm},
  flujo/.style={-{Stealth[length=3mm]},thick}]
 \node[hip,fill=lightgray] (he1) {\textbf{HE1}\\Especificación trazable};
-\node[hip,fill=lightblue,right=0.55cm of he1] (he2) {\textbf{HE2}\\Artefacto aceptado};
-\node[hip,fill=green!10,right=0.55cm of he2] (he3) {\textbf{HE3}\\Efecto térmico};
-\node[hip,fill=yellow!15,right=0.55cm of he3] (he4) {\textbf{HE4}\\Efecto de ampacidad};
+\node[hip,fill=lightblue,right=0.45cm of he1] (he2) {\textbf{HE2}\\Artefacto aceptado};
+\node[hip,fill=green!10,right=0.45cm of he2] (he3) {\textbf{HE3}\\Efecto térmico};
+\node[hip,fill=yellow!15,right=0.45cm of he3] (he4) {\textbf{HE4}\\Efecto de ampacidad};
+\node[hip,fill=orange!12,right=0.45cm of he4] (he5) {\textbf{HE5}\\Escalamiento \textit{many-query}};
 \node[indic,below=0.55cm of he1] {Cobertura y trazabilidad};
 \node[indic,below=0.55cm of he2] {$E_T$, NRMSE, balance};
 \node[indic,below=0.55cm of he3] {$\Delta T_{\max}$, punto caliente};
 \node[indic,below=0.55cm of he4] {$I_{\max}$, $\Delta I$, margen};
+\node[indic,below=0.55cm of he5] {$R^2$, MAPE, aceleración ($\times$)};
 \draw[flujo] (he1) -- (he2);
 \draw[flujo] (he2) -- (he3);
 \draw[flujo] (he3) -- (he4);
-\end{tikzpicture}
+\draw[flujo] (he4) -- (he5);
+\end{tikzpicture}%
+}
 \caption[Articulación de hipótesis e indicadores principales]{Articulación de hipótesis e indicadores principales. Fuente: Elaboración propia.}
 \label{fig:articulacion-hipotesis-especificas}
 \end{figure}
@@ -535,6 +553,7 @@ OE1 & $P_1$: requisitos y datos & VD1: incompleta; pendiente; trazable aceptada 
 OE2 & $\{\mathrm{VD1},R_2\}$: referencia & VD2: rechazado; restringido; aceptado & $E_T$, NRMSE, residuos, balance, semillas \\
 OE3 & $\{\mathrm{VD2},E_3\}$: escenarios & VD3: inconcluso; sin efecto; efecto relevante; crítico & $T(x,y)$, $T_{\max}$, $\Delta T_{\max}$, punto caliente \\
 OE4 & $\{\mathrm{VD3},C_4\}$: pares & VD4: sin discrepancia; reducción; aumento; inconcluso & $I_{\max}$, $\Delta I$, margen, comparadores \\
+OE5 & $\{\mathrm{VD2},\mathrm{VD4},D_5\}$: catálogo 9D & VD5: no generaliza; sin ventaja; validado \textit{many-query} & $R^2$, MAPE, TOPSIS, tiempo y aceleración ($\times$) \\
 \bottomrule
 \end{tabularx}
 \end{table}
@@ -548,8 +567,8 @@ Cada etapa tiene una variable independiente (VI) discreta. La
 Las demás incorporan el producto de la etapa anterior:
 \textbf{VI2} reúne VD1 y las referencias de verificación $R_2$;
 \textbf{VI3} reúne VD2 aceptada y los escenarios térmicos $E_3$;
-y \textbf{VI4} reúne VD3 concluyente y los pares de comparación
-de ampacidad $C_4$.
+\textbf{VI4} reúne VD3 concluyente y los pares de comparación
+de ampacidad $C_4$; y \textbf{VI5} reúne el tronco verificado VD2, VD4 y el catálogo externo multiparamétrico $D_5$ (\SI{231}{\kilo\volt} y parámetros CAPEX+OPEX).
 
 
 Cada realización es un objeto de entrada completo. Por ejemplo,
@@ -564,8 +583,8 @@ describen el caso; no constituyen VI adicionales. Del mismo modo, las capas, neu
 Cada objetivo específico produce una variable dependiente (VD)
 discreta: \textbf{VD1}, la especificación trazable; \textbf{VD2},
 el artefacto y su expediente de verificación; \textbf{VD3},
-el expediente de evidencia térmica; y \textbf{VD4}, el expediente
-comparativo de ampacidad. La Tabla~\ref{tab:dimensiones-operativas}
+el expediente de evidencia térmica; \textbf{VD4}, el expediente
+comparativo de ampacidad; y \textbf{VD5}, el expediente de generalización paramétrica y optimización \textit{many-query}. La Tabla~\ref{tab:dimensiones-operativas}
 detalla las realizaciones de las VI y los estados de las VD, que se asignan con reglas fijadas antes de la evaluación final.
 
 
@@ -573,7 +592,7 @@ Los errores, residuos, $T(x,y)$, $\Tmax$, $\Delta\Tmax$, $\Imax$,
 $\Delta I\pct$ y el margen térmico son indicadores, no VD.
 La exactitud, la consistencia física, la robustez, la trazabilidad
 y la reproducibilidad son criterios transversales de evaluación DSR;
-no definen una quinta VD ni una quinta correspondencia
+no definen una sexta VD ni una sexta correspondencia
 problema--objetivo.
 
 
@@ -599,8 +618,10 @@ de las etapas siguientes.
  {\textbf{VI2}\\$\{\mathrm{VD1},R_2\}$};
 \node[io,fill=green!10,right=0.65cm of vi2] (vi3)
  {\textbf{VI3}\\$\{\mathrm{VD2},E_3\}$};
-\node[io,fill=yellow!15,right=0.65cm of vi3] (vi4)
+\node[io,fill=yellow!15,right=0.55cm of vi3] (vi4)
  {\textbf{VI4}\\$\{\mathrm{VD3},C_4\}$};
+\node[io,fill=orange!12,right=0.55cm of vi4] (vi5)
+ {\textbf{VI5}\\$\{\mathrm{VD2},\mathrm{VD4},D_5\}$};
 
 
 \node[etapa,below=0.55cm of vi1] (oe1) {\textbf{OE1}\\Especificar};
@@ -610,6 +631,8 @@ de las etapas siguientes.
  {\textbf{OE3}\\Evaluar escenarios};
 \node[etapa,below=0.55cm of vi4] (oe4)
  {\textbf{OE4}\\Comparar ampacidad};
+\node[etapa,below=0.55cm of vi5] (oe5)
+ {\textbf{OE5}\\Validar 9D y optimizar};
 
 
 \node[io,fill=lightgray,below=0.55cm of oe1] (vd1)
@@ -620,16 +643,18 @@ de las etapas siguientes.
  {\textbf{VD3}\\Expediente térmico};
 \node[io,fill=yellow!15,below=0.55cm of oe4] (vd4)
  {\textbf{VD4}\\Expediente de ampacidad};
+\node[io,fill=orange!12,below=0.55cm of oe5] (vd5)
+ {\textbf{VD5}\\Escalamiento \textit{many-query}};
 
 
-\node[io,fill=red!8,text width=14.5cm,
- below=1.05cm of vd2,xshift=1.9cm] (p)
+\node[io,fill=red!8,text width=17.5cm,
+ below=1.05cm of vd3] (p)
  {\textbf{Parámetros y controles del caso (no son VI):}
  $\kx$, $C_k$, $f_h$, $d_h/D$, geometría, pérdidas, contornos,
- dominio y configuración numérica aceptada.};
+ dominio, configuración numérica aceptada y parámetros CAPEX+OPEX.};
 
 
-\foreach \n in {1,2,3,4}{
+\foreach \n in {1,2,3,4,5}{
  \draw[arr] (vi\n) -- (oe\n);
  \draw[arr] (oe\n) -- (vd\n);
 }
@@ -639,6 +664,8 @@ de las etapas siguientes.
  node[font=\footnotesize,fill=white] {hereda} (vi3.south west);
 \draw[arr] (vd3.east) to[bend left=22]
  node[font=\footnotesize,fill=white] {hereda} (vi4.south west);
+\draw[arr] (vd4.east) to[bend left=22]
+ node[font=\footnotesize,fill=white] {hereda} (vi5.south west);
 \end{tikzpicture}
 }%
 \caption{Modelo entrada--proceso--salida. VD1--VD3 se incorporan
@@ -684,6 +711,7 @@ El Procedimiento~\ref{proc:dsr-corto} unifica las seis actividades DSR con las e
 \item \textbf{Construcción y verificación piloto:} auditar las 29 referencias FEM $P_2$ (Etapa 0), ejecutar la selección sistemática multiparalela y confirmar el artefacto bajo F2 (VD2).
 \item \textbf{Demostración y evaluación térmica:} aplicar el artefacto congelado a los 24 escenarios controlados de heterogeneidad pareados (VD3).
 \item \textbf{Comparación de ampacidad:} estimar $I_{\max}$ heterogénea frente a comparadores homogéneos equivalentes sobre $\Omega_{\mathrm{zanja}}$ (VD4).
+\item \textbf{Generalización paramétrica y optimización \textit{many-query}:} validar el sustituto paramétrico 9D en \num{420} configuraciones externas de \SI{231}{\kilo\volt} y demostrar su ventaja frente a FEM en optimización CAPEX+OPEX (VD5).
 \item \textbf{Síntesis DSR y comunicación:} consolidar principios de diseño, límites de validez y artefactos reproducibles.
 \end{enumerate}
 \noindent\rule{\textwidth}{0.6pt}
@@ -703,11 +731,13 @@ La Figura~\ref{fig:sintesis-metodologica-dsr} muestra cómo se encadenan esos pr
 \node[nodo,fill=lightblue,right=0.45cm of a1] (a2) {VD2\\Artefacto verificable};
 \node[nodo,fill=green!10,right=0.45cm of a2] (a3) {VD3\\Evidencia térmica};
 \node[nodo,fill=yellow!15,right=0.45cm of a3] (a4) {VD4\\Ampacidad};
-\node[nodo,fill=orange!12,below=0.75cm of a2,xshift=1.5cm] (cierre) {Síntesis DSR\\Principios y procedimiento};
+\node[nodo,fill=orange!12,right=0.45cm of a4] (a5) {VD5\\Escalamiento 9D};
+\node[nodo,fill=red!8,below=0.75cm of a3] (cierre) {Síntesis DSR\\Principios y procedimiento};
 \draw[flecha] (a1) -- (a2);
 \draw[flecha] (a2) -- (a3);
 \draw[flecha] (a3) -- (a4);
-\draw[flecha] (a4.south) |- (cierre.east);
+\draw[flecha] (a4) -- (a5);
+\draw[flecha] (a5.south) |- (cierre.east);
 \draw[flecha,dashed] (cierre.west) -| (a1.south);
 \end{tikzpicture}
 }

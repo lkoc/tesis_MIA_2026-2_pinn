@@ -1,140 +1,693 @@
-"""Vista 2: Ejecución de modelos PINN, transferencia, encadenamiento, FEniCSx y ampacidad."""
+"""Vista 2: Entrenamiento, Inferencia, Modos (x,y)/Inverso/Paramétrico, FEM y Mallas."""
 
 from __future__ import annotations
 
+from pathlib import Path
+import json
+import numpy as np
+import matplotlib.pyplot as plt
 import streamlit as st  # type: ignore
 
 import pinn_thermal.models  # noqa: F401
 from pinn_thermal.core.ampacity import AmpacitySolver
 from pinn_thermal.core.base_model import ModelRegistry
 from pinn_thermal.core.device import DeviceManager
+from pinn_thermal.core.evaluation import PhysicsAuditor, evaluate_model
+from pinn_thermal.core.iec60287 import (
+    IEC60287Solver,
+    IEC60502CorrectionFactorSolver,
+    compare_iec_formulations,
+    compute_equivalent_soil_conductivity,
+)
+from pinn_thermal.core.parametric_trainer import ParametricTrainConfig
 from pinn_thermal.core.trainer import PINNTrainer, TrainConfig
 from pinn_thermal.core.transfer import CompatibilityChecker
+from pinn_thermal.fem.mesh_resolution import build_mesh_plan
+from pinn_thermal.fem.python_solver import PythonP2FEMSolver
 from pinn_thermal.fem.runner import FEniCSxAdapter
+from pinn_thermal.visualization.grids import GridSampler
+from pinn_thermal.visualization.plots import InteractivePlotter
+from frontend.parametric_engine import (
+    CABLE_CATALOG,
+    PHYS_COLS,
+    benchmark_9d_on_cymcap_420,
+    eval_pinn_9d_single_field,
+    filter_true_9d_checkpoints,
+    load_9d_checkpoint_model,
+    load_cymcap_9d_context,
+    sweep_9d_1d,
+    train_or_resume_9d_pinn,
+    train_parametric_current_3d,
+    verify_design_with_fem_p2,
+)
 from frontend.state import WorkspaceStore
 
 
-def render_runner_view(store: WorkspaceStore) -> None:
-    st.header("2. Entrenamiento PINN, Transferencia entre Redes y Referencia FEM")
+def _find_fem_reference_for_case(store: WorkspaceStore, case_id: str) -> Path | None:
+    """Busca una referencia FEM P2 existente para el caso (campaña, solver interno o workspace)."""
+    candidates = [
+        store.campaign_dir / "fem_references" / case_id,
+        store.campaign_dir / "fem_python_internal" / case_id,
+    ]
+    for cand in candidates:
+        if cand.is_dir():
+            fem_files = sorted(cand.glob("fem_l*.json"))
+            if fem_files:
+                return fem_files[-1]
+            if (cand / "result.json").exists():
+                return cand
+    for r in store.list_runs(sources=("workspace",)):
+        if r.get("kind") == "fem" and r.get("case") == case_id:
+            return Path(r["path"])
+    return None
 
-    problems = store.list_all_problems()
+
+def _optimal_campaign_preset(problem, selected_arch: str | None = None) -> dict:
+    """Devuelve la configuración óptima validada en campaña por tipo de problema y arquitectura."""
+    cid = str(getattr(problem, "id", "")).lower()
+    fam = str(getattr(problem, "family", "generic")).lower()
+    has_layers = any(
+        isinstance(getattr(r, "conductivity", None), dict)
+        and r.conductivity.get("type") in ("layers", "table_1d", "table_2d")
+        for r in getattr(problem, "regions", [])
+    )
+
+    if cid.startswith("mms_") or cid == "two_layer_slab" or fam == "mms":
+        scenario = "MMS / Analítico"
+        winner_arch = "M0R"
+        adam_steps, lbfgs_steps, lbfgs_iter = 800, 100, 20
+        n_int, n_bnd, n_iface = 1200, 200, 200
+        focused, exact_energy, engd, mg2 = False, False, False, False
+        beta = 1.0
+        note = "Compuerta MMS: muestreo mixto sin focalización, precisión mixta FP32->FP64."
+    elif cid == "annulus" or getattr(problem, "domain_shape", "") == "annulus":
+        scenario = "Corona anular (annulus)"
+        winner_arch = "CUSPR"
+        adam_steps, lbfgs_steps, lbfgs_iter = 1000, 150, 20
+        n_int, n_bnd, n_iface = 1500, 256, 256
+        focused, exact_energy, engd, mg2 = True, True, False, False
+        beta = 1.0
+        note = "Escala log-radial (ro/ri=333): CUSPR/M1 alcanzan NRMSE ~0.023%."
+    elif cid.startswith("symmetric_") or cid == "kim_v5_summer":
+        scenario = "Esquinas Dirichlet-Robin incompatibles"
+        winner_arch = "CUSP_EXACT"
+        adam_steps, lbfgs_steps, lbfgs_iter = 1500, 150, 15
+        n_int, n_bnd, n_iface = 2500, 320, 320
+        focused, exact_energy, engd, mg2 = True, True, True, False
+        beta = 1.0
+        note = "Atenuación de esquinas beta=1.0 + ENGD (16,25) + precisión mixta FP32->FP64."
+    elif cid.startswith("kim_"):
+        scenario = "Dominio multiescala extenso (kim_*)"
+        winner_arch = "M0R"
+        adam_steps, lbfgs_steps, lbfgs_iter = 2000, 150, 15
+        n_int, n_bnd, n_iface = 3000, 400, 400
+        focused, exact_energy, engd, mg2 = True, True, False, True
+        beta = 1.0
+        note = "M0R con Multigrid 2 niveles + exact_energy=True + focus_surfaces=False."
+    elif has_layers or cid == "xlpe_discrete_layers":
+        scenario = "Cable en suelo estratificado / tablas"
+        winner_arch = "M1_EXACT"
+        adam_steps, lbfgs_steps, lbfgs_iter = 1500, 150, 10
+        n_int, n_bnd, n_iface = 2500, 320, 320
+        focused, exact_energy, engd, mg2 = True, True, False, False
+        beta = 1.0
+        note = "M1_EXACT multi-estrato (imágenes Carslaw-Jaeger) con initializer=None."
+    else:
+        scenario = "Cable subterráneo estándar"
+        winner_arch = "M0R"
+        adam_steps, lbfgs_steps, lbfgs_iter = 1500, 150, 15
+        n_int, n_bnd, n_iface = 2000, 300, 300
+        focused, exact_energy, engd, mg2 = True, True, False, False
+        beta = 1.0
+        note = "Protocolo ganador de campaña: NAdam cosenoidal FP32 -> L-BFGS FP64."
+
+    arch_use = selected_arch or winner_arch
+    fbpinn_zoom = arch_use.startswith("FBPINN")
+    if arch_use != "M0R":
+        mg2 = False
+
+    return {
+        "scenario": scenario,
+        "winner_arch": winner_arch,
+        "arch": arch_use,
+        "device": "cpu",
+        "first_order_optimizer": "NAdam",
+        "lr_scheduler": "cosine",
+        "activation": "tanh",
+        "dtype": "float32",
+        "lbfgs_dtype": "float64",
+        "adam_steps": adam_steps,
+        "lbfgs_steps": lbfgs_steps,
+        "lbfgs_iterations": lbfgs_iter,
+        "lr": 0.002,
+        "width": 32,
+        "depth": 3,
+        "sampling": "mixed",
+        "focused": focused,
+        "focus_surfaces": False,
+        "exact_energy": exact_energy,
+        "area_quadrature": False,
+        "corner_attenuation_beta": beta,
+        "engd_preconditioner": engd,
+        "multigrid_2level": mg2,
+        "fbpinn_trench_zoom": fbpinn_zoom,
+        "attention": None,
+        "initializer": None,
+        "input_normalization": "region_coordinates",
+        "intra_case_workers": "auto",
+        "n_interior": n_int,
+        "n_boundary": n_bnd,
+        "n_interface": n_iface,
+        "note": note,
+    }
+
+
+def _apply_preset_to_state(preset: dict) -> None:
+    mapping = {
+        "pinn_arch": preset["arch"],
+        "pinn_device": preset["device"],
+        "pinn_opt1": preset["first_order_optimizer"],
+        "pinn_sched": preset["lr_scheduler"],
+        "pinn_act": preset["activation"],
+        "pinn_dtype": preset["dtype"],
+        "pinn_lbfgs_dtype": preset["lbfgs_dtype"],
+        "pinn_adam_steps": preset["adam_steps"],
+        "pinn_lbfgs_steps": preset["lbfgs_steps"],
+        "pinn_lbfgs_iter": preset["lbfgs_iterations"],
+        "pinn_lr": preset["lr"],
+        "pinn_width": preset["width"],
+        "pinn_depth": preset["depth"],
+        "pinn_sampling": preset["sampling"],
+        "pinn_focused": preset["focused"],
+        "pinn_focus_surfaces": preset["focus_surfaces"],
+        "pinn_exact_energy": preset["exact_energy"],
+        "pinn_area_quad": preset["area_quadrature"],
+        "pinn_beta": preset["corner_attenuation_beta"],
+        "pinn_engd": preset["engd_preconditioner"],
+        "pinn_mg2": preset["multigrid_2level"],
+        "pinn_fbpinn_zoom": preset["fbpinn_trench_zoom"],
+        "pinn_attention": preset["attention"],
+        "pinn_initializer": preset["initializer"],
+        "pinn_input_norm": preset["input_normalization"],
+        "pinn_intra_workers": preset["intra_case_workers"],
+        "pinn_n_int": preset["n_interior"],
+        "pinn_n_bnd": preset["n_boundary"],
+        "pinn_n_iface": preset["n_interface"],
+    }
+    for k, v in mapping.items():
+        st.session_state[k] = v
+    st.session_state["pinn_preset_banner"] = (
+        f"Perfil óptimo aplicado ({preset['scenario']} | arquitectura `{preset['arch']}`): {preset['note']}"
+    )
+
+
+def _plot_collocation_preview(problem, n_interior: int, n_boundary: int, focused: bool, focus_surfaces: bool) -> None:
+    n_reg = max(len(problem.regions), 1)
+    n_per_reg = max(int(n_interior // n_reg), 50)
+    int_pts_list = []
+    for reg in problem.regions:
+        if focused:
+            arr = problem.focused_interior_pool(reg, n_per_reg, seed=101, policy="mixed")
+        else:
+            arr = problem.sample_interior(reg, n_per_reg, seed=101, policy="mixed")
+        if arr is not None and len(arr) > 0:
+            int_pts_list.append(np.asarray(arr))
+
+    bnd_pts_list = [np.asarray(b["xy"]) for b in problem.sample_boundary_regions(max(int(n_boundary // 4), 20)) if len(b.get("xy", [])) > 0]
+    if_pts_list = [np.asarray(iface["xy"]) for iface in problem.sample_interfaces(max(int(n_boundary // 4), 20)) if len(iface.get("xy", [])) > 0]
+
+    pts = {
+        "interior": np.vstack(int_pts_list) if int_pts_list else np.empty((0, 2)),
+        "boundary": np.vstack(bnd_pts_list) if bnd_pts_list else np.empty((0, 2)),
+        "interface": np.vstack(if_pts_list) if if_pts_list else np.empty((0, 2)),
+    }
+    fig, ax = plt.subplots(figsize=(6.5, 4.2), dpi=130)
+    for key, color, label, sz in (
+        ("interior", "#2b5c8f", "Interior", 4),
+        ("boundary", "#1f6f4a", "Contorno", 8),
+        ("interface", "#d95f02", "Interfaz", 10),
+    ):
+        arr = pts.get(key)
+        if arr is not None and len(arr) > 0:
+            ax.scatter(arr[:, 0], arr[:, 1], s=sz, c=color, alpha=0.65, label=f"{label} ({len(arr)})")
+    ax.set_aspect("equal")
+    ax.set_title(f"Nube de colocación — {problem.id}", fontsize=10, fontweight="bold")
+    ax.set_xlabel("x [m]", fontsize=8)
+    ax.set_ylabel("y [m]", fontsize=8)
+    ax.legend(loc="best", fontsize=7, framealpha=0.85)
+    fig.tight_layout()
+    st.pyplot(fig, width="stretch", alt=f"Puntos de colocación para {problem.id}")
+    plt.close(fig)
+
+
+def _plot_fem_mesh_preview(problem, level: int, adaptive_steps: int, adaptive_fraction: float, fem_cache_dir: Path) -> None:
+    solver = PythonP2FEMSolver(level=level, adaptive_steps=adaptive_steps, adaptive_fraction=adaptive_fraction)
+    plan = build_mesh_plan(problem, level=level)
+    pts0, tris0, _ = solver.build_mesh(problem, plan)
+    dof_xy0, tris_p2_0, bnd0, _ = solver.promote_p1_to_p2(pts0, tris0, problem)
+    dof_t0, _, tri_owners0, abs_det0, _, _, _ = solver.assemble_and_solve(problem, dof_xy0, tris_p2_0, bnd0)
+    if problem.domain_shape == "rectangle" and adaptive_steps > 0:
+        pts1, tris1 = solver.refine_mesh(problem, pts0, tris0, dof_xy0, tris_p2_0, dof_t0, tri_owners0, abs_det0)
+    else:
+        pts1, tris1 = pts0, tris0
+
+    fig, axes = plt.subplots(1, 3, figsize=(15.5, 4.4), dpi=130)
+    axes[0].triplot(pts0[:, 0], pts0[:, 1], tris0, color="#2b5c8f", lw=0.35)
+    axes[0].set_aspect("equal")
+    axes[0].set_title(f"Inicial L{level} (V={len(pts0)}, T={len(tris0)})", fontsize=9, fontweight="bold")
+
+    axes[1].triplot(pts1[:, 0], pts1[:, 1], tris1, color="#1f6f4a", lw=0.35)
+    if len(pts1) > len(pts0):
+        axes[1].scatter(pts1[len(pts0):, 0], pts1[len(pts0):, 1], s=5, color="#d95f02", label=f"+{len(pts1)-len(pts0)} nodos")
+        axes[1].legend(loc="lower right", fontsize=7)
+    axes[1].set_aspect("equal")
+    axes[1].set_title(f"Adaptativa (V={len(pts1)}, T={len(tris1)})", fontsize=9, fontweight="bold")
+
+    if problem.domain_shape == "rectangle":
+        cables = [r.shape.center for r in problem.regions if r.kind == "conductor" and hasattr(r.shape, "center")]
+        cxy = np.array(cables, dtype=float) if cables else np.array([[0.0, -1.0]])
+        cx_m, cy_m = float(np.mean(cxy[:, 0])), float(np.mean(cxy[:, 1]))
+        sx = max(0.75, float(np.ptp(cxy[:, 0])) * 1.1 + 0.55)
+        sy = max(0.65, float(np.ptp(cxy[:, 1])) * 1.1 + 0.55)
+        xlim, ylim = (cx_m - sx, cx_m + sx), (cy_m - sy, min(0.0, cy_m + sy))
+    else:
+        r_ext = float(max(abs(problem.bounds[0]), abs(problem.bounds[1])))
+        rz = min(r_ext * 1.05, 2.0)
+        xlim, ylim = (-rz, rz), (-rz, rz)
+
+    gx = np.linspace(xlim[0], xlim[1], 140)
+    gy = np.linspace(ylim[0], ylim[1], 140)
+    gxx, gyy = np.meshgrid(gx, gy)
+    owners = problem.owner_index(np.column_stack([gxx.ravel(), gyy.ravel()])).reshape(gxx.shape)
+    axes[2].pcolormesh(gxx, gyy, owners, cmap="Pastel2", shading="auto", alpha=0.55)
+    axes[2].triplot(pts1[:, 0], pts1[:, 1], tris1, color="#222222", lw=0.4, alpha=0.65)
+    gmsh_npz = fem_cache_dir / problem.id / f"fem_l{level}.npz"
+    if gmsh_npz.is_file():
+        g_xy = np.load(gmsh_npz)["dof_xy"]
+        in_b = (g_xy[:, 0] >= xlim[0]) & (g_xy[:, 0] <= xlim[1]) & (g_xy[:, 1] >= ylim[0]) & (g_xy[:, 1] <= ylim[1])
+        if np.any(in_b):
+            axes[2].scatter(g_xy[in_b, 0], g_xy[in_b, 1], s=4, color="#d62728", alpha=0.5, label="Gmsh OCC")
+            axes[2].legend(loc="lower right", fontsize=7)
+    axes[2].set_xlim(xlim)
+    axes[2].set_ylim(ylim)
+    axes[2].set_aspect("equal")
+    axes[2].set_title("Zoom material + Gmsh OCC", fontsize=9, fontweight="bold")
+    fig.tight_layout()
+    st.pyplot(fig, width="stretch", alt=f"Mallas FEM para {problem.id}")
+    plt.close(fig)
+
+
+def render_runner_view(store: WorkspaceStore) -> None:
+    st.caption("Separa explícitamente la fase de entrenamiento, la inferencia sobre modelos resueltos y la verificación FEM.")
+
+    problems = store.list_all_problems(extra_dirs=st.session_state.get("custom_case_dirs", []))
     if not problems:
         st.warning("No se encontraron casos disponibles.")
         return
 
     labels = [f"[{p['category']}] {p['id']} — {p['title']}" for p in problems]
-    p_idx = st.selectbox("Problema físico", range(len(problems)), format_func=lambda i: labels[i])
+    p_idx = st.selectbox("Problema físico activo", range(len(problems)), format_func=lambda i: labels[i])
     problem = store.load_problem(problems[p_idx]["path"])
+    diag = store.diagnose_case(problem.doc)
 
-    solver_kind = st.radio("Motor a ejecutar", ["Red Neuronal PINN", "Referencia FEM (FEniCSx)", "Cálculo de Ampacidad Máxima"], horizontal=True)
+    tab_pinn, tab_inv, tab_param, tab_fem, tab_inf = st.tabs(
+        [
+            "Entrenamiento PINN 2D (x, y)",
+            "Modo Inverso (theta, I) y Ampacidad",
+            "PINN Paramétrica (3D / 9D)",
+            "FEM P2 y Visualizador de Mallas",
+            "Inferencia Rápida (Modelos Resueltos)",
+        ]
+    )
 
-    if solver_kind == "Referencia FEM (FEniCSx)":
-        level = st.slider("Nivel de refinamiento de malla Gmsh + DolfinX P2", min_value=1, max_value=4, value=2)
-        if st.button("Ejecutar FEniCSx", type="primary"):
-            run_dir = store.make_run_dir(problem.id, f"FEM_L{level}")
-            with st.spinner("Ejecutando malla Gmsh y solucionador DolfinX P2 en WSL/nativo..."):
-                art = FEniCSxAdapter().solve(problem, output_dir=run_dir, level=level)
-            st.success(f"FEM completado en `{run_dir.name}` — Tmax = {art.result['Tmax_C']:.3f} °C, Balance = {art.result['balance_pct']:.4f}%")
-        return
+    # ------------------------------------------------------------------
+    # TAB 1: Entrenamiento PINN 2D (x, y)
+    # ------------------------------------------------------------------
+    with tab_pinn:
+        models = ModelRegistry.list_models()
+        rec_arch = diag["recommended_arch"]
 
-    if solver_kind == "Cálculo de Ampacidad Máxima":
-        runs = [r for r in store.list_runs() if r["case"] == problem.id or True]
-        st.info("El cálculo de ampacidad busca mediante bisección la potencia máxima permisible para respetar Tmax objetivo usando PINN o FEM.")
-        t_target = st.number_input("Temperatura máxima admisible del conductor [°C]", value=90.0)
-        method_amp = st.selectbox("Evaluador térmico", ["PINN rápido (M1_EXACT / CUSPR)", "FEniCSx"])
-        if st.button("Calcular Ampacidad Admisible", type="primary"):
-            solver = AmpacitySolver(target_temp_C=t_target)
-            with st.spinner("Resolviendo potencia máxima mediante bisección térmica..."):
-                if method_amp == "FEniCSx":
-                    res = solver.solve_with_fem(problem, work_dir=store.runs_dir / "_tmp_ampacity", level=1)
-                else:
-                    cfg = TrainConfig(adam_steps=300, lbfgs_steps=20, width=24, depth=3)
-                    res = solver.solve_with_pinn(problem, architecture="CUSPR", config=cfg, work_dir=store.runs_dir / "_tmp_ampacity")
-            st.success(
-                f"Corriente I_mid = {res.I_mid_A:.2f} A | Pérdida lineal = {res.power_W_m:.2f} W/m | "
-                f"Tmax = {res.Tmax_at_mid_C:.2f} °C | Convergencia = {res.converged}"
+        pb1, pb2 = st.columns(2)
+        if pb1.button("Usar óptimos ganadores (problema + arquitectura)", type="secondary", width="stretch"):
+            _apply_preset_to_state(_optimal_campaign_preset(problem, selected_arch=None))
+            st.rerun()
+        if pb2.button("Usar óptimos para la arquitectura actual", type="secondary", width="stretch"):
+            cur_arch = st.session_state.get("pinn_arch", rec_arch)
+            _apply_preset_to_state(_optimal_campaign_preset(problem, selected_arch=cur_arch))
+            st.rerun()
+
+        if st.session_state.get("pinn_preset_banner"):
+            st.info(st.session_state["pinn_preset_banner"], icon=":material/auto_awesome:")
+
+        col1, col2, col3 = st.columns(3)
+        with col1:
+            if "pinn_arch" not in st.session_state or st.session_state["pinn_arch"] not in models:
+                st.session_state["pinn_arch"] = rec_arch if rec_arch in models else models[0]
+            arch = st.selectbox(
+                "Arquitectura PINN",
+                models,
+                key="pinn_arch",
+                help="Las 18 arquitecturas registradas en ModelRegistry.",
             )
-        return
+            meta = ModelRegistry.get_metadata(arch)
+            st.caption(f"{meta.authors} ({meta.year}) — {meta.doi or 'tesis'}")
+        with col2:
+            hw = DeviceManager.describe()
+            dev_opts = ["auto", *[name for name, info in hw["backends"].items() if info.get("available")]]
+            device = st.selectbox("Dispositivo", dev_opts, key="pinn_device")
+            opt1 = st.selectbox("Optimizador 1.er orden", ["NAdam", "Adam"], key="pinn_opt1", help="NAdam con decaimiento cosenoidal es el protocolo recomendado.")
+            lr_sched = st.selectbox("Scheduler LR", ["cosine", "none"], key="pinn_sched")
+        with col3:
+            activation = st.selectbox("Activación", ["tanh", "silu", "gelu", "sin"], key="pinn_act")
+            dtype = st.selectbox("Precisión fase 1", ["float32", "float64"], key="pinn_dtype")
+            lbfgs_dtype = st.selectbox("Precisión L-BFGS", ["float64", "float32", None], key="pinn_lbfgs_dtype", help="float64 evita estancamiento Strong Wolfe.")
 
-    # Entrenamiento / Continuación / Transferencia / Encadenamiento PINN
-    models = ModelRegistry.list_models()
-    col1, col2, col3 = st.columns(3)
-    with col1:
-        arch = st.selectbox("Arquitectura PINN", models, index=models.index("M1_EXACT") if "M1_EXACT" in models else 0)
-        meta = ModelRegistry.get_metadata(arch)
-        st.caption(f"Autores: {meta.authors} ({meta.year}) — {meta.doi or 'tesis'}")
-    with col2:
-        hw = DeviceManager.describe()
-        dev_opts = ["auto", *[name for name, info in hw["backends"].items() if info.get("available")]]
-        device = st.selectbox("Dispositivo hardware", dev_opts)
-        dtype = st.selectbox("Precisión numérica", ["float32", "float64"])
-    with col3:
-        activation = st.selectbox("Activación", ["tanh", "silu", "gelu", "sin"])
-        initializer = st.selectbox("Inicializador discreto previo", [None, "rbf_readout", "rbf_pretrain", "fem_readout", "fem_pretrain"])
+        with st.expander("Hiperparámetros completos (`TrainConfig`) y puntos de colocación"):
+            h1, h2, h3, h4 = st.columns(4)
+            adam_steps = h1.number_input("Pasos 1.er orden", 0, 50000, int(diag["recommended_cfg"]["adam_steps"]), key="pinn_adam_steps")
+            lbfgs_steps = h2.number_input("Pasos L-BFGS", 0, 3000, int(diag["recommended_cfg"]["lbfgs_steps"]), key="pinn_lbfgs_steps")
+            lbfgs_iter = h3.number_input("Iteraciones/paso L-BFGS", 1, 50, 20, key="pinn_lbfgs_iter")
+            lr = h4.number_input("Learning rate", 1e-5, 1e-1, 0.002, format="%.5f", key="pinn_lr")
 
-    with st.expander("Hiperparámetros de entrenamiento y muestreo"):
-        h1, h2, h3, h4 = st.columns(4)
-        adam_steps = h1.number_input("Pasos Adam", min_value=0, max_value=50000, value=600)
-        lbfgs_steps = h2.number_input("Pasos L-BFGS", min_value=0, max_value=2000, value=40)
-        width = h3.number_input("Ancho de capa (`width`)", min_value=8, max_value=256, value=32)
-        depth = h4.number_input("Capas ocultas (`depth`)", min_value=1, max_value=10, value=3)
-        focused = st.checkbox("Muestreo focalizado cerca de cables", value=problem.family == "cable")
-        attention = st.selectbox("Atención adaptativa (requiere L-BFGS=0)", [None, "rba", "sa"])
+            r1, r2, r3, r4 = st.columns(4)
+            width = r1.number_input("Ancho (`width`)", 8, 256, 32, key="pinn_width")
+            depth = r2.number_input("Capas (`depth`)", 1, 10, 3, key="pinn_depth")
+            init_seed = r3.number_input("Semilla init", 0, 99999, 11, key="pinn_init_seed")
+            samp_seed = r4.number_input("Semilla muestreo", 0, 99999, 101, key="pinn_samp_seed")
 
-    # Continuación o transferencia desde otro artefacto compatible o de distinto JSON
-    existing_runs = store.list_runs()
-    run_choices = ["(Ninguno — entrenar desde inicialización fresca)"] + [r["run_id"] for r in existing_runs]
-    cont_pick = st.selectbox("Reutilizar / Continuar desde solución anterior (Jupyter, CLI o Streamlit)", run_choices)
-    cont_kind = "fresh"
-    transfer_mode = "auto"
-    chain_mode = "residual"
-    if cont_pick != run_choices[0]:
-        c_col1, c_col2 = st.columns(2)
-        cont_kind = c_col1.selectbox(
-            "Estrategia de reutilización",
-            ["warm_start (pesos o transferencia funcional)", "chain (encadenar salida previa como entrada/base)", "exact_resume (reanudar optimizador exacto)"],
+            c_pts1, c_pts2, c_pts3 = st.columns(3)
+            n_interior_pts = c_pts1.number_input("Puntos interior", 100, 20000, 2000, step=100, key="pinn_n_int")
+            n_boundary_pts = c_pts2.number_input("Puntos contorno", 32, 5000, 300, step=32, key="pinn_n_bnd")
+            n_interface_pts = c_pts3.number_input("Puntos interfaz", 32, 5000, 300, step=32, key="pinn_n_iface")
+
+            s1, s2, s3, s4 = st.columns(4)
+            sampling = s1.selectbox("Muestreo", ["mixed", "uniform", "lhs"], key="pinn_sampling")
+            focused = s2.checkbox("Muestreo focalizado", value=True, key="pinn_focused")
+            focus_surfaces = s3.checkbox("focus_surfaces", value=False, key="pinn_focus_surfaces", help="Mantener False cuando exact_energy=True.")
+            exact_energy = s4.checkbox("exact_energy", value=bool(diag["recommended_cfg"]["exact_energy"]), key="pinn_exact_energy")
+
+            f1, f2, f3, f4 = st.columns(4)
+            area_quad = f1.checkbox("area_quadrature", value=bool(diag["recommended_cfg"]["area_quadrature"]), key="pinn_area_quad")
+            engd = f2.checkbox("engd_preconditioner", value=False, key="pinn_engd")
+            mg2 = f3.checkbox("multigrid_2level", value=False, key="pinn_mg2")
+            attention = f4.selectbox("Atención adaptativa", [None, "rba", "sa"], key="pinn_attention")
+
+            p1, p2, p3, p4, p5 = st.columns(5)
+            initializer = p1.selectbox("Inicializador", [None, "rbf_readout", "rbf_pretrain", "fem_readout", "fem_pretrain"], key="pinn_initializer")
+            input_norm = p2.selectbox("Normalización", ["region_coordinates", None, "unit_box_v1", "trench_conformal"], key="pinn_input_norm")
+            intra_workers = p3.selectbox("intra_case_workers", ["auto", 1, 2, 4, 6], key="pinn_intra_workers")
+            corner_beta = p4.number_input("corner_beta", 0.0, 2.0, 1.0, step=0.25, key="pinn_beta")
+            fbpinn_zoom = p5.checkbox("fbpinn_trench_zoom", value=False, key="pinn_fbpinn_zoom")
+
+        with st.expander("Visualizar puntos de colocación antes de entrenar", expanded=False):
+            n_int_prev = st.slider("Puntos interiores (vista previa)", 200, 4000, 1000, step=200)
+            if st.button("Previsualizar nube de colocación", width="content"):
+                _plot_collocation_preview(problem, n_int_prev, 200, focused, focus_surfaces)
+
+        existing_runs = store.list_runs(sources=("workspace",), extra_dirs=st.session_state.get("custom_run_dirs", []))
+        run_path_map = {r["run_id"]: Path(r["path"]) for r in existing_runs}
+        run_choices = ["(Inicialización fresca)"] + list(run_path_map.keys())
+        cont_pick = st.selectbox("Reutilizar / Continuar desde solución anterior", run_choices)
+        cont_kind, transfer_mode, chain_mode = "fresh", "auto", "residual"
+        if cont_pick != run_choices[0]:
+            cc1, cc2 = st.columns(2)
+            cont_kind = cc1.selectbox("Estrategia", ["warm_start", "chain", "exact_resume"])
+            if cont_kind == "warm_start":
+                transfer_mode = cc2.selectbox("Modo de transferencia", ["auto", "weights", "functional_readout", "functional_readout_gls", "functional_pretrain"])
+            elif cont_kind == "chain":
+                chain_mode = cc2.selectbox("Modo encadenamiento", ["residual", "feature"])
+            if st.button("Verificar compatibilidad", width="content"):
+                src_art = store.load_run(run_path_map[cont_pick])
+                tgt_tmp = ModelRegistry.build(problem, arch, width=int(width), depth=int(depth), activation=activation)
+                st.json(CompatibilityChecker.check(src_art, tgt_tmp).to_dict())
+
+        if st.button("Iniciar entrenamiento PINN 2D", type="primary", width="content"):
+            run_dir = store.make_run_dir(problem.id, arch)
+            cfg = TrainConfig(
+                adam_steps=int(adam_steps),
+                lbfgs_steps=0 if attention else int(lbfgs_steps),
+                lbfgs_iterations=int(lbfgs_iter),
+                lr=float(lr),
+                first_order_optimizer=opt1,
+                lr_scheduler=lr_sched,
+                width=int(width),
+                depth=int(depth),
+                activation=activation,
+                device=device,
+                dtype=dtype,
+                lbfgs_dtype=lbfgs_dtype,
+                sampling=sampling,
+                focused=focused,
+                focus_surfaces=focus_surfaces,
+                exact_energy=exact_energy,
+                area_quadrature=area_quad,
+                corner_attenuation_beta=float(corner_beta),
+                fbpinn_trench_zoom=bool(fbpinn_zoom),
+                engd_preconditioner=engd,
+                multigrid_2level=mg2,
+                resample_every=100 if focused else 0,
+                attention=attention,
+                initializer=initializer,
+                input_normalization=input_norm,
+                points={"n_interior": int(n_interior_pts), "n_layer": max(int(n_interior_pts) // 2, 128), "n_boundary": int(n_boundary_pts), "n_face": int(n_interface_pts)},
+                weights={"pde": 1.0, "energy": 100.0 if exact_energy else 0.0, "interface_flux": 100.0},
+                init_seed=int(init_seed),
+                sampling_seed=int(samp_seed),
+                intra_case_workers=intra_workers,
+                resume_from=run_path_map[cont_pick] if cont_kind == "exact_resume" else None,
+                warm_start_from=run_path_map[cont_pick] if cont_kind == "warm_start" else None,
+                transfer_mode=transfer_mode,
+                chain_from=run_path_map[cont_pick] if cont_kind == "chain" else None,
+                chain_mode=chain_mode,
+            )
+            bar = st.progress(0.0, text="Preparando modelo y nube física...")
+            total_steps = max(cfg.adam_steps + cfg.lbfgs_steps, 1)
+
+            def on_log(row, _model):
+                frac = min((row["step"] + 1) / total_steps, 1.0)
+                bar.progress(frac, text=f"{row['phase'].upper()} paso {row['step']} — pérdida={row['total']:.3e}")
+
+            art = PINNTrainer(cfg).train(problem, arch, output_dir=run_dir, on_log=on_log, overwrite=True)
+            bar.progress(1.0, text="Entrenamiento completado")
+            ev = art.result.get("evaluation", {})
+            st.session_state["last_pinn_run_dir"] = str(run_dir)
+            st.session_state["last_pinn_case_id"] = problem.id
+            st.success(f"Guardado en `{run_dir.name}` | Tmax = {ev.get('Tmax_pred_C', float('nan')):.3f} °C")
+
+        last_dir_str = st.session_state.get("last_pinn_run_dir")
+        if last_dir_str and st.session_state.get("last_pinn_case_id") == problem.id:
+            last_dir = Path(last_dir_str)
+            if (last_dir / "result.json").exists():
+                with st.container(border=True):
+                    st.markdown("#### Resumen post-entrenamiento y comparación con referencia FEM")
+                    pinn_art = store.load_run(last_dir)
+                    res = pinn_art.result
+                    ev = res.get("evaluation", {})
+                    m1, m2, m3, m4 = st.columns(4)
+                    m1.metric("Tmax PINN [°C]", f"{ev.get('Tmax_pred_C', float('nan')):.3f}")
+                    m2.metric("Mejor pérdida", f"{res.get('best_loss', float('nan')):.3e}")
+                    m3.metric("Balance térmico [%]", f"{ev.get('balance', {}).get('global_derived_pct', float('nan')):.2f}")
+                    m4.metric("Tiempo [s]", f"{res.get('elapsed_s', float('nan')):.2f}")
+
+                    fem_path = _find_fem_reference_for_case(store, problem.id)
+                    if fem_path is not None:
+                        fem_art = store.load_run(fem_path)
+                        pts, _, _ = problem.evaluation()
+                        ref_vals = fem_art.predict(pts)["T"]
+                        cmp_ev, _ = evaluate_model(
+                            pinn_art.model,
+                            reference=ref_vals,
+                            reference_label=fem_path.name,
+                            include_audit=False,
+                        )
+                        dt_max = float(cmp_ev.get("error_Tmax_abs_K", abs(cmp_ev.get("Tmax_pred_C", float("nan")) - cmp_ev.get("Tmax_ref_C", float("nan")))))
+                        nrmse_pct = float(cmp_ev.get("nrmse_pct", float("nan")))
+                        gate = "STRICT" if (dt_max <= 0.5 and nrmse_pct <= 2.0) else ("RELAXED" if (dt_max <= 1.5 and nrmse_pct <= 5.0) else "FUERA DE UMBRAL")
+                        c1, c2, c3, c4 = st.columns(4)
+                        c1.metric("Tmax FEM [°C]", f"{cmp_ev.get('Tmax_ref_C', float('nan')):.3f}")
+                        c2.metric("|ΔTmax| [K]", f"{dt_max:.3f}")
+                        c3.metric("NRMSE [%]", f"{nrmse_pct:.3f}")
+                        c4.metric("Estado", gate)
+                        st.caption(f"Referencia FEM usada: `{fem_path}`")
+                    else:
+                        st.info("No hay una referencia FEM P2 guardada para este caso. Puedes ejecutarla ahora para validar la precisión de la PINN.")
+                        fc1, fc2 = st.columns([1, 2])
+                        fem_mode_cmp = fc1.selectbox("Backend FEM", ["auto", "python", "wsl"], key="post_train_fem_mode")
+                        if fc2.button("Ejecutar referencia FEM P2 ahora y comparar", key="btn_post_train_fem", width="stretch"):
+                            fem_dir = store.make_run_dir(problem.id, f"FEM_{fem_mode_cmp}_L2")
+                            with st.spinner("Resolviendo referencia FEM P2..."):
+                                FEniCSxAdapter(mode=fem_mode_cmp).solve(problem, output_dir=fem_dir, level=2)
+                            st.rerun()
+
+    # ------------------------------------------------------------------
+    # TAB 2: Modo Inverso (theta, I) y Ampacidad
+    # ------------------------------------------------------------------
+    with tab_inv:
+        ic1, ic2, ic3 = st.columns(3)
+        t_limit = ic1.number_input("T_lim [°C]", 50.0, 120.0, 90.0)
+        r20 = ic2.number_input("R_20 [Ohm/m]", 1e-6, 1e-2, 1.93e-4, format="%.6e")
+        alpha20 = ic3.number_input("alpha_20 [1/K]", 1e-4, 1e-2, 3.93e-3, format="%.6e")
+
+        amp_mode = st.segmented_control(
+            "Estrategia de ampacidad / norma IEC",
+            [
+                "Inverso conjunto (theta, I)",
+                "Directo Newton-FD / Bisección (PINN)",
+                "Referencia FEM P2",
+                "IEC 60287 (Resistencias T1-T4)",
+                "IEC 60502-2 (Tablas y factores)",
+                "Comparativa IEC 60287 vs 60502-2",
+            ],
+            default="Inverso conjunto (theta, I)",
         )
-        if cont_kind.startswith("warm_start"):
-            transfer_mode = c_col2.selectbox("Modo de transferencia", ["auto", "weights", "functional_readout", "functional_readout_gls", "functional_pretrain"])
-        elif cont_kind.startswith("chain"):
-            chain_mode = c_col2.selectbox("Modo de encadenamiento", ["residual", "feature"])
+        if amp_mode in ("IEC 60287 (Resistencias T1-T4)", "IEC 60502-2 (Tablas y factores)", "Comparativa IEC 60287 vs 60502-2"):
+            has_cond = any(r.kind == "conductor" for r in problem.regions)
+            if not has_cond:
+                st.warning("El caso seleccionado no contiene regiones `conductor`; los métodos IEC aplican a casos de cables.")
+            else:
+                eq_soil = compute_equivalent_soil_conductivity(problem)
+                k_rule = st.selectbox(
+                    "Regla de conductividad de suelo equivalente",
+                    [
+                        f"k_eq aritmético ({eq_soil.k_eq_arithmetic:.3f} W/(m·K))",
+                        f"k_eq armónico ({eq_soil.k_eq_harmonic:.3f} W/(m·K))",
+                        f"k_nativo ({eq_soil.k_native:.3f} W/(m·K))",
+                        "Manual",
+                    ],
+                )
+                if k_rule == "Manual":
+                    k_soil_use = st.number_input("k_soil manual [W/(m·K)]", 0.1, 5.0, float(eq_soil.k_eq_arithmetic))
+                elif "aritmético" in k_rule:
+                    k_soil_use = eq_soil.k_eq_arithmetic
+                elif "armónico" in k_rule:
+                    k_soil_use = eq_soil.k_eq_harmonic
+                else:
+                    k_soil_use = eq_soil.k_native
 
-        if st.button("Verificar compatibilidad antes de entrenar"):
-            src_art = store.load_run(cont_pick)
-            tgt_tmp = ModelRegistry.build(problem, arch, width=int(width), depth=int(depth), activation=activation)
-            rep = CompatibilityChecker.check(src_art, tgt_tmp)
-            st.json(rep.to_dict())
+                if amp_mode == "IEC 60287 (Resistencias T1-T4)":
+                    if st.button("Calcular IEC 60287 (Resistencias)", type="primary"):
+                        res_iec = IEC60287Solver().solve_ampacity(
+                            problem, T_limit_C=t_limit, k_soil_W_mK=k_soil_use, R20_ohm_m=r20, alpha20_1_K=alpha20
+                        )
+                        m1, m2, m3 = st.columns(3)
+                        m1.metric("Ampacidad IEC 60287", f"{res_iec.current_A:.2f} A")
+                        m2.metric("Tmax / T_limit", f"{res_iec.Tmax_C:.2f} °C")
+                        m3.metric("Potencia lineal", f"{res_iec.power_W_m:.2f} W/m")
+                        r_t = res_iec.resistances
+                        st.dataframe(
+                            [{
+                                "T_core_peak [K·m/W]": round(r_t.T_core_peak_K_m_W, 4),
+                                "T_internal_layers": round(r_t.T_internal_layers_K_m_W, 4),
+                                "T4_self": round(r_t.T4_self_K_m_W, 4),
+                                "T4_mutual": round(r_t.T4_mutual_K_m_W, 4),
+                                "T4_backfill": round(r_t.T4_backfill_K_m_W, 4),
+                                "T_total_peak": round(r_t.T_total_peak_K_m_W, 4),
+                            }],
+                            width="stretch",
+                        )
+                elif amp_mode == "IEC 60502-2 (Tablas y factores)":
+                    ic_a, ic_b = st.columns(2)
+                    inst = ic_a.selectbox("Disposición", ["flat_spaced", "flat_touching", "trefoil"])
+                    bmode = ic_b.selectbox("Tabla base", ["matched_reference", "iec_table"])
+                    if st.button("Calcular IEC 60502-2 (Tablas)", type="primary"):
+                        res_502 = IEC60502CorrectionFactorSolver().solve(
+                            problem, k_soil_W_mK=k_soil_use, T_limit_C=t_limit, base_mode=bmode, installation=inst
+                        )
+                        m1, m2, m3 = st.columns(3)
+                        m1.metric("I_base ref", f"{res_502.I_base_ref_A:.2f} A")
+                        m2.metric("I_rated (corregida)", f"{res_502.I_rated_A:.2f} A")
+                        m3.metric("Factor total f_total", f"{res_502.factors.f_total:.4f}")
+                        f_c = res_502.factors
+                        st.dataframe(
+                            [{
+                                "f_temp": round(f_c.f_temp, 4),
+                                "f_depth": round(f_c.f_depth, 4),
+                                "f_soil": round(f_c.f_soil, 4),
+                                "f_group": round(f_c.f_group, 4),
+                                "f_total": round(f_c.f_total, 4),
+                                "S_mm2": f_c.S_nominal_mm2,
+                            }],
+                            width="stretch",
+                        )
+                else:
+                    if st.button("Comparar IEC 60287 vs IEC 60502-2", type="primary"):
+                        comp = compare_iec_formulations(problem, k_soil_W_mK=k_soil_use, T_limit_C=t_limit)
+                        st.json(comp)
+        elif st.button("Ejecutar cálculo de ampacidad", type="primary"):
+            solver = AmpacitySolver(R20_ohm_m=r20, alpha20_1_K=alpha20, T_limit_C=t_limit)
+            with st.spinner("Resolviendo ampacidad acoplada..."):
+                if amp_mode == "Referencia FEM P2":
+                    res = solver.solve_with_fem(problem, work_dir=store.runs_dir / "_tmp_ampacity", level=1)
+                elif amp_mode == "Inverso conjunto (theta, I)":
+                    cfg = TrainConfig(adam_steps=600, lbfgs_steps=60, width=32, depth=3, lbfgs_dtype="float64", focus_surfaces=False)
+                    res = solver.solve_inverse_pinn(problem, architecture="M1_EXACT", config=cfg, initial_current_A=450.0)
+                else:
+                    cfg = TrainConfig(adam_steps=400, lbfgs_steps=40, width=32, depth=3, lbfgs_dtype="float64", focus_surfaces=False)
+                    res = solver.solve_with_pinn(problem, architecture="CUSPR", config=cfg, work_dir=store.runs_dir / "_tmp_ampacity")
+            st.success(f"Ampacidad I* = {res.I_mid_A:.2f} A | Tmax = {res.Tmax_at_mid_C:.2f} °C | Potencia = {res.power_W_m:.2f} W/m | Converged = {res.converged}")
 
-    if st.button("🚀 Iniciar Entrenamiento PINN", type="primary"):
-        run_dir = store.make_run_dir(problem.id, arch)
-        cfg = TrainConfig(
-            adam_steps=int(adam_steps),
-            lbfgs_steps=0 if attention else int(lbfgs_steps),
-            width=int(width),
-            depth=int(depth),
-            activation=activation,
-            device=device,
-            dtype=dtype,
-            initializer=initializer,
-            focused=focused,
-            resample_every=200 if focused else 0,
-            attention=attention,
-            resume_from=(store.runs_dir / cont_pick) if cont_kind.startswith("exact_resume") else None,
-            warm_start_from=(store.runs_dir / cont_pick) if cont_kind.startswith("warm_start") else None,
-            transfer_mode=transfer_mode,
-            chain_from=(store.runs_dir / cont_pick) if cont_kind.startswith("chain") else None,
-            chain_mode=chain_mode,
-        )
-        bar = st.progress(0.0, text="Preparando modelo y nube física...")
-        total_steps = max(cfg.adam_steps + cfg.lbfgs_steps, 1)
+    # ------------------------------------------------------------------
+    # TAB 3: PINN Paramétrica (3D / 9D)
+    # ------------------------------------------------------------------
+    with tab_param:
+        st.subheader("Checkpoints paramétricos 9D disponibles (`V1`..`V4`)")
+        ckpts = store.list_parametric_checkpoints()
+        if ckpts:
+            st.dataframe(
+                [{"nombre": c["name"], "ruta": str(c["path"]), "claves_meta": list(c["meta"].keys())[:6]} for c in ckpts],
+                width="stretch",
+            )
+        else:
+            st.info("No se detectaron checkpoints en `ablation_9d_ckpts/`.")
 
-        def on_log(row, _model):
-            frac = min((row["step"] + 1) / total_steps, 1.0)
-            bar.progress(frac, text=f"{row['phase'].upper()} paso {row['step']} — pérdida={row['total']:.3e}")
+        with st.expander("Configuración `ParametricTrainConfig` (para entrenamiento paramétrico)"):
+            pc1, pc2, pc3 = st.columns(3)
+            p_adam = pc1.number_input("adam_steps (Param)", 100, 20000, 1000)
+            p_lbfgs = pc2.number_input("lbfgs_steps (Param)", 0, 2000, 150)
+            p_reset = pc3.checkbox("reset_lbfgs (desde model_post_adam.pt)", value=False)
+            st.caption("La ejecución paramétrica 9D completa sobre 420 casos se recomienda vía `ParametricPINNTrainer` o cuaderno `ablation_cold9d_vs_warm_vs_noiec.ipynb`.")
 
-        art = PINNTrainer(cfg).train(problem, arch, output_dir=run_dir, on_log=on_log, overwrite=True)
-        bar.progress(1.0, text="Completado")
-        ev = art.result.get("evaluation", {})
-        bal = (ev.get("balance") or {}).get("global_derived_pct")
-        bal_txt = f"{bal:.3f}%" if bal is not None else "N/A"
-        st.success(f"Guardado en `{run_dir.name}` | Pérdida óptima={art.result.get('best_loss', float('nan')):.3e} | Tmax={ev.get('Tmax_pred_C', float('nan')):.3f} °C | Balance={bal_txt}")
+    # ------------------------------------------------------------------
+    # TAB 4: Solucionador FEM P2 y Visualizador de Mallas
+    # ------------------------------------------------------------------
+    with tab_fem:
+        fc1, fc2, fc3, fc4 = st.columns(4)
+        fem_backend = fc1.selectbox("Backend FEM", ["auto", "python", "wsl", "native", "docker"])
+        fem_level = fc2.slider("Nivel de malla", 1, 4, 2)
+        ad_steps = fc3.number_input("adaptive_steps (Python P2)", 0, 3, 1)
+        ad_frac = fc4.number_input("adaptive_fraction", 0.05, 0.6, 0.25, step=0.05)
+
+        b_run, b_viz = st.columns(2)
+        if b_run.button("Ejecutar FEM P2", type="primary", width="stretch"):
+            run_dir = store.make_run_dir(problem.id, f"FEM_{fem_backend}_L{fem_level}")
+            with st.spinner(f"Resolviendo FEM P2 ({fem_backend}, L{fem_level})..."):
+                art = FEniCSxAdapter(mode=fem_backend).solve(problem, output_dir=run_dir, level=fem_level)
+            st.success(f"Completado en `{run_dir.name}` | Tmax = {art.result.get('Tmax_C', float('nan')):.3f} °C")
+
+        if b_viz.button("Visualizar mallas (Inicial, Adaptativa y Zoom Gmsh OCC)", width="stretch"):
+            with st.spinner("Generando mallas P2..."):
+                _plot_fem_mesh_preview(problem, fem_level, int(ad_steps), float(ad_frac), store.campaign_dir / "fem_references")
+
+    # ------------------------------------------------------------------
+    # TAB 5: Inferencia Rápida (Modelos Resueltos)
+    # ------------------------------------------------------------------
+    with tab_inf:
+        st.subheader("Consulta instantánea sobre modelos resueltos (sin reentrenar)")
+        all_runs = store.list_runs(sources=("workspace", "campaign"), extra_dirs=st.session_state.get("custom_run_dirs", []))
+        if not all_runs:
+            st.info("No hay corridas disponibles para inferencia.")
+        else:
+            run_labels = [f"[{r['source']}] {r['run_id']} ({r['architecture']})" for r in all_runs]
+            r_sel = st.selectbox("Seleccionar modelo resuelto", range(len(all_runs)), format_func=lambda i: run_labels[i])
+            art_inf = store.load_run(all_runs[r_sel]["path"])
+
+            qc1, qc2 = st.columns(2)
+            qx = qc1.number_input("Coordenada x [m]", value=0.0, format="%.4f", key="inf_x")
+            qy = qc2.number_input("Coordenada y [m]", value=-1.0, format="%.4f", key="inf_y")
+            if st.button("Evaluar T(x, y) y auditar física", type="primary"):
+                pred = art_inf.predict(np.array([[qx, qy]], dtype=float))
+                t_val = float(pred["T"][0])
+                st.metric("Temperatura predicha T(x, y)", f"{t_val:.4f} °C")
+                if art_inf.model is not None:
+                    audit = PhysicsAuditor.audit(art_inf.model)
+                    st.json(audit)
