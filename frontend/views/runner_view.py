@@ -613,39 +613,246 @@ def render_runner_view(store: WorkspaceStore) -> None:
                     if st.button("Comparar IEC 60287 vs IEC 60502-2", type="primary"):
                         comp = compare_iec_formulations(problem, k_soil_W_mK=k_soil_use, T_limit_C=t_limit)
                         st.json(comp)
-        elif st.button("Ejecutar cálculo de ampacidad", type="primary"):
-            solver = AmpacitySolver(R20_ohm_m=r20, alpha20_1_K=alpha20, T_limit_C=t_limit)
-            with st.spinner("Resolviendo ampacidad acoplada..."):
-                if amp_mode == "Referencia FEM P2":
-                    res = solver.solve_with_fem(problem, work_dir=store.runs_dir / "_tmp_ampacity", level=1)
-                elif amp_mode == "Inverso conjunto (theta, I)":
-                    cfg = TrainConfig(adam_steps=600, lbfgs_steps=60, width=32, depth=3, lbfgs_dtype="float64", focus_surfaces=False)
-                    res = solver.solve_inverse_pinn(problem, architecture="M1_EXACT", config=cfg, initial_current_A=450.0)
-                else:
-                    cfg = TrainConfig(adam_steps=400, lbfgs_steps=40, width=32, depth=3, lbfgs_dtype="float64", focus_surfaces=False)
-                    res = solver.solve_with_pinn(problem, architecture="CUSPR", config=cfg, work_dir=store.runs_dir / "_tmp_ampacity")
-            st.success(f"Ampacidad I* = {res.I_mid_A:.2f} A | Tmax = {res.Tmax_at_mid_C:.2f} °C | Potencia = {res.power_W_m:.2f} W/m | Converged = {res.converged}")
+        else:
+            ac1, ac2, ac3, ac4 = st.columns(4)
+            arch_amp = ac1.selectbox("Arquitectura", models, index=models.index("M1_EXACT") if "M1_EXACT" in models else 0, key="amp_arch")
+            amp_adam = ac2.number_input("Pasos Adam/NAdam", 20, 5000, 400, step=50, key="amp_adam")
+            amp_lbfgs = ac3.number_input("Pasos L-BFGS", 0, 500, 50, step=10, key="amp_lbfgs")
+            amp_init_i = ac4.number_input("Corriente inicial I0 [A]", 50.0, 2500.0, 450.0, step=25.0, key="amp_init_i")
+            if st.button("Ejecutar cálculo de ampacidad", type="primary"):
+                solver = AmpacitySolver(R20_ohm_m=r20, alpha20_1_K=alpha20, T_limit_C=t_limit)
+                with st.spinner("Resolviendo ampacidad acoplada..."):
+                    if amp_mode == "Referencia FEM P2":
+                        res = solver.solve_with_fem(problem, work_dir=store.runs_dir / "_tmp_ampacity", level=1)
+                    elif amp_mode == "Inverso conjunto (theta, I)":
+                        cfg = TrainConfig(adam_steps=int(amp_adam), lbfgs_steps=int(amp_lbfgs), width=32, depth=3, lbfgs_dtype="float64", focus_surfaces=False)
+                        res = solver.solve_inverse_pinn(problem, architecture=arch_amp, config=cfg, initial_current_A=float(amp_init_i))
+                    else:
+                        cfg = TrainConfig(adam_steps=int(amp_adam), lbfgs_steps=int(amp_lbfgs), width=32, depth=3, lbfgs_dtype="float64", focus_surfaces=False)
+                        res = solver.solve_with_pinn(problem, architecture=arch_amp, config=cfg, work_dir=store.runs_dir / "_tmp_ampacity")
+                k1, k2, k3, k4 = st.columns(4)
+                k1.metric("Ampacidad I* [A]", f"{res.I_mid_A:.2f}")
+                k2.metric("Tmax(I*) [°C]", f"{res.Tmax_at_mid_C:.2f}")
+                k3.metric("Potencia [W/m]", f"{res.power_W_m:.2f}")
+                k4.metric("Convergencia", "Sí" if res.converged else "No")
+                if getattr(res, "trace", None):
+                    steps_tr = [r.get("step", i) for i, r in enumerate(res.trace)]
+                    is_tr = [r.get("current_A", float("nan")) for r in res.trace]
+                    ts_tr = [r.get("Tmax_C", float("nan")) for r in res.trace]
+                    fig_tr, (ax1, ax2) = plt.subplots(1, 2, figsize=(10.5, 3.4), dpi=130)
+                    ax1.plot(steps_tr, is_tr, "b-o", ms=3.5)
+                    ax1.set_title("Trayectoria de corriente I(paso)")
+                    ax1.set_xlabel("Paso"); ax1.set_ylabel("I [A]"); ax1.grid(True, alpha=0.3)
+                    ax2.plot(steps_tr, ts_tr, "r-o", ms=3.5)
+                    ax2.axhline(t_limit, color="g", ls="--", label=f"T_lim={t_limit:.1f} °C")
+                    ax2.set_title("Convergencia térmica Tmax(paso)")
+                    ax2.set_xlabel("Paso"); ax2.set_ylabel("Tmax [°C]"); ax2.grid(True, alpha=0.3); ax2.legend()
+                    fig_tr.tight_layout()
+                    st.pyplot(fig_tr, width="stretch", alt="Traza de convergencia de ampacidad")
+                    plt.close(fig_tr)
 
     # ------------------------------------------------------------------
     # TAB 3: PINN Paramétrica (3D / 9D)
     # ------------------------------------------------------------------
     with tab_param:
-        st.subheader("Checkpoints paramétricos 9D disponibles (`V1`..`V4`)")
-        ckpts = store.list_parametric_checkpoints()
-        if ckpts:
-            st.dataframe(
-                [{"nombre": c["name"], "ruta": str(c["path"]), "claves_meta": list(c["meta"].keys())[:6]} for c in ckpts],
-                width="stretch",
-            )
-        else:
-            st.info("No se detectaron checkpoints en `ablation_9d_ckpts/`.")
+        sub_9d, sub_3d, sub_train9d = st.tabs(
+            [
+                "Inferencia y Sensibilidad 9D (CYMCAP 231 kV)",
+                "Entrenar PINN Paramétrica 3D T(x, y; I)",
+                "Entrenar / Reanudar PINN 9D (ParametricPINNTrainer)",
+            ]
+        )
 
-        with st.expander("Configuración `ParametricTrainConfig` (para entrenamiento paramétrico)"):
-            pc1, pc2, pc3 = st.columns(3)
-            p_adam = pc1.number_input("adam_steps (Param)", 100, 20000, 1000)
-            p_lbfgs = pc2.number_input("lbfgs_steps (Param)", 0, 2000, 150)
-            p_reset = pc3.checkbox("reset_lbfgs (desde model_post_adam.pt)", value=False)
-            st.caption("La ejecución paramétrica 9D completa sobre 420 casos se recomienda vía `ParametricPINNTrainer` o cuaderno `ablation_cold9d_vs_warm_vs_noiec.ipynb`.")
+        with sub_9d:
+            ckpts_all = store.list_parametric_checkpoints(extra_dirs=st.session_state.get("custom_run_dirs", []))
+            ckpts_9d = filter_true_9d_checkpoints(ckpts_all)
+            if not ckpts_9d:
+                st.warning("No se detectaron checkpoints 9D (`V1`..`V4`) en `ablation_9d_ckpts/`.")
+            else:
+                ckpt_names = [c["name"] for c in ckpts_9d]
+                sel_idx = st.selectbox("Modelo paramétrico 9D", range(len(ckpts_9d)), format_func=lambda i: ckpt_names[i], key="p9d_ckpt_sel")
+                sel_ckpt = ckpts_9d[sel_idx]
+                ctx_9d = load_cymcap_9d_context(store.repo_root)
+                model_9d, meta_9d = load_9d_checkpoint_model(ctx_9d, sel_ckpt["path"])
+
+                m1, m2, m3, m4 = st.columns(4)
+                m1.metric("Pasos NAdam", f"{meta_9d.get('adam_done', 0):,}")
+                m2.metric("Pasos L-BFGS", f"{meta_9d.get('lbfgs_done', 0):,}")
+                m3.metric("Tiempo entreno [s]", f"{float(meta_9d.get('elapsed_s', 0.0)):.1f}")
+                m4.metric("Arquitectura", f"{model_9d.width}×{model_9d.depth} ({model_9d.activation})")
+
+                if meta_9d.get("history"):
+                    with st.expander("Curva de convergencia del entrenamiento 9D", expanded=False):
+                        fig_h, ax_h = plt.subplots(figsize=(7.5, 2.8), dpi=120)
+                        ax_h.semilogy(meta_9d["history"], color="#059669", lw=1.4)
+                        ax_h.set_xlabel("Paso registrado"); ax_h.set_ylabel("Loss (log)"); ax_h.grid(True, alpha=0.3)
+                        fig_h.tight_layout()
+                        st.pyplot(fig_h, width="stretch", alt="Curva de pérdida 9D")
+                        plt.close(fig_h)
+
+                st.markdown("#### Explorador interactivo $T(x, y; \\xi)$")
+                s1, s2, s3, s4 = st.columns(4)
+                p_wb = s1.slider("Ancho zanja wb [m]", float(ctx_9d.p_min[5]), float(ctx_9d.p_max[5]), float(ctx_9d.base_row["wb"]), key="p9d_wb")
+                p_hb = s2.slider("Alto banco hb [m]", float(ctx_9d.p_min[6]), float(ctx_9d.p_max[6]), float(ctx_9d.base_row["hb"]), key="p9d_hb")
+                p_yc = s3.slider("Profundidad Yc [m]", float(ctx_9d.p_min[4]), float(ctx_9d.p_max[4]), float(ctx_9d.base_row["Y_c"]), key="p9d_yc")
+                p_s = s4.slider("Separación S [m]", float(ctx_9d.p_min[3]), float(ctx_9d.p_max[3]), float(ctx_9d.base_row["S"]), key="p9d_s")
+
+                s5, s6, s7, s8, s9 = st.columns(5)
+                p_rbf = s5.slider("ρ_bf [K·m/W]", float(ctx_9d.p_min[1]), float(ctx_9d.p_max[1]), float(ctx_9d.base_row["rho_bf"]), key="p9d_rbf")
+                p_rc = s6.slider("ρ_conc [K·m/W]", float(ctx_9d.p_min[2]), float(ctx_9d.p_max[2]), float(ctx_9d.base_row["rho_conc"]), key="p9d_rc")
+                p_rs = s7.slider("ρ_soil [K·m/W]", float(ctx_9d.p_min[0]), float(ctx_9d.p_max[0]), float(ctx_9d.base_row["rho_soil"]), key="p9d_rs")
+                p_ia = s8.number_input("Corriente I [A]", 400.0, 2000.0, 1200.0, step=50.0, key="p9d_ia")
+                p_cal = s9.selectbox("Calibre [mm²]", sorted(CABLE_CATALOG.keys()), index=5, key="p9d_cal")
+
+                b_ev1, b_ev2 = st.columns(2)
+                if b_ev1.button("Evaluar Campo 2D T(x, y; ξ) y Ampacidad", type="primary", key="btn_p9d_field", width="stretch"):
+                    res_f = eval_pinn_9d_single_field(
+                        ctx_9d, model_9d, p_wb, p_hb, p_yc, p_s, p_rbf, p_rc, rho_soil=p_rs, I_A=float(p_ia), caliber_mm2=int(p_cal)
+                    )
+                    st.session_state["last_p9d_field"] = res_f
+                    st.session_state["last_p9d_params"] = (p_wb, p_hb, p_yc, p_s, p_rbf, p_rc, p_rs, float(p_ia), int(p_cal))
+
+                if st.session_state.get("last_p9d_field"):
+                    rf = st.session_state["last_p9d_field"]
+                    k1, k2, k3, k4 = st.columns(4)
+                    k1.metric("Tmax(I) [°C]", f"{rf['T_max_C']:.2f}")
+                    k2.metric("Ampacidad cíclica I* [A]", f"{rf['I_star_cyc_A']:.1f}")
+                    k3.metric("R_th,2D [K·m/W]", f"{rf['R_th_2d']:.4f}")
+                    k4.metric("Inferencia 2D [ms]", f"{rf['inf_ms']:.1f}")
+
+                    fig_f, ax_f = plt.subplots(figsize=(8.2, 4.0), dpi=130)
+                    im = ax_f.contourf(rf["x"], rf["y"], rf["T_grid"], levels=36, cmap="inferno")
+                    plt.colorbar(im, ax=ax_f, label="T [°C]")
+                    ax_f.set_aspect("equal")
+                    ax_f.set_title(f"Campo Térmico 2D — {sel_ckpt['name']} (Tmax={rf['T_max_C']:.2f} °C)")
+                    ax_f.set_xlabel("x [m]"); ax_f.set_ylabel("y [m]")
+                    fig_f.tight_layout()
+                    st.pyplot(fig_f, width="stretch", alt="Campo térmico 2D PINN 9D")
+                    plt.close(fig_f)
+
+                    if b_ev2.button("Contrastar este diseño ξ contra FEM P2", key="btn_p9d_fem_cmp", width="stretch"):
+                        par = st.session_state["last_p9d_params"]
+                        with st.spinner("Resolviendo referencia FEM P2..."):
+                            fem_v = verify_design_with_fem_p2(
+                                ctx_9d, np.array(par[:6]), par[7], par[8], par[6], store.runs_dir / "_tmp_p9d_fem_verify", backend="auto", level=2
+                            )
+                        st.success(f"FEM P2: Tmax = {fem_v['T_max_FEM']:.2f} °C vs PINN 9D: {rf['T_max_C']:.2f} °C (|ΔT| = {abs(fem_v['T_max_FEM'] - rf['T_max_C']):.2f} K) en {fem_v['elapsed_s']:.2f} s")
+
+                st.divider()
+                st.markdown("#### Sensibilidad 1D y Benchmark en 420 Casos CYMCAP")
+                sc_a, sc_b = st.columns([1.2, 1.8], vertical_alignment="bottom")
+                sw_col = sc_a.selectbox("Parámetro de barrido 1D", PHYS_COLS, key="p9d_sw_col")
+                if sc_b.button("Barrido de Sensibilidad 1D y Benchmark 420 Casos", key="btn_p9d_bench", width="stretch"):
+                    models_map = {}
+                    for c in ckpts_9d:
+                        m_c, _ = load_9d_checkpoint_model(ctx_9d, c["path"])
+                        models_map[c["name"]] = m_c
+                    base_v = {"wb": p_wb, "hb": p_hb, "Y_c": p_yc, "S": p_s, "rho_bf": p_rbf, "rho_conc": p_rc, "rho_soil": p_rs}
+                    sw_res = sweep_9d_1d(ctx_9d, models_map, sw_col, base_v, I_A=float(p_ia), caliber_mm2=int(p_cal))
+                    bench_res = benchmark_9d_on_cymcap_420(ctx_9d, model_9d)
+
+                    st.dataframe(
+                        [
+                            {"Split": "Train (374 casos)", **bench_res["train"]},
+                            {"Split": "Validación (46 casos no vistos)", **bench_res["val"]},
+                            {"Split": "Global (420 casos)", **bench_res["all"], "Inferencia [ms]": round(bench_res["inf_ms"], 2)},
+                        ],
+                        width="stretch",
+                    )
+
+                    fig_b, (ax_sw, ax_pa) = plt.subplots(1, 2, figsize=(11.5, 4.0), dpi=130)
+                    for m_name, crv in sw_res["curves"].items():
+                        ax_sw.plot(sw_res["grid"], crv["I_star_cyc"], lw=1.7, label=m_name)
+                    ax_sw.set_title(f"Sensibilidad 1D: Ampacidad I* vs {sw_col}")
+                    ax_sw.set_xlabel(sw_col); ax_sw.set_ylabel("I* cíclica [A]"); ax_sw.grid(True, alpha=0.3); ax_sw.legend(fontsize=7.5)
+
+                    yt, yp, mv = bench_res["I_true"], bench_res["I_pred"], bench_res["is_val"]
+                    ax_pa.scatter(yt[~mv], yp[~mv], s=14, alpha=0.55, color="#1d6fa5", label="Train (374)")
+                    ax_pa.scatter(yt[mv], yp[mv], s=26, alpha=0.85, color="#d97706", marker="^", label="Val (46)")
+                    lims = [min(yt.min(), yp.min()) * 0.95, max(yt.max(), yp.max()) * 1.05]
+                    ax_pa.plot(lims, lims, "k--", lw=1.2)
+                    ax_pa.set_title(f"Paridad 420 casos — {sel_ckpt['name']} (R²_val={bench_res['val']['R2']:.3f})")
+                    ax_pa.set_xlabel("I_CYM [A]"); ax_pa.set_ylabel("I_PINN_9D [A]"); ax_pa.grid(True, alpha=0.3); ax_pa.legend(fontsize=8)
+                    fig_b.tight_layout()
+                    st.pyplot(fig_b, width="stretch", alt="Sensibilidad 1D y paridad 420 casos")
+                    plt.close(fig_b)
+
+        with sub_3d:
+            st.markdown("Entrena `ParametricCurrentWrapper` $T(x, y; I)$ sobre el caso activo para barrer corrientes instantáneamente.")
+            c3a, c3b, c3c, c3d = st.columns(4)
+            p3_arch = c3a.selectbox("Arquitectura base", models, index=models.index("M1_EXACT") if "M1_EXACT" in models else 0, key="p3_arch")
+            p3_imin = c3b.number_input("I_min [A]", 50.0, 2000.0, 200.0, key="p3_imin")
+            p3_imax = c3c.number_input("I_max [A]", 100.0, 3000.0, 600.0, key="p3_imax")
+            p3_tlim = c3d.number_input("T_lim [°C]", 50.0, 120.0, 90.0, key="p3_tlim")
+
+            c3e, c3f, c3g, c3h = st.columns(4)
+            p3_r20 = c3e.number_input("R_20 [Ohm/m]", 1e-6, 1e-2, 2.0e-4, format="%.5e", key="p3_r20")
+            p3_a20 = c3f.number_input("alpha_20 [1/K]", 1e-4, 1e-2, 3.93e-3, format="%.5e", key="p3_a20")
+            p3_adam = c3g.number_input("Pasos NAdam", 10, 2000, 80, key="p3_adam")
+            p3_lbfgs = c3h.number_input("Pasos L-BFGS", 0, 200, 8, key="p3_lbfgs")
+            p3_lift = st.checkbox("Exact BC lift", value=False, key="p3_lift")
+
+            if st.button("Entrenar T(x, y; I) y calcular curva de ampacidad", type="primary", key="btn_p3_train"):
+                bar3 = st.progress(0.0, text="Iniciando entrenamiento 3D...")
+                out3 = store.make_run_dir(problem.id, f"{p3_arch}_PARAM_I")
+                res3 = train_parametric_current_3d(
+                    problem, p3_arch, float(p3_imin), float(p3_imax), float(p3_r20), float(p3_a20), float(p3_tlim),
+                    int(p3_adam), int(p3_lbfgs), 24, 2, bool(p3_lift), out3,
+                    on_progress=lambda frac, txt: bar3.progress(frac, text=txt),
+                )
+                bar3.progress(1.0, text="Completado")
+                k1, k2, k3 = st.columns(3)
+                k1.metric("Ampacidad I* [A]", f"{res3['I_star_A']:.2f}")
+                k2.metric("Tiempo entreno [s]", f"{res3['elapsed_s']:.1f}")
+                k3.metric("Consulta [ms/corriente]", f"{res3['query_ms']:.2f}")
+
+                fig3, ax3 = plt.subplots(figsize=(7.5, 3.6), dpi=130)
+                ax3.plot(res3["Is_curve"], res3["Tmax_curve"], "m-", lw=2.0, label="PINN Paramétrica T(x,y;I)")
+                ax3.axhline(float(p3_tlim), color="g", ls="--", label=f"T_lim = {p3_tlim:.1f} °C")
+                ax3.axvline(res3["I_star_A"], color="b", ls=":", label=f"I* = {res3['I_star_A']:.1f} A")
+                ax3.set_xlabel("Corriente I [A]"); ax3.set_ylabel("Tmax [°C]"); ax3.grid(True, alpha=0.3); ax3.legend()
+                fig3.tight_layout()
+                st.pyplot(fig3, width="stretch", alt="Curva Tmax(I) PINN Paramétrica 3D")
+                plt.close(fig3)
+
+        with sub_train9d:
+            st.markdown("Entrena o reanuda un modelo `ParametricDirectPINN` 9D mediante `ParametricPINNTrainer` sobre muestras LHS.")
+            t9_a, t9_b, t9_c, t9_d = st.columns(4)
+            t9_name = t9_a.text_input("Nombre del checkpoint", value="V_Custom_9D", key="t9_name")
+            t9_w = t9_b.number_input("Width", 16, 128, 24, key="t9_w")
+            t9_d_val = t9_c.number_input("Depth", 1, 6, 2, key="t9_d")
+            t9_lhs = t9_d.number_input("Muestras LHS", 4, 64, 16, key="t9_lhs")
+
+            t9_e, t9_f, t9_g, t9_h = st.columns(4)
+            t9_adam = t9_e.number_input("adam_steps", 0, 20000, 200, key="t9_adam")
+            t9_lbfgs = t9_f.number_input("lbfgs_steps", 0, 2000, 20, key="t9_lbfgs")
+            t9_batch = t9_g.number_input("lhs_batch_size", 1, 16, 4, key="t9_batch")
+            t9_opt = t9_h.selectbox("Optimizador", ["NAdam", "Adam"], key="t9_opt")
+
+            c9_1, c9_2, c9_3, c9_4 = st.columns(4)
+            t9_warm = c9_1.checkbox("Sobolev Warm-Start 2D->9D", value=True, key="t9_warm")
+            t9_cont = c9_2.checkbox("continue_from_cache", value=True, key="t9_cont")
+            t9_rew = c9_3.checkbox("rewrite", value=False, key="t9_rew")
+            t9_rst = c9_4.checkbox("reset_lbfgs", value=False, key="t9_rst")
+
+            if st.button("Ejecutar / Reanudar Entrenamiento 9D", type="primary", key="btn_t9_run"):
+                ctx_9d = load_cymcap_9d_context(store.repo_root)
+                ckpt_out = ctx_9d.work_dir / "ablation_9d_ckpts" / t9_name.strip()
+                with st.spinner(f"Entrenando {t9_name} con ParametricPINNTrainer..."):
+                    out_t9 = train_or_resume_9d_pinn(
+                        ctx_9d, t9_name.strip(), ckpt_out, width=int(t9_w), depth=int(t9_d_val),
+                        n_lhs=int(t9_lhs), lhs_batch_size=int(t9_batch), adam_steps=int(t9_adam),
+                        lbfgs_steps=int(t9_lbfgs), first_order_optimizer=t9_opt,
+                        warm_start=t9_warm, continue_from_cache=t9_cont, rewrite=t9_rew, reset_lbfgs=t9_rst,
+                    )
+                st.success(f"Guardado en `{out_t9['ckpt_dir']}` | t = {out_t9['elapsed_s']:.1f} s")
+                if out_t9["history"]:
+                    fig9, ax9 = plt.subplots(figsize=(7.5, 3.0), dpi=120)
+                    ax9.semilogy(out_t9["history"], lw=1.4)
+                    ax9.set_xlabel("Paso"); ax9.set_ylabel("Loss (log)"); ax9.grid(True, alpha=0.3)
+                    fig9.tight_layout()
+                    st.pyplot(fig9, width="stretch", alt="Convergencia entrenamiento 9D")
+                    plt.close(fig9)
 
     # ------------------------------------------------------------------
     # TAB 4: Solucionador FEM P2 y Visualizador de Mallas
@@ -673,7 +880,7 @@ def render_runner_view(store: WorkspaceStore) -> None:
     # ------------------------------------------------------------------
     with tab_inf:
         st.subheader("Consulta instantánea sobre modelos resueltos (sin reentrenar)")
-        all_runs = store.list_runs(sources=("workspace", "campaign"), extra_dirs=st.session_state.get("custom_run_dirs", []))
+        all_runs = store.list_runs(sources=("workspace", "campaign", "fem_cache"), extra_dirs=st.session_state.get("custom_run_dirs", []))
         if not all_runs:
             st.info("No hay corridas disponibles para inferencia.")
         else:
@@ -684,10 +891,15 @@ def render_runner_view(store: WorkspaceStore) -> None:
             qc1, qc2 = st.columns(2)
             qx = qc1.number_input("Coordenada x [m]", value=0.0, format="%.4f", key="inf_x")
             qy = qc2.number_input("Coordenada y [m]", value=-1.0, format="%.4f", key="inf_y")
-            if st.button("Evaluar T(x, y) y auditar física", type="primary"):
+            ib1, ib2 = st.columns(2)
+            if ib1.button("Evaluar T(x, y) y auditar física", type="primary", width="stretch"):
                 pred = art_inf.predict(np.array([[qx, qy]], dtype=float))
                 t_val = float(pred["T"][0])
                 st.metric("Temperatura predicha T(x, y)", f"{t_val:.4f} °C")
                 if art_inf.model is not None:
                     audit = PhysicsAuditor.audit(art_inf.model)
                     st.json(audit)
+            if ib2.button("Graficar mapa 2D completo del artefacto", width="stretch"):
+                grid = GridSampler.sample_artifact_grid(art_inf, nx=120, ny=120)
+                fig2d = InteractivePlotter.temperature_figure(grid, art_inf.problem, title=f"{all_runs[r_sel]['run_id']}")
+                st.plotly_chart(fig2d, width="stretch", config={"scrollZoom": True, "displaylogo": False})

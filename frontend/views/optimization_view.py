@@ -1,17 +1,34 @@
-"""Vista 4: Optimización tecnoeconómica CAPEX+OPEX (25 años, IEC 60287-3-2) con sustituto 9D."""
+"""Vista 4: Suite de optimización tecnoeconómica CAPEX+OPEX (25 años, IEC 60287-3-2) con PINN 9D."""
 
 from __future__ import annotations
 
-import math
+import io
 import time
-import numpy as np
 import matplotlib.pyplot as plt
-from scipy.optimize import minimize, differential_evolution
+import numpy as np
+import pandas as pd
+from scipy.stats import qmc
 import streamlit as st  # type: ignore
 
-from pinn_thermal.core.iec60287 import IEC60287Solver, IEC60502CorrectionFactorSolver
-from pinn_thermal.core.problem import ThermalProblem2D
-from pinn_thermal.fem.runner import FEniCSxAdapter
+from frontend.parametric_engine import (
+    CABLE_CATALOG,
+    CONFIGS_CASE_B,
+    OPT_COLS,
+    PHYS_COLS,
+    EconConfig,
+    eval_alt_engine_batch,
+    eval_pinn_9d_batch,
+    filter_true_9d_checkpoints,
+    load_9d_checkpoint_model,
+    load_cymcap_9d_context,
+    optimize_cobyla,
+    optimize_de,
+    optimize_ga,
+    optimize_pso,
+    optimize_slsqp,
+    repair_x,
+    verify_design_with_fem_p2,
+)
 from frontend.state import WorkspaceStore
 
 
@@ -20,322 +37,427 @@ NON_PARAMETRIZABLE = {
     "e_pantalla (espesor de pantalla)": "Espesor constructivo fijo del cable; no forma parte del espacio paramétrico 9D.",
 }
 
-
-def _eval_thermal_surrogate(wb: float, hb: float, s: float, yc: float, k_bf: float, k_soil: float, current_a: float, r_ac: float) -> float:
-    """Evaluador térmico rápido calibrado (modelo físico-analítico de referencia cuando no se carga tensor 9D)."""
-    # Resistencia térmica equivalente de zanja + suelo (Kennelly + relleno)
-    depth = abs(yc)
-    d_eq = 0.095
-    r_soil = math.log(max(4.0 * depth / d_eq, 1.1)) / (2.0 * math.pi * max(k_soil, 0.2))
-    r_bf = math.log(max(1.0 + wb / max(2.0 * s, 0.15), 1.1)) / (2.0 * math.pi * max(k_bf, 0.4))
-    q_lin = 3.0 * (current_a ** 2) * r_ac
-    return 20.0 + q_lin * (0.45 * r_bf + 0.55 * r_soil)
-
-
-def _build_trench_problem(
-    wb: float, hb: float, s: float, yc: float, k_bf: float, k_soil: float, current_a: float, gauge_mm2: float, r_ac: float
-) -> ThermalProblem2D:
-    """Construye un ThermalProblem2D sintético de 3 fases en zanja para IEC o FEM P2."""
-    depth = abs(yc)
-    r_cond = math.sqrt(max(gauge_mm2, 100.0) / math.pi) * 1e-3
-    r_ins = r_cond + 0.024
-    q_lin_per_phase = (current_a ** 2) * r_ac
-    q_vol = q_lin_per_phase / (math.pi * r_cond ** 2)
-    regions = [
-        {
-            "id": "soil",
-            "kind": "soil",
-            "priority": 0,
-            "shape": {"type": "rectangle", "bounds": [-3.0, 3.0, -4.0, 0.0]},
-            "conductivity": float(k_soil),
-            "source": 0.0,
-        },
-        {
-            "id": "backfill",
-            "kind": "material",
-            "priority": 1,
-            "shape": {"type": "rectangle", "bounds": [-0.5 * wb, 0.5 * wb, -depth - 0.5 * hb, -depth + 0.5 * hb]},
-            "conductivity": float(k_bf),
-            "source": 0.0,
-        },
-    ]
-    for idx, x_pos in enumerate((-s, 0.0, s), start=1):
-        regions.append({
-            "id": f"xlpe_{idx}",
-            "kind": "material",
-            "priority": 2,
-            "shape": {"type": "annulus", "center": [float(x_pos), -depth], "inner_radius_m": r_cond, "outer_radius_m": r_ins},
-            "conductivity": 0.286,
-            "source": 0.0,
-        })
-        regions.append({
-            "id": f"cond_{idx}",
-            "kind": "conductor",
-            "priority": 3,
-            "shape": {"type": "disk", "center": [float(x_pos), -depth], "radius_m": r_cond},
-            "conductivity": 385.0,
-            "source": float(q_vol),
-        })
-    doc = {
-        "schema": "pinn-v4-problem-1",
-        "id": "opt_trench_synth",
-        "title": "Zanja 3 fases optimización",
-        "family": "cable",
-        "domain": {"bounds": [-3.0, 3.0, -4.0, 0.0]},
-        "boundary_conditions": {
-            "top": {"type": "dirichlet", "value": 20.0},
-            "bottom": {"type": "dirichlet", "value": 20.0},
-            "left": {"type": "neumann", "value": 0.0},
-            "right": {"type": "neumann", "value": 0.0},
-        },
-        "regions": regions,
-    }
-    return ThermalProblem2D.from_json(doc)
-
-
-def _eval_vpn_kUSD_km(
-    wb: float, hb: float, s: float, yc: float, k_bf: float, k_soil: float,
-    current_a: float, gauge_mm2: float, c_exc: float, c_bf: float, c_cable: float,
-    c_elec: float, r_disc: float, years: int, lf: float, t_lim: float,
-    thermal_engine: str = "PINN Paramétrica 9D (Sub-milisegundo)",
-    fem_state: dict | None = None,
-) -> tuple[float, float, float, float]:
-    r_ac = 0.01724e-3 * (1000.0 / max(gauge_mm2, 400.0)) * 1.15
-    if "IEC 60287" in thermal_engine:
-        prob = _build_trench_problem(wb, hb, s, yc, k_bf, k_soil, current_a, gauge_mm2, r_ac)
-        t_max = float(IEC60287Solver().solve_temperature_fixed_power(prob, k_soil_W_mK=k_soil).Tmax_C)
-    elif "IEC 60502-2" in thermal_engine:
-        prob = _build_trench_problem(wb, hb, s, yc, k_bf, k_soil, current_a, gauge_mm2, r_ac)
-        t_max = float(IEC60502CorrectionFactorSolver().solve(prob, k_soil_W_mK=k_soil, T_limit_C=t_lim).Tmax_at_nominal_C)
-    elif "FEM" in thermal_engine and fem_state is not None and fem_state["count"] < fem_state["budget"]:
-        fem_state["count"] += 1
-        prob = _build_trench_problem(wb, hb, s, yc, k_bf, k_soil, current_a, gauge_mm2, r_ac)
-        mode = "python" if "Interna" in thermal_engine else "wsl"
-        art = FEniCSxAdapter(mode=mode).solve(prob, output_dir=fem_state["out_dir"], level=1, reuse_if_valid=False)
-        t_max = float(art.result.get("Tmax_C", _eval_thermal_surrogate(wb, hb, s, yc, k_bf, k_soil, current_a, r_ac)))
-    else:
-        t_max = _eval_thermal_surrogate(wb, hb, s, yc, k_bf, k_soil, current_a, r_ac)
-    capex = c_cable + (wb * hb * c_bf) + (wb * abs(yc) * c_exc)
-    f_vpn = (1.0 - (1.0 + r_disc) ** (-years)) / max(r_disc, 1e-6)
-    llf = 0.3 * lf + 0.7 * (lf ** 2)
-    p_loss_kw_km = 3.0 * (current_a ** 2) * r_ac * 1000.0 / 1000.0
-    opex = f_vpn * 8760.0 * (c_elec / 1000.0) * llf * p_loss_kw_km
-    penalty = 1e4 * max(0.0, t_max - t_lim) ** 2 + 1e4 * max(0.0, (2.0 * s + 0.30) - wb) ** 2
-    return capex + opex + penalty, capex, opex, t_max
+OPT_METHODS = {
+    "SLSQP (Clásico)": optimize_slsqp,
+    "COBYLA (Clásico)": optimize_cobyla,
+    "GA (Evolutivo)": optimize_ga,
+    "DE (Evolutivo)": optimize_de,
+    "PSO (Enjambre)": optimize_pso,
+}
 
 
 def render_optimization_view(store: WorkspaceStore) -> None:
     st.caption(
-        "Optimización tecnoeconómica CAPEX+OPEX a 25 años (IEC 60287-3-2) acoplada al sustituto paramétrico 9D. "
-        "Defina costos unitarios, rangos continuos, pasos fijos o valores discretos arbitrarios."
+        "Suite tecnoeconómica CAPEX+OPEX a 25 años (IEC 60287-3-2) acoplada a la red PINN Paramétrica 9D real "
+        "(o motores IEC / FEM P2). Incluye los 4 estudios OE5: (a) Zanja/Backfill, (b) Calibres/Circuitos/Disposición, "
+        "(c) Ley de Kelvin 2D y (d) Frontera de Pareto + Robustez Monte Carlo."
     )
 
-    ckpts = store.list_parametric_checkpoints()
-    if ckpts:
-        st.success(f"Checkpoint 9D detectado: `{ckpts[0]['name']}` (listo para inferencia en sub-milisegundo)", icon=":material/check_circle:")
-    else:
-        st.info("No se encontró checkpoint 9D en `ablation_9d_ckpts/`; se usará el evaluador calibrado de demostración.", icon=":material/info:")
+    ckpts_9d = filter_true_9d_checkpoints(
+        store.list_parametric_checkpoints(extra_dirs=st.session_state.get("custom_run_dirs", []))
+    )
+    if not ckpts_9d:
+        st.error("No se detectaron checkpoints 9D reales en `ablation_9d_ckpts/`.")
+        return
 
-    eng_col1, eng_col2 = st.columns([2, 1], vertical_alignment="bottom")
-    thermal_engine = eng_col1.selectbox(
+    ctx = load_cymcap_9d_context(store.repo_root)
+
+    top_c1, top_c2, top_c3 = st.columns([1.6, 1.4, 1.0], vertical_alignment="bottom")
+    thermal_engine = top_c1.selectbox(
         "Motor térmico detrás de la optimización",
         [
-            "PINN Paramétrica 9D (Sub-milisegundo)",
+            "PINN Paramétrica 9D (Checkpoint real)",
             "IEC 60287 (Resistencias T1-T4)",
             "IEC 60502-2 (Tablas y factores)",
             "FEM Interna (PythonP2FEMSolver, L1)",
             "FEM Externa (FEniCSx, L1)",
         ],
-        help="Permite elegir cualquier motor físico para evaluar Tmax(u) durante la optimización.",
+        key="opt_thermal_engine",
     )
-    max_fem_evals = eng_col2.number_input(
-        "Presupuesto máx. evals (solo FEM)",
+    ckpt_idx = top_c2.selectbox(
+        "Checkpoint PINN 9D",
+        range(len(ckpts_9d)),
+        format_func=lambda i: ckpts_9d[i]["name"],
+        key="opt_ckpt_sel",
+    )
+    max_fem_evals = top_c3.number_input(
+        "Presupuesto máx. FEM",
         min_value=5,
         max_value=60,
-        value=20,
+        value=15,
         disabled="FEM" not in thermal_engine,
-        help="Acota el número de llamadas FEM para evitar bloqueos prolongados en optimización.",
+        key="opt_fem_budget",
     )
-    if "FEM" in thermal_engine:
-        st.warning(
-            f"Ha seleccionado `{thermal_engine}`. Cada evaluación resuelve una malla P2 completa; "
-            f"el optimizador se acotará a {int(max_fem_evals)} evaluaciones.",
-            icon=":material/warning:",
+
+    model_9d, _ = load_9d_checkpoint_model(ctx, ckpts_9d[ckpt_idx]["path"])
+    engine_key = (
+        "pinn_9d"
+        if "PINN" in thermal_engine
+        else ("iec_60287" if "60287" in thermal_engine else ("iec_60502" if "60502" in thermal_engine else ("fem_python" if "Interna" in thermal_engine else "fem_wsl")))
+    )
+
+    with st.expander("Costos unitarios, parámetros financieros (IEC 60287-3-2) y rangos 9D", expanded=False):
+        c1, c2, c3, c4, c5 = st.columns(5)
+        c_exc = c1.number_input("Excavación [USD/m³]", 5.0, 300.0, 45.0, key="ec_exc")
+        c_bf_base = c2.number_input("Backfill base [USD/m³]", 10.0, 300.0, 75.0, key="ec_bfb")
+        c_bf_prem = c3.number_input("Prima k_bf [USD/m³]", 0.0, 300.0, 95.0, key="ec_bfp")
+        c_conc_base = c4.number_input("Concreto base [USD/m³]", 20.0, 500.0, 180.0, key="ec_cb")
+        c_conc_prem = c5.number_input("Prima k_conc [USD/m³]", 0.0, 300.0, 120.0, key="ec_cp")
+
+        f1, f2, f3, f4, f5 = st.columns(5)
+        c_energy = f1.number_input("Energía [USD/kWh]", 0.02, 0.40, 0.08, format="%.3f", key="ec_en")
+        r_disc = f2.number_input("Tasa descuento", 0.01, 0.25, 0.08, format="%.3f", key="ec_rd")
+        years = f3.number_input("Vida útil [años]", 5, 50, 25, key="ec_yr")
+        lf = f4.slider("Factor de carga", 0.3, 1.0, 0.85, key="ec_lf")
+        t_lim = f5.number_input("T_lim [°C]", 70.0, 105.0, 90.0, key="ec_tlim")
+
+        econ = EconConfig(
+            n_years=int(years),
+            discount_rate=float(r_disc),
+            c_energy_usd_kwh=float(c_energy),
+            daily_lf=float(lf),
+            t_limit=float(t_lim),
+            c_exc_usd_m3=float(c_exc),
+            c_bf_base_usd_m3=float(c_bf_base),
+            c_bf_k_prem_usd_m3=float(c_bf_prem),
+            c_conc_base_usd_m3=float(c_conc_base),
+            c_conc_k_prem_usd_m3=float(c_conc_prem),
         )
 
-    # 1. Costos unitarios y parámetros financieros
-    with st.expander("Costos unitarios y parámetros financieros (IEC 60287-3-2)", expanded=True):
-        c1, c2, c3, c4 = st.columns(4)
-        c_exc = c1.number_input("Excavación [kUSD/(m³·km)]", 10.0, 500.0, 65.0)
-        c_bf = c2.number_input("Relleno térmico [kUSD/(m³·km)]", 10.0, 500.0, 120.0)
-        c_cable = c3.number_input("Cable base 1400 mm² [kUSD/km]", 100.0, 3000.0, 780.0)
-        c_elec = c4.number_input("Tarifa energía [USD/MWh]", 20.0, 300.0, 85.0)
-
-        f1, f2, f3, f4 = st.columns(4)
-        r_disc = f1.number_input("Tasa descuento anual", 0.01, 0.25, 0.08, format="%.3f")
-        years = f2.number_input("Vida útil [años]", 5, 50, 25)
-        lf = f3.slider("Factor de carga (LF)", 0.3, 1.0, 0.85)
-        t_lim = f4.number_input("Límite térmico T_lim [°C]", 70.0, 105.0, 90.0)
-
-    # 2. Constructor de espacio de búsqueda
-    st.subheader("Espacio de búsqueda y parametrización")
-    with st.expander("Variables rechazadas (no parametrizables)", expanded=False):
+        st.markdown("**Rangos de validez 9D del sustituto CYMCAP:**")
+        st.dataframe(
+            [
+                {"Parámetro": c, "Mín": round(float(ctx.p_min[j]), 3), "Máx": round(float(ctx.p_max[j]), 3)}
+                for j, c in enumerate(PHYS_COLS)
+            ],
+            width="stretch",
+        )
         for k, reason in NON_PARAMETRIZABLE.items():
-            st.error(f"**{k}**: {reason}")
+            st.caption(f"Rechazado ({k}): {reason}")
 
-    p_specs = [
-        ("wb", "Ancho de zanja wb [m]", 0.90, 2.20, 1.20),
-        ("hb", "Alto de relleno hb [m]", 0.35, 1.20, 0.50),
-        ("S", "Separación entre fases S [m]", 0.20, 0.55, 0.30),
-        ("Yc", "Profundidad de enterramiento |Yc| [m]", 1.00, 2.50, 1.75),
-        ("k_bf", "Conductividad relleno k_bf [W/(m·K)]", 0.80, 2.50, 1.60),
-    ]
-    active_vars: list[tuple[str, float, float, str, list[float]]] = []
-    fixed_vals: dict[str, float] = {}
+    with st.expander("Presupuesto de optimizadores (clásicos y evolutivos)", expanded=False):
+        b1, b2, b3, b4 = st.columns(4)
+        slsqp_starts = b1.number_input("Multi-starts (SLSQP/COBYLA)", 1, 10, 3, key="opt_nstarts")
+        slsqp_iter = b2.number_input("Max iter (SLSQP/COBYLA)", 10, 200, 50, key="opt_maxiter")
+        pop_size = b3.number_input("Población (GA/DE/PSO)", 10, 120, 36, key="opt_pop")
+        n_gen = b4.number_input("Generaciones (GA/DE/PSO)", 10, 150, 45, key="opt_gen")
 
-    for pid, label, vmin, vmax, vdef in p_specs:
-        col_a, col_b, col_c = st.columns([1.4, 1.0, 1.8], vertical_alignment="center")
-        mode = col_a.selectbox(label, ["Optimizar (Continuo)", "Optimizar (Pasos fijos)", "Optimizar (Discreto)", "Fijo"], key=f"opt_m_{pid}")
-        if mode == "Fijo":
-            fixed_vals[pid] = col_b.number_input("Valor fijo", float(vmin), float(vmax), float(vdef), key=f"opt_fix_{pid}")
-        elif mode == "Optimizar (Continuo)":
-            lo = col_b.number_input("Mín", float(vmin), float(vmax), float(vmin), key=f"opt_lo_{pid}")
-            hi = col_c.number_input("Máx", float(vmin), float(vmax), float(vmax), key=f"opt_hi_{pid}")
-            active_vars.append((pid, lo, hi, "continuous", []))
-        elif mode == "Optimizar (Pasos fijos)":
-            lo = col_b.number_input("Mín", float(vmin), float(vmax), float(vmin), key=f"opt_slo_{pid}")
-            step_txt = col_c.text_input("Máx, Paso (ej. 2.0, 0.1)", value=f"{vmax}, 0.1", key=f"opt_step_{pid}")
-            parts = [float(x.strip()) for x in step_txt.split(",") if x.strip()]
-            hi = parts[0] if parts else vmax
-            stp = parts[1] if len(parts) > 1 else 0.1
-            grid_vals = list(np.arange(lo, hi + 1e-9, max(stp, 1e-4)))
-            active_vars.append((pid, lo, hi, "discrete", grid_vals))
-        else:
-            disc_txt = col_c.text_input("Valores discretos (coma)", value=f"{vmin}, {vdef}, {vmax}", key=f"opt_disc_{pid}")
-            dvals = [float(x.strip()) for x in disc_txt.split(",") if x.strip()]
-            active_vars.append((pid, min(dvals), max(dvals), "discrete", dvals))
-
-    oc1, oc2, oc3 = st.columns(3)
-    current_a = oc1.number_input("Corriente de diseño I [A]", 400.0, 2500.0, 1200.0)
-    gauge_mm2 = oc2.selectbox("Calibre [mm²]", [600, 800, 1000, 1200, 1400, 1600], index=4)
-    k_soil = oc3.number_input("Conductividad suelo nativo [W/(m·K)]", 0.3, 2.5, 1.0)
-
-    algs = st.pills(
-        "Algoritmos a ejecutar",
-        ["SLSQP (Clásico)", "DE (Evolutivo)", "PSO / Aleatorio"],
-        default=["SLSQP (Clásico)", "DE (Evolutivo)"],
-        selection_mode="multi",
+    tab_a, tab_b, tab_c, tab_d = st.tabs(
+        [
+            "Caso (a): Zanja y Backfill Óptimo",
+            "Caso (b): Calibres, Circuitos y Disposición",
+            "Caso (c): Carga Óptima (Ley de Kelvin 2D)",
+            "Caso (d): Pareto y Robustez Monte Carlo",
+        ]
     )
 
-    if st.button("Ejecutar optimización CAPEX+OPEX", type="primary", width="content"):
-        if not active_vars:
-            st.warning("Seleccione al menos una variable para optimizar.")
-            return
+    # ------------------------------------------------------------------
+    # CASO (a): Zanja y Backfill Óptimo
+    # ------------------------------------------------------------------
+    with tab_a:
+        p_specs = [
+            ("wb", "Ancho de zanja wb [m]", float(ctx.opt_bounds[0, 0]), float(ctx.opt_bounds[0, 1]), float(ctx.base_row["wb"])),
+            ("hb", "Alto banco concreto hb [m]", float(ctx.opt_bounds[1, 0]), float(ctx.opt_bounds[1, 1]), float(ctx.base_row["hb"])),
+            ("Y_c", "Profundidad Yc [m]", float(ctx.opt_bounds[2, 0]), float(ctx.opt_bounds[2, 1]), float(ctx.base_row["Y_c"])),
+            ("S", "Separación entre fases S [m]", float(ctx.opt_bounds[3, 0]), float(ctx.opt_bounds[3, 1]), float(ctx.base_row["S"])),
+            ("rho_bf", "Resistividad relleno ρ_bf [K·m/W]", float(ctx.opt_bounds[4, 0]), float(ctx.opt_bounds[4, 1]), float(ctx.base_row["rho_bf"])),
+            ("rho_conc", "Resistividad concreto ρ_conc [K·m/W]", float(ctx.opt_bounds[5, 0]), float(ctx.opt_bounds[5, 1]), float(ctx.base_row["rho_conc"])),
+        ]
+        bounds_a = np.zeros((6, 2), dtype=float)
+        discrete_grids: dict[int, list[float]] = {}
+        for idx, (pid, label, vmin, vmax, vdef) in enumerate(p_specs):
+            ca, cb, cc = st.columns([1.4, 1.0, 1.8], vertical_alignment="center")
+            mode = ca.selectbox(label, ["Continuo", "Pasos fijos", "Discreto", "Fijo"], key=f"oa_m_{pid}")
+            if mode == "Fijo":
+                vf = cb.number_input("Valor", vmin, vmax, float(np.clip(vdef, vmin, vmax)), key=f"oa_f_{pid}")
+                bounds_a[idx] = [vf, vf]
+            elif mode == "Continuo":
+                lo = cb.number_input("Mín", vmin, vmax, vmin, key=f"oa_lo_{pid}")
+                hi = cc.number_input("Máx", vmin, vmax, vmax, key=f"oa_hi_{pid}")
+                bounds_a[idx] = [lo, max(lo, hi)]
+            elif mode == "Pasos fijos":
+                lo = cb.number_input("Mín", vmin, vmax, vmin, key=f"oa_slo_{pid}")
+                txt = cc.text_input("Máx, Paso", value=f"{vmax:.2f}, 0.05", key=f"oa_st_{pid}")
+                parts = [float(x.strip()) for x in txt.split(",") if x.strip()]
+                hi = parts[0] if parts else vmax
+                stp = parts[1] if len(parts) > 1 else 0.05
+                bounds_a[idx] = [lo, max(lo, hi)]
+                discrete_grids[idx] = list(np.arange(lo, max(lo, hi) + 1e-9, max(stp, 1e-4)))
+            else:
+                txt = cc.text_input("Valores (coma)", value=f"{vmin:.2f}, {vdef:.2f}, {vmax:.2f}", key=f"oa_dc_{pid}")
+                dvals = sorted(float(x.strip()) for x in txt.split(",") if x.strip())
+                bounds_a[idx] = [dvals[0], dvals[-1]]
+                discrete_grids[idx] = dvals
 
-        def _unpack(x_vec):
-            d = dict(fixed_vals)
-            for idx, (pid, _, _, mode_v, gvals) in enumerate(active_vars):
-                val = float(x_vec[idx])
-                if mode_v == "discrete" and gvals:
-                    val = min(gvals, key=lambda g: abs(g - val))
-                d[pid] = val
-            return d
+        oc1, oc2, oc3 = st.columns(3)
+        ia_a = oc1.number_input("Corriente objetivo I [A]", 400.0, 2000.0, 1200.0, key="oa_i")
+        cal_a = oc2.selectbox("Calibre [mm²]", sorted(CABLE_CATALOG.keys()), index=5, key="oa_cal")
+        rho_s_a = oc3.number_input("ρ_soil diseño [K·m/W]", float(ctx.p_min[0]), float(ctx.p_max[0]), 1.2, key="oa_rs")
 
-        fem_state = {"count": 0, "budget": int(max_fem_evals), "out_dir": store.runs_dir / "_opt_fem_tmp"}
+        algs_a = st.pills(
+            "Optimizadores a comparar",
+            list(OPT_METHODS.keys()),
+            default=["SLSQP (Clásico)", "COBYLA (Clásico)", "GA (Evolutivo)", "DE (Evolutivo)", "PSO (Enjambre)"],
+            selection_mode="multi",
+            key="oa_algs",
+        )
 
-        def _obj(x_vec):
-            d = _unpack(x_vec)
-            vpn, _, _, _ = _eval_vpn_kUSD_km(
-                d["wb"], d["hb"], d["S"], -abs(d["Yc"]), d["k_bf"], k_soil,
-                current_a, float(gauge_mm2), c_exc, c_bf, c_cable, c_elec, r_disc, int(years), lf, t_lim,
-                thermal_engine=thermal_engine, fem_state=fem_state,
+        if st.button("Ejecutar optimización Caso (a)", type="primary", key="btn_opt_a"):
+            fem_state = {"count": 0, "budget": int(max_fem_evals), "out_dir": store.runs_dir / "_opt_fem_tmp"}
+
+            def _eval_a(X: np.ndarray) -> dict[str, np.ndarray]:
+                r = eval_alt_engine_batch(
+                    engine_key, ctx, model_9d, X, float(ia_a), caliber_mm2=int(cal_a), rho_soil=float(rho_s_a), econ=econ, fem_state=fem_state
+                )
+                return {"obj": r["npv_total"], "viol": np.maximum(r["T_max"] - float(t_lim), 0.0), **r}
+
+            res_a = {}
+            rows_a = []
+            for name in (algs_a or []):
+                fn = OPT_METHODS[name]
+                if "SLSQP" in name or "COBYLA" in name:
+                    out = fn(_eval_a, bounds_a, n_starts=int(slsqp_starts), maxiter=int(slsqp_iter), discrete_grids=discrete_grids)
+                else:
+                    out = fn(_eval_a, bounds_a, pop_size=int(pop_size), n_gen=int(n_gen), discrete_grids=discrete_grids)
+                res_a[name] = out
+                b = out["best"]
+                rows_a.append({
+                    "Algoritmo": name,
+                    "VPN Total [kUSD/km]": round(b["npv_total"] / 1e3, 2),
+                    "CAPEX [kUSD/km]": round(b["capex_total"] / 1e3, 2),
+                    "OPEX 25a [kUSD/km]": round(b["opex_npv"] / 1e3, 2),
+                    "Tmax [°C]": round(b["T_max"], 2),
+                    "wb [m]": round(b["x"][0], 3),
+                    "hb [m]": round(b["x"][1], 3),
+                    "Yc [m]": round(b["x"][2], 3),
+                    "S [m]": round(b["x"][3], 3),
+                    "ρ_bf": round(b["x"][4], 3),
+                    "Evals": out["n_evals"],
+                    "Tiempo [s]": round(out["wall_s"], 3),
+                })
+            st.session_state["opt_a_results"] = {"res": res_a, "rows": rows_a, "ia": float(ia_a), "cal": int(cal_a), "rs": float(rho_s_a)}
+
+        if st.session_state.get("opt_a_results"):
+            oa = st.session_state["opt_a_results"]
+            df_a = pd.DataFrame(oa["rows"])
+            tot_ev = int(df_a["Evals"].sum())
+            tot_s = max(float(df_a["Tiempo [s]"].sum()), 1e-4)
+            fem_1w_h = tot_ev * 2.5 / 3600.0
+            fem_6w_h = fem_1w_h / 3.83
+            k1, k2, k3 = st.columns(3)
+            k1.metric("Evaluaciones totales", f"{tot_ev:,}")
+            k2.metric("Tiempo PINN", f"{tot_s:.2f} s")
+            k3.metric("FEM Equiv. 6w", f"{fem_6w_h:.2f} h", delta=f"{(fem_6w_h * 3600.0) / tot_s:,.0f}× speedup")
+            st.dataframe(df_a, width="stretch")
+
+            fig_a, (ax1, ax2, ax3) = plt.subplots(1, 3, figsize=(14.0, 3.8), dpi=130)
+            for name, out in oa["res"].items():
+                if out["hist_xy"]:
+                    xs, ys = zip(*out["hist_xy"])
+                    ax1.plot(xs, np.array(ys) / 1e3, lw=1.6, label=name.split()[0])
+            ax1.set_title("Convergencia VPN"); ax1.set_xlabel("Evaluaciones"); ax1.set_ylabel("VPN [kUSD/km]"); ax1.grid(True, alpha=0.3); ax1.legend(fontsize=7.5)
+
+            names_s = [r["Algoritmo"].split()[0] for r in oa["rows"]]
+            cap_v = [r["CAPEX [kUSD/km]"] for r in oa["rows"]]
+            opx_v = [r["OPEX 25a [kUSD/km]"] for r in oa["rows"]]
+            ax2.bar(names_s, cap_v, color="#17365D", label="CAPEX")
+            ax2.bar(names_s, opx_v, bottom=cap_v, color="#d97706", label="OPEX 25a")
+            ax2.set_title("Desglose CAPEX + OPEX"); ax2.set_ylabel("kUSD/km"); ax2.legend(fontsize=7.5)
+
+            ax3.bar(["PINN 9D", "FEM 6w", "FEM 1w"], [tot_s, fem_6w_h * 3600.0, fem_1w_h * 3600.0], color=["#059669", "#0284c7", "#b83a2d"])
+            ax3.set_yscale("log"); ax3.set_title("Tiempo (escala log)"); ax3.set_ylabel("Segundos")
+            fig_a.tight_layout()
+            st.pyplot(fig_a, width="stretch", alt="Resultados Caso (a) optimización")
+            plt.close(fig_a)
+
+            if st.button("Verificar diseño ganador con FEM P2", key="btn_opt_a_fem"):
+                best_alg = min(oa["res"], key=lambda k: oa["res"][k]["best"]["npv_total"])
+                bx = oa["res"][best_alg]["best"]["x"]
+                with st.spinner("Resolviendo FEM P2 sobre diseño ganador..."):
+                    fv = verify_design_with_fem_p2(ctx, bx, oa["ia"], oa["cal"], oa["rs"], store.runs_dir / "_opt_a_fem_verify", level=2)
+                st.success(f"Ganador `{best_alg}`: Tmax_PINN = {oa['res'][best_alg]['best']['T_max']:.2f} °C vs Tmax_FEM = {fv['T_max_FEM']:.2f} °C (t={fv['elapsed_s']:.2f} s)")
+
+    # ------------------------------------------------------------------
+    # CASO (b): Calibres, Circuitos y Disposición
+    # ------------------------------------------------------------------
+    with tab_b:
+        st.markdown("Evalúa calibres `600–1600 mm²`, `1 vs. 2 circuitos` por fase y disposición `plana vs. trifoliada`.")
+        all_lbls = [c[0] for c in CONFIGS_CASE_B]
+        sel_cfgs = st.multiselect("Configuraciones a comparar", all_lbls, default=all_lbls, key="ob_cfgs")
+        alg_b = st.selectbox("Algoritmo de optimización", list(OPT_METHODS.keys()), index=3, key="ob_alg")
+        if st.button("Ejecutar estudio Caso (b)", type="primary", key="btn_opt_b"):
+            rows_b = []
+            fn_b = OPT_METHODS[alg_b]
+            for lbl, cal_mm2, n_circ, lay in CONFIGS_CASE_B:
+                if lbl not in sel_cfgs:
+                    continue
+
+                def _ev_b(X: np.ndarray, _c=cal_mm2, _nc=n_circ, _ly=lay):
+                    r = eval_pinn_9d_batch(ctx, model_9d, X, 1200.0, caliber_mm2=_c, rho_soil=econ.rho_soil, n_circuits=_nc, layout=_ly, econ=econ)
+                    return {"obj": r["npv_total"], "viol": np.maximum(r["T_max"] - econ.t_limit, 0.0), **r}
+
+                if "SLSQP" in alg_b or "COBYLA" in alg_b:
+                    out = fn_b(_ev_b, ctx.opt_bounds, n_starts=2, maxiter=40)
+                else:
+                    out = fn_b(_ev_b, ctx.opt_bounds, pop_size=28, n_gen=35)
+                b = out["best"]
+                rows_b.append({
+                    "Configuración": lbl,
+                    "Calibre [mm²]": cal_mm2,
+                    "Circuitos": n_circ,
+                    "Disposición": lay,
+                    "Factible": bool(b["T_max"] <= econ.t_limit + 0.05),
+                    "Ancho zanja [m]": round(b["w_trench_m"], 2),
+                    "CAPEX Cable [kUSD/km]": round(b["capex_cable"] / 1e3, 2),
+                    "CAPEX Zanja [kUSD/km]": round(b["capex_trench"] / 1e3, 2),
+                    "OPEX 25a [kUSD/km]": round(b["opex_npv"] / 1e3, 2),
+                    "VPN Total [kUSD/km]": round(b["npv_total"] / 1e3, 2),
+                    "Tmax [°C]": round(b["T_max"], 2),
+                })
+            df_b = pd.DataFrame(rows_b)
+            st.session_state["opt_b_df"] = df_b
+
+        if st.session_state.get("opt_b_df") is not None:
+            df_b = st.session_state["opt_b_df"]
+            feas_b = df_b[df_b["Factible"]]
+            if not feas_b.empty:
+                win_b = feas_b.sort_values("VPN Total [kUSD/km]").iloc[0]
+                st.success(f"Configuración óptima factible: **{win_b['Configuración']}** | VPN = **{win_b['VPN Total [kUSD/km]']:,.2f} kUSD/km** | Tmax = {win_b['Tmax [°C]']} °C")
+            st.dataframe(df_b, width="stretch")
+
+            fig_b, (axb1, axb2) = plt.subplots(1, 2, figsize=(13.5, 4.2), dpi=130)
+            y_pos = np.arange(len(df_b))
+            c1_v = df_b["CAPEX Cable [kUSD/km]"].values
+            c2_v = df_b["CAPEX Zanja [kUSD/km]"].values
+            op_v = df_b["OPEX 25a [kUSD/km]"].values
+            axb1.barh(y_pos, c1_v, color="#1e3a5f", label="CAPEX Cable")
+            axb1.barh(y_pos, c2_v, left=c1_v, color="#475569", label="CAPEX Zanja")
+            axb1.barh(y_pos, op_v, left=c1_v + c2_v, color="#d97706", label="OPEX 25a")
+            axb1.set_yticks(y_pos); axb1.set_yticklabels(df_b["Configuración"], fontsize=7.5)
+            axb1.set_xlabel("kUSD/km"); axb1.set_title("Estructura de costos"); axb1.legend(fontsize=7.5)
+
+            cols_t = ["#059669" if f else "#dc2626" for f in df_b["Factible"]]
+            axb2.barh(y_pos, df_b["Tmax [°C]"], color=cols_t)
+            axb2.axvline(econ.t_limit, color="k", ls="--", label=f"Límite {econ.t_limit:.0f} °C")
+            axb2.set_yticks(y_pos); axb2.set_yticklabels([])
+            axb2.set_xlabel("Tmax [°C]"); axb2.set_title("Verificación térmica"); axb2.legend(fontsize=8)
+            fig_b.tight_layout()
+            st.pyplot(fig_b, width="stretch", alt="Comparativa de calibres Caso (b)")
+            plt.close(fig_b)
+
+    # ------------------------------------------------------------------
+    # CASO (c): Carga Óptima (Ley de Kelvin 2D)
+    # ------------------------------------------------------------------
+    with tab_c:
+        st.markdown("Minimiza el VPN unitario `[USD / (MVA·km)]` optimizando conjuntamente geometría y corriente $I$.")
+        kc1, kc2, kc3 = st.columns(3)
+        ik_min = kc1.number_input("I_min [A]", 200.0, 1000.0, 400.0, key="oc_imin")
+        ik_max = kc2.number_input("I_max [A]", 800.0, 2000.0, 1500.0, key="oc_imax")
+        cal_c = kc3.selectbox("Calibre [mm²]", sorted(CABLE_CATALOG.keys()), index=5, key="oc_cal")
+
+        if st.button("Ejecutar estudio Kelvin 2D Caso (c)", type="primary", key="btn_opt_c"):
+            bounds_c = np.vstack([ctx.opt_bounds, np.array([[float(ik_min), float(ik_max)]])])
+
+            def _eval_c(Z: np.ndarray) -> dict[str, np.ndarray]:
+                X, Iv = Z[:, :6], Z[:, 6]
+                r = eval_pinn_9d_batch(ctx, model_9d, X, Iv, caliber_mm2=int(cal_c), rho_soil=econ.rho_soil, econ=econ)
+                mva_eff = np.sqrt(3.0) * econ.v_ll_kv * (Iv / 1000.0) * econ.pf_sys * econ.daily_lf
+                vpn_u = r["npv_total"] / np.maximum(mva_eff, 1.0)
+                return {"obj": vpn_u, "viol": np.maximum(r["T_max"] - econ.t_limit, 0.0), "mva_eff": mva_eff, "I_A": Iv, **r}
+
+            res_c = {
+                "SLSQP (Clásico)": optimize_slsqp(_eval_c, bounds_c, n_starts=3, maxiter=45),
+                "DE (Evolutivo)": optimize_de(_eval_c, bounds_c, pop_size=32, n_gen=40),
+            }
+            st.session_state["opt_c_res"] = {"res": res_c, "imin": float(ik_min), "imax": float(ik_max), "cal": int(cal_c)}
+
+        if st.session_state.get("opt_c_res"):
+            oc = st.session_state["opt_c_res"]
+            rows_c = [
+                {
+                    "Algoritmo": n,
+                    "I* óptima [A]": round(r["best"]["I_A"], 1),
+                    "MVA ef. [MVA]": round(r["best"]["mva_eff"], 1),
+                    "Tmax [°C]": round(r["best"]["T_max"], 2),
+                    "VPN Unit. [USD/MVA·km]": round(r["best"]["obj"], 1),
+                    "Evals": r["n_evals"],
+                    "Tiempo [s]": round(r["wall_s"], 2),
+                }
+                for n, r in oc["res"].items()
+            ]
+            st.dataframe(rows_c, width="stretch")
+
+            best_k = min(oc["res"], key=lambda k: oc["res"][k]["best"]["obj"])
+            x_opt_c = oc["res"][best_k]["best"]["x"][:6]
+            I_grid = np.linspace(oc["imin"], oc["imax"], 100)
+            rk = eval_pinn_9d_batch(ctx, model_9d, np.repeat(x_opt_c[None, :], len(I_grid), axis=0), I_grid, caliber_mm2=oc["cal"], rho_soil=econ.rho_soil, econ=econ)
+            mva_g = np.sqrt(3.0) * econ.v_ll_kv * (I_grid / 1000.0) * econ.pf_sys * econ.daily_lf
+            feas_k = rk["T_max"] <= econ.t_limit
+            fig_c, axc = plt.subplots(figsize=(8.8, 3.8), dpi=130)
+            axc.plot(I_grid, rk["capex_total"] / mva_g, "--", color="#334155", label="CAPEX / MVA·km")
+            axc.plot(I_grid, rk["opex_npv"] / mva_g, ":", color="#d97706", label="OPEX / MVA·km")
+            axc.plot(I_grid[feas_k], (rk["npv_total"] / mva_g)[feas_k], "-", color="#059669", lw=2.2, label="Total factible")
+            axc.set_xlabel("Corriente I [A]"); axc.set_ylabel("USD / (MVA·km)"); axc.set_title("Curva de Kelvin 2D"); axc.grid(True, alpha=0.3); axc.legend()
+            fig_c.tight_layout()
+            st.pyplot(fig_c, width="stretch", alt="Curva de Kelvin 2D")
+            plt.close(fig_c)
+
+    # ------------------------------------------------------------------
+    # CASO (d): Pareto y Robustez Monte Carlo
+    # ------------------------------------------------------------------
+    with tab_d:
+        st.markdown("Explora la frontera de Pareto CAPEX vs. OPEX mediante LHS y cuantifica la probabilidad de falla bajo incertidumbre en $\\rho_{\\text{soil}}$.")
+        dc1, dc2, dc3, dc4 = st.columns(4)
+        n_par = dc1.number_input("Muestras Pareto LHS", 500, 10000, 3000, step=500, key="od_npar")
+        n_mc = dc2.number_input("Escenarios Monte Carlo", 1000, 20000, 5000, step=1000, key="od_nmc")
+        rs_mu = dc3.number_input("Media ρ_soil [K·m/W]", 0.8, 3.0, 1.2, key="od_mu")
+        rs_sd = dc4.number_input("Desv. std ρ_soil", 0.05, 0.8, 0.25, key="od_sd")
+
+        if st.button("Ejecutar Pareto + Robustez Monte Carlo", type="primary", key="btn_opt_d"):
+            t0_d = time.perf_counter()
+            u_p = qmc.LatinHypercube(d=6, seed=123).random(int(n_par))
+            X_p = repair_x(ctx.opt_bounds[:, 0] + u_p * (ctx.opt_bounds[:, 1] - ctx.opt_bounds[:, 0]), ctx.opt_bounds)
+            r_p = eval_pinn_9d_batch(ctx, model_9d, X_p, 1200.0, caliber_mm2=1600, rho_soil=float(rs_mu), econ=econ)
+
+            rng_mc = np.random.default_rng(2026)
+            rs_mc = np.clip(rng_mc.normal(float(rs_mu), float(rs_sd), size=int(n_mc)), 0.6, 2.5)
+            # Determinista vs Robusto P99
+            res_det = optimize_de(
+                lambda X: {"obj": eval_pinn_9d_batch(ctx, model_9d, X, 1200.0, 1600, float(rs_mu), econ=econ)["npv_total"], "viol": np.maximum(eval_pinn_9d_batch(ctx, model_9d, X, 1200.0, 1600, float(rs_mu), econ=econ)["T_max"] - econ.t_limit, 0.0)},
+                ctx.opt_bounds, pop_size=28, n_gen=30, seed=11,
             )
-            return vpn
-
-        bounds = [(lo, hi) for _, lo, hi, _, _ in active_vars]
-        x0 = [0.5 * (lo + hi) for lo, hi in bounds]
-        results_rows = []
-        total_evals = 0
-        t0 = time.perf_counter()
-
-        if "SLSQP (Clásico)" in (algs or []):
-            eval_c = [0]
-            def _obj_s(x):
-                eval_c[0] += 1
-                return _obj(x)
-            res_s = minimize(_obj_s, x0, method="SLSQP", bounds=bounds)
-            d_s = _unpack(res_s.x)
-            vpn, cap, op, tmax = _eval_vpn_kUSD_km(
-                d_s["wb"], d_s["hb"], d_s["S"], -abs(d_s["Yc"]), d_s["k_bf"], k_soil,
-                current_a, float(gauge_mm2), c_exc, c_bf, c_cable, c_elec, r_disc, int(years), lf, t_lim,
-                thermal_engine=thermal_engine, fem_state=fem_state,
+            rho_p99 = float(np.percentile(rs_mc, 99))
+            res_rob = optimize_de(
+                lambda X: {"obj": eval_pinn_9d_batch(ctx, model_9d, X, 1200.0, 1600, rho_p99, econ=econ)["npv_total"], "viol": np.maximum(eval_pinn_9d_batch(ctx, model_9d, X, 1200.0, 1600, rho_p99, econ=econ)["T_max"] - econ.t_limit, 0.0)},
+                ctx.opt_bounds, pop_size=28, n_gen=30, seed=17,
             )
-            total_evals += eval_c[0]
-            results_rows.append({"Motor térmico": thermal_engine.split(" (")[0], "Algoritmo": "SLSQP", "VPN [kUSD/km]": round(vpn, 2), "CAPEX": round(cap, 2), "OPEX": round(op, 2), "Tmax [°C]": round(tmax, 2), "Evals": eval_c[0], **d_s})
+            T_det_mc = eval_pinn_9d_batch(ctx, model_9d, np.repeat(res_det["best"]["x"][None, :], int(n_mc), axis=0), 1200.0, 1600, rs_mc, econ=econ)["T_max"]
+            T_rob_mc = eval_pinn_9d_batch(ctx, model_9d, np.repeat(res_rob["best"]["x"][None, :], int(n_mc), axis=0), 1200.0, 1600, rs_mc, econ=econ)["T_max"]
+            st.session_state["opt_d_res"] = {
+                "r_p": r_p, "T_det": T_det_mc, "T_rob": T_rob_mc,
+                "p_fail_det": 100.0 * float(np.mean(T_det_mc > econ.t_limit)),
+                "p_fail_rob": 100.0 * float(np.mean(T_rob_mc > econ.t_limit)),
+                "elapsed_s": time.perf_counter() - t0_d,
+            }
 
-        if "DE (Evolutivo)" in (algs or []):
-            max_it_de = 4 if "FEM" in thermal_engine else 40
-            res_d = differential_evolution(_obj, bounds, maxiter=max_it_de, popsize=5 if "FEM" in thermal_engine else 10, seed=42)
-            d_d = _unpack(res_d.x)
-            vpn, cap, op, tmax = _eval_vpn_kUSD_km(
-                d_d["wb"], d_d["hb"], d_d["S"], -abs(d_d["Yc"]), d_d["k_bf"], k_soil,
-                current_a, float(gauge_mm2), c_exc, c_bf, c_cable, c_elec, r_disc, int(years), lf, t_lim,
-                thermal_engine=thermal_engine, fem_state=fem_state,
-            )
-            total_evals += int(res_d.nfev)
-            results_rows.append({"Motor térmico": thermal_engine.split(" (")[0], "Algoritmo": "DE", "VPN [kUSD/km]": round(vpn, 2), "CAPEX": round(cap, 2), "OPEX": round(op, 2), "Tmax [°C]": round(tmax, 2), "Evals": int(res_d.nfev), **d_d})
+        if st.session_state.get("opt_d_res"):
+            od = st.session_state["opt_d_res"]
+            k1, k2, k3 = st.columns(3)
+            k1.metric("P(falla) diseño determinista", f"{od['p_fail_det']:.2f} %")
+            k2.metric("P(falla) diseño robusto P99", f"{od['p_fail_rob']:.2f} %")
+            k3.metric("Tiempo total PINN 9D", f"{od['elapsed_s']:.2f} s")
 
-        if "PSO / Aleatorio" in (algs or []):
-            rng = np.random.default_rng(42)
-            n_part = 6 if "FEM" in thermal_engine else 16
-            n_iter = 3 if "FEM" in thermal_engine else 15
-            lo_arr = np.array([b[0] for b in bounds], dtype=float)
-            hi_arr = np.array([b[1] for b in bounds], dtype=float)
-            pos = rng.uniform(lo_arr, hi_arr, size=(n_part, len(bounds)))
-            vel = np.zeros_like(pos)
-            pbest = pos.copy()
-            pbest_val = np.array([_obj(p) for p in pos], dtype=float)
-            g_idx = int(np.argmin(pbest_val))
-            gbest = pbest[g_idx].copy()
-            gbest_val = float(pbest_val[g_idx])
-            pso_evals = n_part
-            for _ in range(n_iter):
-                r1, r2 = rng.random(pos.shape), rng.random(pos.shape)
-                vel = 0.6 * vel + 1.4 * r1 * (pbest - pos) + 1.4 * r2 * (gbest - pos)
-                pos = np.clip(pos + vel, lo_arr, hi_arr)
-                vals = np.array([_obj(p) for p in pos], dtype=float)
-                pso_evals += n_part
-                improved = vals < pbest_val
-                pbest[improved] = pos[improved]
-                pbest_val[improved] = vals[improved]
-                if float(pbest_val.min()) < gbest_val:
-                    g_idx = int(np.argmin(pbest_val))
-                    gbest = pbest[g_idx].copy()
-                    gbest_val = float(pbest_val[g_idx])
-            d_p = _unpack(gbest)
-            vpn, cap, op, tmax = _eval_vpn_kUSD_km(
-                d_p["wb"], d_p["hb"], d_p["S"], -abs(d_p["Yc"]), d_p["k_bf"], k_soil,
-                current_a, float(gauge_mm2), c_exc, c_bf, c_cable, c_elec, r_disc, int(years), lf, t_lim,
-                thermal_engine=thermal_engine, fem_state=fem_state,
-            )
-            total_evals += pso_evals
-            results_rows.append({"Motor térmico": thermal_engine.split(" (")[0], "Algoritmo": "PSO", "VPN [kUSD/km]": round(vpn, 2), "CAPEX": round(cap, 2), "OPEX": round(op, 2), "Tmax [°C]": round(tmax, 2), "Evals": pso_evals, **d_p})
+            rp = od["r_p"]
+            feas_p = rp["T_max"] <= econ.t_limit
+            fig_d, (axd1, axd2) = plt.subplots(1, 2, figsize=(12.5, 4.0), dpi=130)
+            sc = axd1.scatter(rp["capex_total"][feas_p] / 1e3, rp["opex_npv"][feas_p] / 1e3, c=rp["T_max"][feas_p], cmap="viridis", s=10, alpha=0.6)
+            plt.colorbar(sc, ax=axd1, label="Tmax [°C]")
+            axd1.set_title("Frontera de Pareto factible (CAPEX vs OPEX)"); axd1.set_xlabel("CAPEX [kUSD/km]"); axd1.set_ylabel("OPEX 25a [kUSD/km]"); axd1.grid(True, alpha=0.3)
 
-        pinn_s = max(time.perf_counter() - t0, 1e-4)
-        fem_equiv_s = total_evals * 2.1  # ~2.1 s por evaluación FEM paralela
-
-        k1, k2, k3 = st.columns(3)
-        k1.metric("Evaluaciones totales", f"{total_evals:,}")
-        k2.metric("Tiempo PINN", f"{pinn_s:.3f} s")
-        k3.metric("FEM equivalente (~2.1 s/eval)", f"{fem_equiv_s/3600:.2f} h", delta=f"{fem_equiv_s/pinn_s:,.0f}x más lento")
-
-        st.dataframe(results_rows, width="stretch")
-
-        fig, ax = plt.subplots(figsize=(6.5, 3.2), dpi=130)
-        ax.bar(["Sustituto PINN", "FEM Equivalente"], [pinn_s, fem_equiv_s], color=["#17365D", "#B83A2D"])
-        ax.set_yscale("log")
-        ax.set_ylabel("Tiempo [s] (escala log)")
-        ax.set_title("Costo computacional: PINN vs. FEM equivalente")
-        fig.tight_layout()
-        st.pyplot(fig, width="stretch", alt="Comparativa logarítmica de tiempo PINN vs FEM")
-        plt.close(fig)
+            axd2.hist(od["T_det"], bins=35, alpha=0.55, color="#dc2626", label=f"Determinista (falla={od['p_fail_det']:.1f}%)")
+            axd2.hist(od["T_rob"], bins=35, alpha=0.55, color="#059669", label=f"Robusto P99 (falla={od['p_fail_rob']:.1f}%)")
+            axd2.axvline(econ.t_limit, color="k", ls="--", label=f"Límite {econ.t_limit:.0f} °C")
+            axd2.set_title("Distribución Monte Carlo de Tmax"); axd2.set_xlabel("Tmax [°C]"); axd2.set_ylabel("Escenarios"); axd2.legend(fontsize=8)
+            fig_d.tight_layout()
+            st.pyplot(fig_d, width="stretch", alt="Pareto y Monte Carlo Caso (d)")
+            plt.close(fig_d)

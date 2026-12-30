@@ -31,10 +31,11 @@ def render_docs_view(root_dir: Path) -> None:
 3. **2. Entrenamiento, inferencia y FEM:**
    - **Entrenamiento PINN 2D `(x, y)`:** Configure cualquiera de las 18 arquitecturas y opciones de `TrainConfig` (precisión mixta `float32 -> float64`, `focus_surfaces=False`, `exact_energy=True`, `area_quadrature`, `ENGD`, `Multigrid`), y previsualice la nube de colocación.
    - **Modo Inverso $(\\theta, I)$ y Ampacidad:** Calcule $I_{\\max}$ en una sola corrida o compare contra `IEC 60287` / `IEC 60502-2`.
+   - **PINN Paramétrica (3D / 9D):** Explore campos 2D $T(x, y; \\xi)$ y sensibilidad 1D/420 casos CYMCAP sobre checkpoints `V1..V4`, entrene $T(x, y; I)$ en 3D con `ParametricCurrentWrapper`, o entrene/reanude modelos 9D con `ParametricPINNTrainer`.
    - **FEM $P_2$ y Visualizador de Mallas:** Ejecute `FEniCSx` o `PythonP2FEMSolver` y visualice la malla inicial, el refinamiento adaptativo y el zoom cable/zanja.
-   - **Inferencia Rápida:** Consulte $T(x,y)$ y audite la física de cualquier modelo ya resuelto sin reentrenar.
-4. **3. Visor y comparación:** Contraste campos 2D, errores frente a FEM, perfiles 1D y curvas de convergencia.
-5. **4. Optimización CAPEX+OPEX (9D):** Ajuste costos unitarios y rangos (continuos, pasos fijos o discretos) bajo IEC 60287-3-2 y compare `SLSQP` vs. `DE`.
+   - **Inferencia Rápida:** Consulte $T(x,y)$, audite la física y grafique mapas 2D completos de cualquier modelo ya resuelto sin reentrenar.
+4. **3. Visor y comparación:** Contraste campos 2D, errores frente a FEM, perfiles 1D, curvas de convergencia y comparativa multi-método (FEM + IEC 60287/60502-2 + PINNs).
+5. **4. Optimización CAPEX+OPEX (9D):** Suite OE5 con 4 estudios: (a) zanja y backfill óptimo, (b) calibres `600–1600 mm²` (`1c/2c`, `plana/trifoliada`), (c) carga óptima (Ley de Kelvin 2D) y (d) frontera de Pareto + robustez Monte Carlo, comparando `SLSQP`, `COBYLA`, `GA`, `DE` y `PSO`.
             """
         )
 
