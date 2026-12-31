@@ -169,7 +169,7 @@ class FEniCSxAdapter:
         for distro in distros:
             try:
                 proc = subprocess.run(
-                    ["wsl.exe", "-d", distro, "--", "sh", "-c", probe_script],
+                    ["wsl.exe", "-d", distro, "-e", "sh", "-c", probe_script],
                     capture_output=True,
                     text=True,
                     timeout=30,
@@ -333,7 +333,7 @@ class FEniCSxAdapter:
                 "wsl.exe",
                 "-d",
                 distro,
-                "--",
+                "-e",
                 "bash",
                 "-lc",
                 f'PYTHONPATH="{wsl_src}" OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 "{py_cmd}" -m pinn_thermal.fem.worker --problem "{wsl_prob}" --out "{wsl_out}" --level {int(level)}',

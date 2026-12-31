@@ -85,6 +85,7 @@ def render_case_studio(store: WorkspaceStore) -> None:
     helper = CaseEditorHelper(st.session_state["editor_doc"])
     src_path_str = st.session_state.get("editor_source_path")
     is_official = bool(src_path_str and store.is_thesis_case(src_path_str))
+    is_nb_readonly = bool(src_path_str and store.is_notebook_case(src_path_str))
 
     allow_overwrite = False
     if is_official:
@@ -108,6 +109,21 @@ def render_case_studio(store: WorkspaceStore) -> None:
             value=False,
             help="Desactivado por defecto para proteger los 29 casos auditados de la tesis.",
         )
+    elif is_nb_readonly:
+        st.info(
+            f"Está visualizando un caso de cuaderno en modo solo lectura (`{Path(src_path_str).name}`). "
+            "Clónelo a `user_cases` para editarlo y guardarlo en el workspace de Streamlit.",
+            title="Caso de cuaderno (solo lectura)",
+            icon=":material/lock:",
+        )
+        if st.button("Clonar a user_cases", key="btn_clone_nb_case", width="content"):
+            cloned = dict(helper.doc)
+            cloned["id"] = f"{cloned.get('id', 'caso')}_copia"
+            saved_p = store.save_user_case(cloned)
+            st.session_state["editor_doc"] = cloned
+            st.session_state["editor_source_path"] = str(saved_p)
+            st.success(f"Clonado en `{saved_p.name}`.")
+            st.rerun()
 
     # Asesor inteligente de configuración
     diag = store.diagnose_case(helper.doc)
@@ -269,7 +285,7 @@ def render_case_studio(store: WorkspaceStore) -> None:
     if not diag["errors"]:
         st.divider()
         default_save_dir = str(Path(src_path_str).parent if (is_official and allow_overwrite) else store.user_cases_dir)
-        if "case_save_dir" not in st.session_state or (is_official and allow_overwrite):
+        if "case_save_dir" not in st.session_state or (is_official and allow_overwrite) or is_nb_readonly:
             st.session_state["case_save_dir"] = default_save_dir
         sc1, sc2, sc3 = st.columns([2.2, 0.9, 1.0], vertical_alignment="bottom")
         sc1.text_input(

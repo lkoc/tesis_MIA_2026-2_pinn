@@ -167,6 +167,11 @@ def render_optimization_view(store: WorkspaceStore) -> None:
         discrete_grids: dict[int, list[float]] = {}
         for idx, (pid, label, vmin, vmax, vdef) in enumerate(p_specs):
             ca, cb, cc = st.columns([1.4, 1.0, 1.8], vertical_alignment="center")
+            if vmax <= vmin:
+                ca.selectbox(label, ["Fijo"], key=f"oa_m_{pid}", disabled=True)
+                vf = cb.number_input("Valor", value=float(vmin), disabled=True, key=f"oa_f_{pid}")
+                bounds_a[idx] = [vf, vf]
+                continue
             mode = ca.selectbox(label, ["Continuo", "Pasos fijos", "Discreto", "Fijo"], key=f"oa_m_{pid}")
             if mode == "Fijo":
                 vf = cb.number_input("Valor", vmin, vmax, float(np.clip(vdef, vmin, vmax)), key=f"oa_f_{pid}")

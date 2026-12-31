@@ -43,6 +43,9 @@ class WorkspaceStore:
         self.user_cases_dir = self.root / "user_cases"
         self.runs_dir = self.root / "runs"
         self.campaign_dir = self.repo_root / "notebooks_campaign" / "campaign_workspace"
+        self.tutorial_dir = self.repo_root / "notebooks" / "tutorial_workspace"
+        self.cymcap_dir = self.repo_root / "notebooks_CYME" / "cymcap_workspace"
+        self.cymcap_dataset_dir = self.repo_root / "notebooks_CYME" / "Dataset_Ampacity_Prediction_Underground_Cable_CYMCAP"
         self.user_cases_dir.mkdir(parents=True, exist_ok=True)
         self.runs_dir.mkdir(parents=True, exist_ok=True)
         self.catalog = CaseCatalog(self.cases_root)
@@ -59,12 +62,29 @@ class WorkspaceStore:
         except Exception:
             return False
 
+    def is_notebook_case(self, path: str | Path) -> bool:
+        """Indica si la ruta pertenece a un workspace de cuadernos (solo lectura desde el frontend)."""
+        try:
+            p = Path(path).resolve()
+            nb_roots = (
+                (self.repo_root / "notebooks_campaign").resolve(),
+                (self.repo_root / "notebooks").resolve(),
+                (self.repo_root / "notebooks_CYME").resolve(),
+            )
+            return any(r == p or r in p.parents for r in nb_roots)
+        except Exception:
+            return False
+
+    def is_readonly_case(self, path: str | Path) -> bool:
+        """Indica si el caso es de solo lectura (catálogo oficial o cuadernos)."""
+        return self.is_thesis_case(path) or self.is_notebook_case(path)
+
     def list_all_problems(self, extra_dirs: list[str | Path] | None = None) -> list[dict[str, Any]]:
         """Lista casos de ``user_cases``, carpetas personalizadas y catálogo oficial."""
         entries: list[dict[str, Any]] = []
         seen_paths: set[Path] = set()
 
-        def _scan_dir(folder: Path, category: str, is_thesis: bool) -> None:
+        def _scan_dir(folder: Path, category: str, is_thesis: bool, is_readonly: bool = False) -> None:
             if not folder.is_dir():
                 return
             for path in sorted(folder.rglob("*.json")):
@@ -86,21 +106,29 @@ class WorkspaceStore:
                             "family": data.get("family", "generic"),
                             "path": path,
                             "is_thesis_case": is_thesis,
+                            "is_readonly": bool(is_thesis or is_readonly),
                         }
                     )
                 except Exception:
                     continue
 
-        _scan_dir(self.user_cases_dir, "user_cases", False)
+        _scan_dir(self.user_cases_dir, "user_cases", False, False)
+        _scan_dir(self.campaign_dir / "cases", "campaign", False, True)
+        _scan_dir(self.campaign_dir / "user_cases", "campaign", False, True)
+        _scan_dir(self.repo_root / "notebooks" / "tutorial_cases", "tutorial", False, True)
+        _scan_dir(self.tutorial_dir / "user_cases", "tutorial", False, True)
+        _scan_dir(self.cymcap_dir / "user_cases", "cymcap", False, True)
+        _scan_dir(self.cymcap_dataset_dir, "cymcap", False, True)
         for d in extra_dirs or []:
             dp = Path(d)
-            _scan_dir(dp, f"custom:{dp.name}", False)
+            _scan_dir(dp, f"custom:{dp.name}", False, False)
 
         for cat_entry in self.catalog.list_entries():
             rp = Path(cat_entry["path"]).resolve()
             if rp not in seen_paths:
                 seen_paths.add(rp)
                 cat_entry["is_thesis_case"] = True
+                cat_entry["is_readonly"] = True
                 entries.append(cat_entry)
         return entries
 
@@ -143,6 +171,11 @@ class WorkspaceStore:
                 f"La ruta {target} pertenece al catálogo oficial de la tesis. "
                 "Clona a user_cases o habilita explícitamente la sobreescritura."
             )
+        if self.is_notebook_case(target) and target.resolve().parent != self.user_cases_dir.resolve():
+            raise PermissionError(
+                f"La ruta {target} pertenece a un workspace de cuadernos (solo lectura desde el frontend). "
+                "Clona el caso a user_cases."
+            )
         write_json_atomic(target, doc)
         return target
 
@@ -150,11 +183,16 @@ class WorkspaceStore:
         """Atajo compatible para guardar en ``workspace/user_cases``."""
         return self.save_case(case_or_doc, target_dir=self.user_cases_dir, filename=filename)
 
-    def delete_user_case(self, name_or_id: str) -> None:
+    def delete_user_case(self, name_or_id: str) -> bool:
         stem = Path(name_or_id).stem
-        target = self.user_cases_dir / f"{stem}.json"
+        base = self.user_cases_dir.resolve()
+        target = (self.user_cases_dir / f"{stem}.json").resolve()
+        if target.parent != base:
+            raise ValueError(f"Ruta inválida fuera de user_cases: {name_or_id}")
         if target.is_file():
             target.unlink()
+            return True
+        return False
 
     # ------------------------------------------------------------------
     # Diagnóstico inteligente y sugerencia de configuración
@@ -301,6 +339,7 @@ class WorkspaceStore:
             runs.extend(self._scan_run_root(self.runs_dir, "workspace", max_depth=2))
         if "campaign" in sources and self.campaign_dir.is_dir():
             for sub_name in (
+                "best_models",
                 "stage1_smoke_models",
                 "stage2_selection_4000_200",
                 "stage3_multicase_smoke",
@@ -308,8 +347,13 @@ class WorkspaceStore:
                 "stage4_long_focused",
                 "ab_fem_upgrades",
                 "ab_divergent_fixes",
+                "camp06_5seeds_extra",
             ):
                 runs.extend(self._scan_run_root(self.campaign_dir / sub_name, f"camp:{sub_name}", max_depth=3))
+        if "tutorial" in sources and (self.tutorial_dir / "runs").is_dir():
+            runs.extend(self._scan_run_root(self.tutorial_dir / "runs", "tutorial", max_depth=3))
+        if "cymcap" in sources and (self.cymcap_dir / "runs").is_dir():
+            runs.extend(self._scan_run_root(self.cymcap_dir / "runs", "cymcap", max_depth=3))
         if "fem_cache" in sources and self.campaign_dir.is_dir():
             runs.extend(self._scan_run_root(self.campaign_dir / "fem_references", "fem_cache", max_depth=2))
             runs.extend(self._scan_run_root(self.campaign_dir / "fem_python_internal", "fem_python", max_depth=2))
@@ -323,6 +367,8 @@ class WorkspaceStore:
         ckpts: list[dict[str, Any]] = []
         seen: set[Path] = set()
         search_roots = [
+            self.cymcap_dir / "runs",
+            self.cymcap_dir,
             self.runs_dir,
             self.campaign_dir,
             self.repo_root / "cymcap_validation",
@@ -359,7 +405,85 @@ class WorkspaceStore:
             p = self.runs_dir / str(run_id_or_path)
         return SolutionArtifact.load(p, device=device, selection=selection)
 
-    def delete_run(self, run_id: str) -> None:
-        target = self.runs_dir / run_id
+    PROTECTED_RUN_NAMES: tuple[str, ...] = ()
+
+    @staticmethod
+    def _dir_size_bytes(path: Path) -> int:
+        total = 0
+        try:
+            for item in path.rglob("*"):
+                if item.is_file():
+                    try:
+                        total += item.stat().st_size
+                    except OSError:
+                        pass
+        except OSError:
+            pass
+        return total
+
+    @classmethod
+    def classify_workspace_run(cls, name: str) -> tuple[str, bool, str]:
+        if name.startswith(("_mm_", "_tmp_", "_opt_")):
+            return ("temporal", False, "Carpeta temporal de comparación, optimización o ampacidad")
+        return ("corrida_usuario", False, "Corrida local creada desde Streamlit")
+
+    def list_workspace_inventory(self) -> dict[str, list[dict[str, Any]]]:
+        """Inventaría los casos en ``user_cases/`` y las corridas en ``runs/`` con tamaño y categoría."""
+        user_cases: list[dict[str, Any]] = []
+        if self.user_cases_dir.is_dir():
+            for p in sorted(self.user_cases_dir.glob("*.json")):
+                try:
+                    st_stat = p.stat()
+                    size_bytes = st_stat.st_size
+                    mtime = datetime.fromtimestamp(st_stat.st_mtime).strftime("%Y-%m-%d %H:%M")
+                except OSError:
+                    size_bytes = 0
+                    mtime = "-"
+                user_cases.append(
+                    {
+                        "name": p.name,
+                        "stem": p.stem,
+                        "path": p,
+                        "size_bytes": size_bytes,
+                        "size_kb": round(size_bytes / 1024.0, 2),
+                        "modified": mtime,
+                    }
+                )
+
+        runs: list[dict[str, Any]] = []
+        if self.runs_dir.is_dir():
+            for d in sorted(p for p in self.runs_dir.iterdir() if p.is_dir()):
+                cat, protected, reason = self.classify_workspace_run(d.name)
+                size_bytes = self._dir_size_bytes(d)
+                try:
+                    mtime = datetime.fromtimestamp(d.stat().st_mtime).strftime("%Y-%m-%d %H:%M")
+                    files_count = sum(1 for item in d.rglob("*") if item.is_file())
+                except OSError:
+                    mtime = "-"
+                    files_count = 0
+                runs.append(
+                    {
+                        "name": d.name,
+                        "path": d,
+                        "category": cat,
+                        "protected": protected,
+                        "reason": reason,
+                        "size_bytes": size_bytes,
+                        "size_mb": round(size_bytes / (1024.0 * 1024.0), 2),
+                        "modified": mtime,
+                        "files_count": files_count,
+                    }
+                )
+        return {"user_cases": user_cases, "runs": runs}
+
+    def delete_run(self, run_id: str, allow_protected: bool = False) -> bool:
+        base = self.runs_dir.resolve()
+        target = (self.runs_dir / run_id).resolve()
+        if target.parent != base:
+            raise ValueError(f"Ruta inválida fuera de runs: {run_id}")
+        if target.name in self.PROTECTED_RUN_NAMES and not allow_protected:
+            raise PermissionError(f"La corrida '{target.name}' está protegida y requiere allow_protected=True.")
         if target.is_dir():
             shutil.rmtree(target)
+            return True
+        return False

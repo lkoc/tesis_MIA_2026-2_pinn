@@ -27,6 +27,7 @@ from frontend.views.dashboard_view import render_dashboard_view
 from frontend.views.docs_view import render_docs_view
 from frontend.views.optimization_view import render_optimization_view
 from frontend.views.runner_view import render_runner_view
+from frontend.views.workspace_view import render_workspace_view
 
 
 def main() -> None:
@@ -82,6 +83,15 @@ def main() -> None:
                     icon=":material/tune:",
                     url_path="optimization",
                     help="Optimización tecnoeconómica a 25 años con sustituto 9D, costos unitarios y rangos editables.",
+                ),
+            ],
+            "Mantenimiento": [
+                st.Page(
+                    lambda: render_workspace_view(store),
+                    title="Gestión de workspace",
+                    icon=":material/cleaning_services:",
+                    url_path="workspace",
+                    help="Inspeccionar y limpiar casos en user_cases/ y corridas acumuladas en frontend/workspace/runs/.",
                 ),
             ],
             "Documentación": [

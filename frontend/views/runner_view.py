@@ -693,7 +693,10 @@ def render_runner_view(store: WorkspaceStore) -> None:
                 st.markdown("#### Explorador interactivo $T(x, y; \\xi)$")
                 s1, s2, s3, s4 = st.columns(4)
                 p_wb = s1.slider("Ancho zanja wb [m]", float(ctx_9d.p_min[5]), float(ctx_9d.p_max[5]), float(ctx_9d.base_row["wb"]), key="p9d_wb")
-                p_hb = s2.slider("Alto banco hb [m]", float(ctx_9d.p_min[6]), float(ctx_9d.p_max[6]), float(ctx_9d.base_row["hb"]), key="p9d_hb")
+                if float(ctx_9d.p_max[6]) > float(ctx_9d.p_min[6]):
+                    p_hb = s2.slider("Alto banco hb [m]", float(ctx_9d.p_min[6]), float(ctx_9d.p_max[6]), float(ctx_9d.base_row["hb"]), key="p9d_hb")
+                else:
+                    p_hb = s2.number_input("Alto banco hb [m] (fijo)", value=float(ctx_9d.p_min[6]), disabled=True, key="p9d_hb")
                 p_yc = s3.slider("Profundidad Yc [m]", float(ctx_9d.p_min[4]), float(ctx_9d.p_max[4]), float(ctx_9d.base_row["Y_c"]), key="p9d_yc")
                 p_s = s4.slider("Separación S [m]", float(ctx_9d.p_min[3]), float(ctx_9d.p_max[3]), float(ctx_9d.base_row["S"]), key="p9d_s")
 
@@ -880,7 +883,7 @@ def render_runner_view(store: WorkspaceStore) -> None:
     # ------------------------------------------------------------------
     with tab_inf:
         st.subheader("Consulta instantánea sobre modelos resueltos (sin reentrenar)")
-        all_runs = store.list_runs(sources=("workspace", "campaign", "fem_cache"), extra_dirs=st.session_state.get("custom_run_dirs", []))
+        all_runs = store.list_runs(sources=("workspace", "campaign", "tutorial", "cymcap", "fem_cache"), extra_dirs=st.session_state.get("custom_run_dirs", []))
         if not all_runs:
             st.info("No hay corridas disponibles para inferencia.")
         else:

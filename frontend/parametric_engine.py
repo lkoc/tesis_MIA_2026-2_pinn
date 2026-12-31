@@ -126,7 +126,7 @@ class CYMCAP9DContext:
 def load_cymcap_9d_context(repo_root: str | Path) -> CYMCAP9DContext:
     root = Path(repo_root).resolve()
     data_dir = root / "notebooks_CYME" / "Dataset_Ampacity_Prediction_Underground_Cable_CYMCAP"
-    work_dir = root / "frontend" / "workspace" / "runs" / "nb07_cymcap_231kv_v2"
+    work_dir = root / "notebooks_CYME" / "cymcap_workspace" / "runs" / "nb07_cymcap_231kv_v2"
     base_json = data_dir / "problem.json"
     if not base_json.is_file():
         raise FileNotFoundError(f"No se encontró problem.json CYMCAP en {base_json}.")

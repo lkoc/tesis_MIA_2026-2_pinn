@@ -160,7 +160,7 @@ def render_compare_view(store: WorkspaceStore) -> None:
 
     sources = st.pills(
         "Fuentes de corridas",
-        ["workspace", "campaign", "fem_cache"],
+        ["workspace", "campaign", "tutorial", "cymcap", "fem_cache"],
         default=["workspace"],
         selection_mode="multi",
         help="Seleccione una o más fuentes para listar sus corridas.",
