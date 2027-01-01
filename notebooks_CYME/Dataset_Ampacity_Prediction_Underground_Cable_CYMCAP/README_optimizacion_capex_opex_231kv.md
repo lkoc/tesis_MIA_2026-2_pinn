@@ -1,6 +1,6 @@
 # Optimización Técnico-Económica (CAPEX + OPEX a 25 años) en Cables Subterráneos de 231 kV: PINN Paramétrica 9D (`V4_Warm9D_Hybrid_NoIEC`) vs. FEM $P_2$
 
-**Cuaderno:** [`optimization_capex_opex_231kv_pinn_vs_fem.ipynb`](optimization_capex_opex_231kv_pinn_vs_fem.ipynb)  
+**Cuaderno:** [`04_optimizacion_capex_opex_231kv.ipynb`](04_optimizacion_capex_opex_231kv.ipynb)  
 **Resumen JSON:** `frontend/workspace/runs/nb07_cymcap_231kv_v2/opt_231kv_summary.json`  
 **Hardware de ejecución:** `WPW0KEDMC` — `Intel(R) Core(TM) Ultra 7 165U` (`12` núcleos físicos / `14` lógicos, `31.5 GB RAM`, PyTorch CPU).
 

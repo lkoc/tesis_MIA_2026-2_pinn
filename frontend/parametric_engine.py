@@ -151,8 +151,8 @@ def load_cymcap_9d_context(repo_root: str | Path) -> CYMCAP9DContext:
         df_va = pd.read_excel(va_xlsx, header=None)
         df_tr.columns = col_names[: df_tr.shape[1]]
         df_va.columns = col_names[: df_va.shape[1]]
-        p_min = np.minimum(df_tr[PHYS_COLS].min().values, df_va[PHYS_COLS].min().values).astype(float)
-        p_max = np.maximum(df_tr[PHYS_COLS].max().values, df_va[PHYS_COLS].max().values).astype(float)
+        p_min = df_tr[PHYS_COLS].min().values.astype(float)
+        p_max = df_tr[PHYS_COLS].max().values.astype(float)
         base_row = {k: float(v) for k, v in df_tr.iloc[1].to_dict().items()}
     else:
         p_min = DEFAULT_P_MIN.copy()

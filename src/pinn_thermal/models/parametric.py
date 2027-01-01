@@ -255,6 +255,7 @@ class ParametricDirectPINN(BasePINNModel):
         n_interface: int = 48,
         n_boundary: int = 48,
         grad_weight: float = 0.05,
+        lbfgs_steps: int = 20,
     ) -> str:
         """Inicializa desde ``base_model`` por copia exacta de pesos o destilación Sobolev."""
         same_arch = (
@@ -314,7 +315,11 @@ class ParametricDirectPINN(BasePINNModel):
 
         xy_dst = torch.as_tensor(xy_all_np, dtype=dst_dtype, device=dst_device).requires_grad_(grad_weight > 0)
         rids_dst = torch.as_tensor(rids_all_np, dtype=torch.long, device=dst_device)
-        opt_ft = torch.optim.Adam(list(self.networks.parameters()) + list(self.offsets.parameters()), lr=float(lr))
+        ft_params = list(self.networks.parameters()) + list(self.offsets.parameters())
+        opt_ft = torch.optim.Adam(ft_params, lr=float(lr))
+        sched_ft = torch.optim.lr_scheduler.CosineAnnealingLR(
+            opt_ft, T_max=max(int(func_transfer_steps), 1), eta_min=float(lr) * 0.05
+        )
         last_mse_t, last_mse_g = 0.0, 0.0
         for _ in range(int(func_transfer_steps)):
             opt_ft.zero_grad(set_to_none=True)
@@ -328,7 +333,32 @@ class ParametricDirectPINN(BasePINNModel):
                 last_mse_g = float(mse_g.detach())
             loss_ft.backward()
             opt_ft.step()
+            sched_ft.step()
             last_mse_t = float(mse_t.detach())
+
+        if int(lbfgs_steps) > 0:
+            opt_lbfgs = torch.optim.LBFGS(
+                ft_params, lr=0.8, max_iter=5, history_size=20, line_search_fn="strong_wolfe"
+            )
+            def _closure():
+                opt_lbfgs.zero_grad(set_to_none=True)
+                p_t, _ = self.field_batched(xy_dst, rids_dst)
+                m_t = torch.nn.functional.mse_loss(p_t, tgt_T)
+                l_ft = m_t
+                if grad_weight > 0 and tgt_grad is not None:
+                    p_g = torch.autograd.grad(p_t.sum(), xy_dst, create_graph=True)[0]
+                    m_g = torch.nn.functional.mse_loss(p_g, tgt_grad)
+                    l_ft = l_ft + float(grad_weight) * m_g
+                l_ft.backward()
+                return l_ft
+            for _ in range(int(lbfgs_steps)):
+                opt_lbfgs.step(_closure)
+            with torch.enable_grad():
+                p_t, _ = self.field_batched(xy_dst, rids_dst)
+                last_mse_t = float(torch.nn.functional.mse_loss(p_t, tgt_T).detach())
+                if grad_weight > 0 and tgt_grad is not None:
+                    p_g = torch.autograd.grad(p_t.sum(), xy_dst)[0]
+                    last_mse_g = float(torch.nn.functional.mse_loss(p_g, tgt_grad).detach())
 
         if self.n_params > 0:
             with torch.no_grad():

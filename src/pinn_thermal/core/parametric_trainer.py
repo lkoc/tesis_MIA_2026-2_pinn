@@ -60,6 +60,7 @@ class ParametricTrainConfig:
     save_every_lbfgs: int = 25
     lhs_batch_size: int | None = None
     lbfgs_max_bridges: int | None = None
+    lbfgs_rotate_every: int = 0
     reset_lbfgs: bool = False
 
 
@@ -289,30 +290,38 @@ class ParametricPINNTrainer:
                             )
                         t_ph = time.perf_counter()
                         n_lb = min(int(cfg.lbfgs_max_bridges), n_bridges) if cfg.lbfgs_max_bridges else n_bridges
+                        rot_every = int(getattr(cfg, "lbfgs_rotate_every", 0) or 0)
                         model.to(device=device, dtype=torch.float64)
-                        for br in bridges[:n_lb]:
+                        for br in (bridges if (rot_every > 0 and n_lb < n_bridges) else bridges[:n_lb]):
                             br.to(device=device, dtype=torch.float64)
-                        objs_64 = [
-                            PhysicsObjective(
-                                model=bridges[k],
-                                seed=cfg.seed_base + k,
-                                sampling=cfg.sampling,
-                                weights=cfg.weights,
-                                exact_energy=cfg.exact_energy,
-                                focused=False,
-                                focus_surfaces=False,
-                                **cfg.points,
+
+                        def _select_lbfgs_batch(rot_idx: int):
+                            idxs = [(rot_idx * n_lb + j) % n_bridges for j in range(n_lb)]
+                            obs = [
+                                PhysicsObjective(
+                                    model=bridges[k],
+                                    seed=cfg.seed_base + k,
+                                    sampling=cfg.sampling,
+                                    weights=cfg.weights,
+                                    exact_energy=cfg.exact_energy,
+                                    focused=False,
+                                    focus_surfaces=False,
+                                    **cfg.points,
+                                )
+                                for k in idxs
+                            ]
+                            for ob in obs:
+                                ob._parallel_executor = intra_executor
+                            opt_lb = torch.optim.LBFGS(
+                                model.parameters(),
+                                lr=cfg.lbfgs_lr,
+                                max_iter=cfg.lbfgs_max_iter,
+                                line_search_fn="strong_wolfe",
                             )
-                            for k in range(n_lb)
-                        ]
-                        for ob in objs_64:
-                            ob._parallel_executor = intra_executor
-                        lb = torch.optim.LBFGS(
-                            model.parameters(),
-                            lr=cfg.lbfgs_lr,
-                            max_iter=cfg.lbfgs_max_iter,
-                            line_search_fn="strong_wolfe",
-                        )
+                            return obs, opt_lb
+
+                        rot_idx = 0
+                        objs_64, lb = _select_lbfgs_batch(rot_idx)
 
                         def _cl() -> torch.Tensor:
                             model.zero_grad(set_to_none=True)
@@ -338,6 +347,9 @@ class ParametricPINNTrainer:
 
                         done_now = 0
                         for st in range(1, rem_lbfgs + 1):
+                            if rot_every > 0 and n_lb < n_bridges and st > 1 and (st - 1) % rot_every == 0:
+                                rot_idx += 1
+                                objs_64, lb = _select_lbfgs_batch(rot_idx)
                             try:
                                 lv = float(lb.step(_cl))
                             except RuntimeError:
